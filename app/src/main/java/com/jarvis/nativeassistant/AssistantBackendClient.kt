@@ -20,8 +20,8 @@ internal object AssistantBackendClient {
         val url = if (base.endsWith("/api/assistant")) base else "$base/api/assistant"
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = 6000
+            readTimeout = 25000
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
