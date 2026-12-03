@@ -176,7 +176,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         englishFallbackAttempted = false
         requestedCommandLocale = "hi-IN"
         sendStatus("स्थिति: Wake word मिल गया", "अब Hindi या English में command बोलें।")
-        releasePocketRecognizer()
+        pausePocketRecognizer()
         handler.postDelayed({
             speakThen("जी सर?") {
                 startCommandRecognition()
@@ -227,6 +227,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun initializePocketSphinx() {
         if (stopped || initializing || handlingWakeWord.get()) return
+        val existing = pocketRecognizer
+        if (existing != null) {
+            try {
+                existing.startListening(SEARCH_NAME)
+                sendStatus("स्थिति: JARVIS सक्रिय है — “Jarvis” बोलें", "Wake-word listener फिर से चालू है। अगली command के लिए Jarvis बोलें।")
+                updateNotification("Listening — say Jarvis")
+                return
+            } catch (e: Exception) {
+                Log.w(TAG, "Reusing PocketSphinx failed; rebuilding recognizer", e)
+                releasePocketRecognizer()
+            }
+        }
         initializing = true
         sendStatus("स्थिति: Offline wake-word model लोड हो रहा है", "पहली बार model files तैयार होने में कुछ सेकंड लग सकते हैं।")
 
@@ -277,6 +289,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
             }
         }.start()
+    }
+
+    private fun pausePocketRecognizer() {
+        val current = pocketRecognizer ?: return
+        try { current.stop() } catch (e: Exception) {
+            Log.w(TAG, "Could not pause PocketSphinx", e)
+        }
     }
 
     private fun releasePocketRecognizer() {
@@ -473,6 +492,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return false
     }
 
+    private fun openInstalledPackage(packageNames: List<String>, appLabel: String): Boolean {
+        for (packageName in packageNames) {
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
+            return launchOrNotify("JARVIS • $appLabel", "Tap to open $appLabel", launchIntent)
+        }
+        return false
+    }
+
     private fun openPackageOrUrl(packageName: String, fallbackUrl: String): Boolean {
         try {
             val intent = packageManager.getLaunchIntentForPackage(packageName)
@@ -536,10 +563,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun canonicalizeCommand(spoken: String): String {
         return spoken.lowercase(Locale.ROOT)
             .replace("you tube", "youtube")
+            .replace("what's app", "whatsapp")
+            .replace("whats app", "whatsapp")
+            .replace("what app", "whatsapp")
             .replace("what sap", "whatsapp")
+            .replace("व्हाट्स ऐप", "whatsapp")
+            .replace("व्हाट्सएप", "whatsapp")
+            .replace("व्हाट्सअप", "whatsapp")
             .replace("flash light", "flashlight")
             .replace("ओपन", "open")
             .replace("खोल दो", "खोलो")
+            .replace("लाइट", "light")
             .trim()
     }
     private fun researchQuestion(question: String) {
@@ -976,7 +1010,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
             handler.post {
                 try {
-                    releasePocketRecognizer()
+                    pausePocketRecognizer()
                     handlingWakeWord.set(true)
                     answerCommand(command)
                 } catch (e: Exception) {
