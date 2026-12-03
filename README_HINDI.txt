@@ -1,5 +1,12 @@
 J.A.R.V.I.S Native Android Voice Assistant
-Version 1.4 — wake-word, Hindi speech recognition, assistant commands and detailed TTS diagnostics
+Version 1.6 — redesigned voice console, voice controls, assistant commands and TTS diagnostics
+
+Version 1.6 changes:
+- Replaces the plain screen with a dark cyan sci-fi voice console, active/standby core display, quick actions, and custom launcher icon.
+- Adds quick actions for voice-core start/stop, YouTube, WhatsApp, torch, alarm and airplane settings.
+- Adds voice commands for torch on/off (only if the tablet has an LED flash), dialing a number, timer, media volume, Wi-Fi, Bluetooth and airplane settings.
+- Fixes timer vs current-time phrase matching and makes torch-off independent from stopping JARVIS.
+- Uses a new package ID for a clean side-by-side install.
 
 Version 1.2 fixes:
 - Declares Android package-visibility queries for Speech Recognition and Text-to-Speech services.
@@ -40,7 +47,17 @@ Important Android limitations:
 - Xiaomi battery/Autostart controls vary by MIUI/HyperOS version. No app can guarantee continuous microphone access if the OS, user, or battery manager force-stops it. The foreground notification must remain while listening.
 - The partial wake lock improves screen-off reliability but increases battery usage while listening.
 
-Voice output troubleshooting (version 1.4):\n- Tap TEST SPEAKER and read the detail line. It shows whether TTS initialized, which language is active, and Media volume.\n- Set tablet Media volume above zero.\n- In Android Settings > Text-to-speech output, select a working engine and install Hindi or English voice data.\n- During a response, the app status should move to “JARVIS बोल रहा है” and then “JARVIS ने जवाब बोल दिया”.\n\nAdditional commands (version 1.3):
+Voice output troubleshooting:
+- Tap TEST SPEAKER first. Check the app detail line for TTS INIT, language, Media volume and utterance status.
+- During voice command use, check the status sequence: wake word detected → बोलिए… → command received → JARVIS speaking → wake-word model reloaded.\n- Tap TEST SPEAKER and read the detail line. It shows whether TTS initialized, which language is active, and Media volume.\n- Set tablet Media volume above zero.\n- In Android Settings > Text-to-speech output, select a working engine and install Hindi or English voice data.\n- During a response, the app status should move to “JARVIS बोल रहा है” and then “JARVIS ने जवाब बोल दिया”.\n\nAdditional commands (version 1.6):
+- “टॉर्च चालू करो” / “टॉर्च बंद करो” — requires a camera LED flash; some tablets have no flash.
+- “कॉल 9876543210” — opens the dialer with that number; the user must press Call.
+- “10 मिनट का timer” — opens Clock with a timer request.
+- “आवाज़ बढ़ाओ” / “आवाज़ कम करो” — adjusts media volume.
+- “Airplane mode चालू करो” — opens Android airplane-mode settings; the user must toggle the switch.
+- “Wi-Fi settings खोलो” / “Bluetooth settings खोलो” — opens system settings; Android keeps final control of these radios.
+
+Additional commands (version 1.3):
 - “YouTube खोलो”
 - “WhatsApp खोलो”
 - “07:30 पर अलार्म लगाओ” — opens Android Clock with a prefilled alarm; confirm/save in Clock.
@@ -54,4 +71,9 @@ Basic voice commands:
 - “तुम कौन हो”
 - “बंद हो जाओ” / “stop listening”
 
-This is a debug/test build. Real-device testing on Xiaomi Pad 6 is still required.
+Important capability limits:
+- This release is a local command-driven assistant, not a ChatGPT/LLM chat client. Conversational AI requires a separately configured AI provider/backend and network access.
+- Ordinary apps cannot silently turn Airplane mode on/off; the settings screen is opened for the user to toggle. Android 13+ also blocks normal apps from directly toggling Bluetooth.
+- Calls open the dialer with a number prefilled; the user confirms the call. WhatsApp messages open a prefilled chat; the user confirms Send.
+- Microphone foreground service can continue after the screen is locked if started while the app is visible and permissions are granted. Force-stop, reboot, OEM battery policy, or Android restrictions can stop it. Always-on lock-screen microphone access is not guaranteed on every firmware.
+- This build needs real-device testing on the Xiaomi Pad 6. GitHub compile success does not prove microphone, TTS, camera flash, or lock-screen behaviour on that device.
