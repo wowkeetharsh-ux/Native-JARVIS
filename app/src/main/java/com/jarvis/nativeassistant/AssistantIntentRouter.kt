@@ -24,12 +24,18 @@ internal object AssistantIntentRouter {
 
         if (isStop(q)) return Route(Kind.STOP_LISTENING, normalized = q)
 
-        val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light|light)\b""").containsMatchIn(q)
-        val hindiTorchMention = listOf("roshni", "टॉर्च", "टोर्च", "लाइट", "रोशनी").any { q.contains(it) }
-        val mentionsTorch = englishTorchMention || hindiTorchMention
-        val impliesTorch = (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
+        val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light)\b""").containsMatchIn(q)
+        val hindiTorchMention = listOf("टॉर्च", "टोर्च").any { q.contains(it) }
+        val explicitLightAction = q.contains("light") && listOf(
+            "turn on", "switch on", "light on", "turn off", "switch off", "light off",
+            "chalu", "jala", "band", "bujha", "चालू", "जलाओ", "जला", "बंद", "बुझा", "ऑफ", "ऑन"
+        ).any { q.contains(it) }
+        val questionCue = Regex("""\b(what|who|why|when|where|how|explain|define)\b""").containsMatchIn(q) ||
+            listOf("क्या", "कौन", "क्यों", "कैसे", "कहाँ", "कब", "समझाओ").any { q.contains(it) }
+        val impliesTorch = !questionCue && (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
             (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
-        if (mentionsTorch || impliesTorch) {
+        if (questionCue && !explicitLightAction) return Route(Kind.QUESTION, normalized = q)
+        if (englishTorchMention || hindiTorchMention || explicitLightAction || impliesTorch) {
             val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
             val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any { q.contains(it) }
             return when {
@@ -114,11 +120,7 @@ internal object AssistantIntentRouter {
         return aliases.entries.firstOrNull { (_, words) -> words.any { q.contains(it) } }?.key ?: ""
     }
 
-    private fun looksLikeMath(q: String): Boolean {
-        val operator = listOf("multiply", "multiplied", "times", "गुने", "गुणा", "गुना", "plus", "add", "जोड़", "जोड़ो", "जमा", "minus", "subtract", "घटा", "divide", "divided", "भाग", "+", "×", "*", "/", "=").any { q.contains(it) }
-        val numbers = Regex("""\d+(?:\.\d+)?""").findAll(q).count()
-        return operator && numbers >= 2
-    }
+    private fun looksLikeMath(q: String): Boolean = VoiceMathEngine.isMathRequest(q)
 
     private fun isStop(q: String): Boolean =
         listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any { q.contains(it) }
