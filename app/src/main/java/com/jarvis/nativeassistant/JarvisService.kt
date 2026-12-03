@@ -58,9 +58,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var englishFallbackAttempted = false
     @Volatile private var requestedCommandLocale = "hi-IN"
     @Volatile private var torchEnabled = false
-    @Volatile private var englishFallbackAttempted = false
-    @Volatile private var requestedCommandLocale = "hi-IN"
-    @Volatile private var torchEnabled = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var hindiTtsAvailable = false
