@@ -26,9 +26,23 @@ internal object VoiceMathEngine {
         "twenty" to 20, "बीस" to 20, "इक्कीस" to 21, "बाईस" to 22, "तेईस" to 23,
         "चौबीस" to 24, "पच्चीस" to 25, "छब्बीस" to 26, "सत्ताईस" to 27,
         "अट्ठाईस" to 28, "उनतीस" to 29, "thirty" to 30, "तीस" to 30,
-        "चालीस" to 40, "forty" to 40, "पचास" to 50, "fifty" to 50,
-        "साठ" to 60, "sixty" to 60, "सत्तर" to 70, "seventy" to 70,
-        "अस्सी" to 80, "eighty" to 80, "नब्बे" to 90, "ninety" to 90
+        "इकतीस" to 31, "बत्तीस" to 32, "तैंतीस" to 33, "चौंतीस" to 34, "पैंतीस" to 35,
+        "छत्तीस" to 36, "सैंतीस" to 37, "अड़तीस" to 38, "उनतालीस" to 39,
+        "चालीस" to 40, "forty" to 40, "इकतालीस" to 41, "बयालीस" to 42, "तैंतालीस" to 43,
+        "चवालीस" to 44, "पैंतालीस" to 45, "छियालीस" to 46, "सैंतालीस" to 47,
+        "अड़तालीस" to 48, "उनचास" to 49, "पचास" to 50, "fifty" to 50,
+        "इक्यावन" to 51, "बावन" to 52, "तिरपन" to 53, "चौवन" to 54, "पचपन" to 55,
+        "छप्पन" to 56, "सत्तावन" to 57, "अट्ठावन" to 58, "उनसठ" to 59,
+        "साठ" to 60, "sixty" to 60, "इकसठ" to 61, "बासठ" to 62, "तिरसठ" to 63,
+        "चौंसठ" to 64, "पैंसठ" to 65, "छियासठ" to 66, "सड़सठ" to 67, "अड़सठ" to 68,
+        "उनहत्तर" to 69, "सत्तर" to 70, "seventy" to 70, "इकहत्तर" to 71, "बहत्तर" to 72,
+        "तिहत्तर" to 73, "चौहत्तर" to 74, "पचहत्तर" to 75, "छिहत्तर" to 76,
+        "सतहत्तर" to 77, "अठहत्तर" to 78, "उन्नासी" to 79, "अस्सी" to 80, "eighty" to 80,
+        "इक्यासी" to 81, "बयासी" to 82, "तिरासी" to 83, "चौरासी" to 84, "पचासी" to 85,
+        "छियासी" to 86, "सतासी" to 87, "अट्ठासी" to 88, "नवासी" to 89,
+        "नब्बे" to 90, "ninety" to 90, "इक्यानवे" to 91, "बानवे" to 92, "तिरानवे" to 93,
+        "चौरानवे" to 94, "पंचानवे" to 95, "छियानवे" to 96, "सत्तानवे" to 97,
+        "अट्ठानवे" to 98, "निन्यानवे" to 99
     )
 
     private val scales = mapOf(
@@ -57,47 +71,64 @@ internal object VoiceMathEngine {
         if (numbers.size < 2) return null
 
         val hasPercent = tokens.any { it == "%" || it == "percent" || it == "percentage" || it == "प्रतिशत" }
-        val operation = tokens.firstOrNull { isOperator(it) }?.let(::operatorSymbol)
-        if (!hasPercent && operation == null) return null
+        val operators = tokens.filter(::isOperator).map(::operatorSymbol)
+        if (!hasPercent && operators.isEmpty()) return null
 
         return try {
-            val first = numbers[0]
-            val second = numbers[1]
-            val result: BigDecimal
-            val symbol: String
             if (hasPercent) {
-                if (second.compareTo(BigDecimal.ZERO) == 0 && tokens.contains("of")) {
-                    return "प्रतिशत की गणना के लिए आधार संख्या शून्य नहीं हो सकती।"
-                }
+                val first = numbers[0]
+                val second = numbers[1]
                 val baseFirst = listOf("ka", "ki", "ke", "का", "की", "के").any { it in tokens }
                 val percentFirst = tokens.contains("of") || !baseFirst
                 val percent = if (percentFirst) first else second
                 val base = if (percentFirst) second else first
-                result = base.multiply(percent).divide(BigDecimal(100), MathContext.DECIMAL128)
-                symbol = "%"
+                val result = base.multiply(percent).divide(BigDecimal(100), MathContext.DECIMAL128)
                 return "${format(percent)}% of ${format(base)} = ${format(result)}"
             }
 
-            val values = numbers
-            val op = operation!!
-            result = when (op) {
-                "+" -> values.drop(1).fold(first) { total, value -> total.add(value) }
-                "−" -> values.drop(1).fold(first) { total, value -> total.subtract(value) }
-                "×" -> values.drop(1).fold(first) { total, value -> total.multiply(value) }
-                else -> {
-                    var total = first
-                    for (value in values.drop(1)) {
-                        if (value.compareTo(BigDecimal.ZERO) == 0) return "शून्य से भाग नहीं किया जा सकता।"
-                        total = total.divide(value, MathContext.DECIMAL128)
+            val effectiveOps = if (operators.size >= numbers.size - 1) {
+                operators.take(numbers.size - 1)
+            } else {
+                operators + List(numbers.size - 1 - operators.size) { operators.last() }
+            }
+            val workingValues = numbers.toMutableList()
+            val workingOps = effectiveOps.toMutableList()
+
+            // Evaluate multiplication/division before addition/subtraction.
+            var index = workingOps.lastIndex
+            while (index >= 0) {
+                val op = workingOps[index]
+                if (op == "×" || op == "÷") {
+                    val left = workingValues[index]
+                    val right = workingValues[index + 1]
+                    if (op == "÷" && right.compareTo(BigDecimal.ZERO) == 0) {
+                        return "शून्य से भाग नहीं किया जा सकता।"
                     }
-                    total
+                    val combined = if (op == "×") left.multiply(right)
+                        else left.divide(right, MathContext.DECIMAL128)
+                    workingValues[index] = combined
+                    workingValues.removeAt(index + 1)
+                    workingOps.removeAt(index)
+                }
+                index--
+            }
+
+            var result = workingValues.first()
+            for (i in workingOps.indices) {
+                result = when (workingOps[i]) {
+                    "+" -> result.add(workingValues[i + 1])
+                    "−" -> result.subtract(workingValues[i + 1])
+                    else -> result
                 }
             }
-            symbol = op
-            val expression = values.joinToString(" $symbol ") { format(it) }
+            val expression = numbers.indices.joinToString(" ") { i ->
+                if (i == 0) format(numbers[i]) else "${effectiveOps[i - 1]} ${format(numbers[i])}"
+            }
             "$expression = ${format(result)}"
         } catch (_: ArithmeticException) {
             "यह गणना नहीं हो सकी। संख्या दोबारा बताइए।"
+        } catch (_: IndexOutOfBoundsException) {
+            "यह गणना समझ नहीं आई। कृपया expression दोबारा बोलें।"
         }
     }
 
