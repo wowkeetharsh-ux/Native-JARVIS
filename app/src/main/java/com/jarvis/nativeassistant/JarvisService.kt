@@ -361,7 +361,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onResults(results: Bundle?) {
                     val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "torch", "torchlight", "flashlight", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add")
+                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप", "what's app", "whats app", "what app", "torch", "torchlight", "flashlight", "light", "लाइट", "रोशनी", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add")
                     val spoken = candidates?.firstOrNull { candidate ->
                         val normalized = canonicalizeCommand(candidate)
                         commandWords.any { normalized.contains(it) }
@@ -492,12 +492,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return false
     }
 
-    private fun openInstalledPackage(packageNames: List<String>, appLabel: String): Boolean {
+    // null = app is not installed; "direct" = launched; "notification" = Android requires a tap.
+    private fun openInstalledPackage(packageNames: List<String>, appLabel: String): String? {
         for (packageName in packageNames) {
             val launchIntent = packageManager.getLaunchIntentForPackage(packageName) ?: continue
-            return launchOrNotify("JARVIS • $appLabel", "Tap to open $appLabel", launchIntent)
+            return if (launchOrNotify("JARVIS • $appLabel", "Tap to open $appLabel", launchIntent)) "direct" else "notification"
         }
-        return false
+        return null
     }
 
     private fun openPackageOrUrl(packageName: String, fallbackUrl: String): Boolean {
@@ -647,9 +648,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 query.contains("light") || query.contains("रोशनी") -> {
                 val turnOff = query.contains("बंद") || query.contains("बुझा") ||
                     query.contains("बुझाओ") || query.contains("off") ||
-                    Regex("""\\b(switch off|turn off|off)\\b""").containsMatchIn(query)
+                    Regex("""\b(switch off|turn off|off)\b""").containsMatchIn(query)
                 val turnOn = query.contains("चालू") || query.contains("जलाओ") ||
-                    query.contains("जला दो") || Regex("""\\b(switch on|turn on|on)\\b""").containsMatchIn(query)
+                    query.contains("जला दो") || Regex("""\b(switch on|turn on|on)\b""").containsMatchIn(query)
                 when {
                     !turnOff && !turnOn -> "लाइट चालू करनी है या बंद?"
                     else -> {
@@ -767,22 +768,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     "Camera खोल रहा हूँ।"
                 } catch (e: Exception) { "Camera app उपलब्ध नहीं है।" }
             }
-            query.contains("chrome") || query.contains("क्रोम") -> {
-                if (openInstalledPackage(listOf("com.android.chrome"), "Chrome")) "Chrome खोल रहा हूँ।"
-                else "इस डिवाइस में Chrome app install नहीं है।"
+            query.contains("chrome") || query.contains("क्रोम") -> when (openInstalledPackage(listOf("com.android.chrome"), "Chrome")) {
+                "direct" -> "Chrome खोल रहा हूँ।"
+                "notification" -> "Chrome खोलने के लिए JARVIS notification टैप करें।"
+                else -> "इस डिवाइस में Chrome app install नहीं है।"
             }
             query.contains("settings") || query.contains("सेटिंग") -> {
                 openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
                 "Android Settings खोल रहा हूँ।"
             }
-            query.contains("youtube") || query.contains("यूट्यूब") -> {
-                if (openInstalledPackage(listOf("com.google.android.youtube"), "YouTube")) "YouTube खोल रहा हूँ।"
-                else "YouTube app install नहीं है। मैंने Chrome में search नहीं किया।"
+            query.contains("youtube") || query.contains("यूट्यूब") -> when (openInstalledPackage(listOf("com.google.android.youtube"), "YouTube")) {
+                "direct" -> "YouTube खोल रहा हूँ।"
+                "notification" -> "YouTube खोलने के लिए JARVIS notification टैप करें।"
+                else -> "YouTube app install नहीं है। मैंने Chrome में search नहीं किया।"
             }
             query.contains("whatsapp") &&
-                !query.contains("मैसेज") && !query.contains("message") && !query.contains("संदेश") -> {
-                if (openInstalledPackage(listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp")) "WhatsApp खोल रहा हूँ।"
-                else "WhatsApp app install नहीं है। मैंने Chrome में search नहीं किया।"
+                !query.contains("मैसेज") && !query.contains("message") && !query.contains("संदेश") -> when (openInstalledPackage(listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp")) {
+                "direct" -> "WhatsApp खोल रहा हूँ।"
+                "notification" -> "WhatsApp खोलने के लिए JARVIS notification टैप करें।"
+                else -> "WhatsApp app install नहीं है। मैंने Chrome में search नहीं किया।"
             }
             query.contains("मैसेज") || query.contains("message") || query.contains("संदेश") -> {
                 val parsed = parseMessageCommand(text)
