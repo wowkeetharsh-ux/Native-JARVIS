@@ -61,6 +61,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var hindiTtsAvailable = false
+    private var englishTtsAvailable = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val speechQueue = ArrayDeque<SpeechRequest>()
 
@@ -806,7 +807,26 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        val speech = if (hindiTtsAvailable) text else fallbackSpeech(text)
+        val hasHindiText = text.any { it.code in 0x0900..0x097F }
+        val speech = when {
+            hasHindiText && hindiTtsAvailable -> {
+                engine.setLanguage(Locale("hi", "IN"))
+                text
+            }
+            !hasHindiText && englishTtsAvailable -> {
+                val enIn = engine.setLanguage(Locale("en", "IN"))
+                if (enIn < TextToSpeech.LANG_AVAILABLE) engine.setLanguage(Locale.US)
+                text
+            }
+            hindiTtsAvailable -> {
+                engine.setLanguage(Locale("hi", "IN"))
+                text
+            }
+            else -> {
+                engine.setLanguage(Locale.US)
+                fallbackSpeech(text)
+            }
+        }
         val audioManager = getSystemService(AudioManager::class.java)
         val musicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
         if (musicVolume == 0) {
@@ -845,17 +865,28 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         handler.post {
             if (status == TextToSpeech.SUCCESS) {
-                val languageResult = tts?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                hindiTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE
-                if (!hindiTtsAvailable) {
-                    val englishResult = tts?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                    if (englishResult < TextToSpeech.LANG_AVAILABLE) {
-                        sendStatus("स्थिति: कोई बोलने वाली voice उपलब्ध नहीं", "Android Settings > Text-to-speech output में Google Speech Services/Text-to-Speech engine enable करके English या Hindi voice data install करें।")
-                    } else {
-                        sendStatus("स्थिति: English voice तैयार है", "Hindi voice data नहीं मिली; JARVIS अभी English में बोलेगा।")
+                val engine = tts
+                val hindiResult = engine?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                hindiTtsAvailable = hindiResult >= TextToSpeech.LANG_AVAILABLE
+                val englishIndiaResult = engine?.setLanguage(Locale("en", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                val englishUsResult = if (englishIndiaResult >= TextToSpeech.LANG_AVAILABLE) englishIndiaResult else engine?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                englishTtsAvailable = englishUsResult >= TextToSpeech.LANG_AVAILABLE
+                when {
+                    hindiTtsAvailable && englishTtsAvailable -> {
+                        engine?.setLanguage(Locale("hi", "IN"))
+                        sendStatus("स्थिति: Hindi + English voice तैयार", "जवाब की भाषा के अनुसार Hindi या English voice चुनी जाएगी।")
                     }
-                } else {
-                    sendStatus("स्थिति: Hindi voice तैयार है", "JARVIS Hindi में जवाब दे सकता है।")
+                    hindiTtsAvailable -> {
+                        engine?.setLanguage(Locale("hi", "IN"))
+                        sendStatus("स्थिति: Hindi voice तैयार", "English voice data नहीं मिली।")
+                    }
+                    englishTtsAvailable -> {
+                        engine?.setLanguage(Locale.US)
+                        sendStatus("स्थिति: English voice तैयार", "Hindi voice data नहीं मिली; Hindi जवाब के लिए English fallback होगा।")
+                    }
+                    else -> {
+                        sendStatus("स्थिति: कोई बोलने वाली voice उपलब्ध नहीं", "Android Settings > Text-to-speech output में Google Speech Services और Hindi/English voice data install करें।")
+                    }
                 }
                 tts?.setAudioAttributes(
                     AudioAttributes.Builder()
