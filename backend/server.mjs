@@ -63,7 +63,7 @@ function send(res, status, body) {
 
 function authorized(req) {
   if (!CLIENT_TOKEN) return true;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const a = Buffer.from(supplied);
   const b = Buffer.from(CLIENT_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
@@ -98,7 +98,7 @@ function extractText(data) {
       if (part.type === "output_text" && typeof part.text === "string") chunks.push(part.text);
     }
   }
-  return chunks.join("\\n").trim();
+  return chunks.join("\n").trim();
 }
 
 const server = http.createServer(async (req, res) => {
@@ -117,15 +117,15 @@ const server = http.createServer(async (req, res) => {
     const userText = String(body.text || "").trim().slice(0, 2000);
     if (!userText) return send(res, 400, { error: "Text is required." });
     const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
-    const input = [
-      ...history.map((item) => ({
-        role: item.role === "assistant" ? "assistant" : "user",
-        content: [{ type: item.role === "assistant" ? "output_text" : "input_text", text: String(item.text || "").slice(0, 1000) }]
-      })),
-      { role: "user", content: [{ type: "input_text", text: userText }] }
-    ];
+    const context = history.map((item) => {
+      const role = item.role === "assistant" ? "JARVIS" : "User";
+      return role + ": " + String(item.text || "").slice(0, 1000);
+    }).join("\n");
+    const input = context
+      ? "Recent conversation (oldest first):\n" + context + "\n\nCurrent user request: " + userText
+      : userText;
 
-    const needsSearch = /\\b(today|latest|current|recent|news|price|weather|schedule|score|now)\\b|आज|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
+    const needsSearch = /\b(today|latest|current|recent|news|price|weather|schedule|score|now)\b|आज|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
     const request = {
       model: OPENAI_MODEL,
       instructions,
