@@ -24,6 +24,12 @@ internal object AssistantIntentRouter {
 
         if (isStop(q)) return Route(Kind.STOP_LISTENING, normalized = q)
 
+        val greetingOrConversation = listOf(
+            "how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal",
+            "good morning", "good evening", "thank you", "thanks"
+        ).any { q.contains(it) }
+        if (greetingOrConversation) return Route(Kind.CONVERSATION, normalized = q)
+
         val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light)\b""").containsMatchIn(q)
         val hindiTorchMention = listOf("टॉर्च", "टोर्च").any { q.contains(it) }
         val explicitLightAction = q.contains("light") && listOf(
