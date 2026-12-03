@@ -64,7 +64,7 @@ function send(res, status, body) {
 
 function authorized(req) {
   if (!CLIENT_TOKEN) return false;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const a = Buffer.from(supplied);
   const b = Buffer.from(CLIENT_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
