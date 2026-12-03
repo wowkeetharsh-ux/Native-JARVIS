@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: jarvis-apk-release-build
   cancel-in-progress: true
@@ -13,27 +13,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply submitted JARVIS source bundle
-        shell: bash
-        run: |
-          set -euo pipefail
-          PARTS=".github/source-update"
-          B64="$RUNNER_TEMP/jarvis-source-update.tar.gz.b64"
-          BUNDLE="$RUNNER_TEMP/jarvis-source-update.tar.gz"
-          cat "$PARTS/part00.txt" "$PARTS/part01.txt" "$PARTS/part02.txt" "$PARTS/part03.txt" "$PARTS/part04.txt" "$PARTS/part05.txt" "$PARTS/part06.txt" "$PARTS/part07.txt" > "$B64"
-          base64 --decode "$B64" > "$BUNDLE"
-          tar -tzf "$BUNDLE" | grep -q 'updates/app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt'
-          mkdir -p "$RUNNER_TEMP/jarvis-source"
-          tar -xzf "$BUNDLE" -C "$RUNNER_TEMP/jarvis-source"
-          cp "$RUNNER_TEMP/jarvis-source/updates/app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt" app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt
-          cp "$RUNNER_TEMP/jarvis-source/updates/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt" app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt
-          cp "$RUNNER_TEMP/jarvis-source/updates/app/build.gradle.kts" app/build.gradle.kts
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt app/build.gradle.kts
-          git rm -f .github/source-update/jarvis-source-update.tar.gz .github/source-update/part00.txt .github/source-update/part01.txt .github/source-update/part02.txt .github/source-update/part03.txt .github/source-update/part04.txt .github/source-update/part05.txt .github/source-update/part06.txt .github/source-update/part07.txt
-          git commit -m "Apply JARVIS 2.0 source update [skip ci]"
-          git push origin HEAD:main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -76,9 +55,11 @@ jobs:
           for file in feat.params mdef means noisedict sendump transition_matrices variances; do
             test -s "app/src/main/assets/sync/en-us-ptm/$file"
           done
+      - name: Run unit tests
+        run: gradle testDebugUnitTest
       - name: Build debug APK
         run: gradle assembleDebug
-      - name: Verify APK contains wake-word model
+      - name: Verify APK package and wake-word model
         shell: bash
         run: |
           set -euo pipefail
@@ -87,5 +68,5 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.jarvis.nativeassistant.v20'"
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.0-APK
+          name: JARVIS-2.1-APK
           path: app/build/outputs/apk/debug/app-debug.apk
