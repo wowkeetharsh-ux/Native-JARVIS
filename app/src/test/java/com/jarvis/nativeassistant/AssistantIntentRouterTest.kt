@@ -20,6 +20,7 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.OPEN_APP, AssistantIntentRouter.classify("WhatsApp खोलो").kind)
         assertEquals(AssistantIntentRouter.Kind.UNKNOWN_ACTION, AssistantIntentRouter.classify("please open Spotify").kind)
         assertEquals(AssistantIntentRouter.Kind.UNKNOWN_ACTION, AssistantIntentRouter.classify("Netflix kholo").kind)
+        assertEquals(AssistantIntentRouter.Kind.OPEN_APP, AssistantIntentRouter.classify("WhatsApp kholo").kind)
     }
 
     @Test fun separatesQuestionsConversationAndMath() {
