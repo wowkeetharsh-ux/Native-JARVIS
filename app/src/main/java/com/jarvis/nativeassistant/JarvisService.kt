@@ -36,6 +36,12 @@ import edu.cmu.pocketsphinx.SpeechRecognizer as PocketSpeechRecognizer
 import edu.cmu.pocketsphinx.SpeechRecognizerSetup
 import java.io.File
 import java.io.FileOutputStream
+import java.math.BigDecimal
+import java.math.MathContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -49,6 +55,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var initializing = false
     @Volatile private var pocketRecognizer: PocketSpeechRecognizer? = null
     private var commandRecognizer: SpeechRecognizer? = null
+    @Volatile private var englishFallbackAttempted = false
+    @Volatile private var requestedCommandLocale = "hi-IN"
+    @Volatile private var torchEnabled = false
     @Volatile private var englishFallbackAttempted = false
     @Volatile private var requestedCommandLocale = "hi-IN"
     @Volatile private var torchEnabled = false
