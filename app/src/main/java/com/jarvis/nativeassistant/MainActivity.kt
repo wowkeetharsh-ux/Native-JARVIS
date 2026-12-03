@@ -7,15 +7,22 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.net.Uri
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,85 +33,306 @@ import java.util.Locale
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var detail: TextView
+    private lateinit var orb: VoiceOrbView
+    private lateinit var micButton: TextView
     private var testTts: TextToSpeech? = null
     private var receiverRegistered = false
+    private var serviceActive = false
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != JarvisService.ACTION_STATUS) return
-            status.text = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
+            val state = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
+            status.text = state
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
+            serviceActive = state.contains("सक्रिय") || state.contains("सुन रहा") || state.contains("बोल रहा")
+            orb.setListening(serviceActive)
+            micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.rgb(7, 13, 27)
+        window.navigationBarColor = Color.rgb(7, 13, 27)
+        if (Build.VERSION.SDK_INT >= 23) {
+            window.decorView.systemUiVisibility = 0
+        }
 
-        val content = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(24), dp(18), dp(24))
+            setBackgroundColor(Color.rgb(7, 13, 27))
         }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
+        }
+        root.setPadding(dp(20), dp(18), dp(20), dp(30))
 
-        content.addView(TextView(this).apply {
-            text = "J.A.R.V.I.S"
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(TextView(this).apply {
+            text = "◈"
             textSize = 30f
+            setTextColor(Color.rgb(57, 224, 255))
+            typeface = Typeface.DEFAULT_BOLD
         })
-        content.addView(TextView(this).apply {
-            text = "Native voice assistant • Xiaomi Pad 6\nOffline wake word: Jarvis\nHindi commands use Android Speech Recognition (internet may be needed)."
-            textSize = 15f
-            setPadding(0, dp(4), 0, dp(12))
-        })
+        val brand = column()
+        brand.addView(text("J.A.R.V.I.S", 21f, Color.WHITE, true))
+        brand.addView(text("PERSONAL VOICE INTELLIGENCE", 9f, Color.rgb(104, 185, 207), true))
+        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(pill("NATIVE • OFFLINE WAKE"))
+        root.addView(top)
 
-        status = TextView(this).apply {
-            text = "स्थिति: बंद"
-            textSize = 17f
-            setPadding(0, dp(10), 0, dp(8))
+        root.addView(text("Your voice.\nYour command.", 31f, Color.WHITE, true).apply {
+            setPadding(0, dp(28), 0, dp(6))
+        })
+        root.addView(text("Say “Jarvis” to activate your assistant", 14f, Color.rgb(150, 169, 194), false))
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(15, 27, 49), dp(26), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(16), dp(18), dp(16), dp(20))
         }
-        content.addView(status)
-
-        detail = TextView(this).apply {
-            text = "शुरू करने के लिए Microphone permission दें और START LISTENING दबाएँ।"
-            textSize = 14f
-            setPadding(0, 0, 0, dp(12))
+        orb = VoiceOrbView(this)
+        hero.addView(orb, LinearLayout.LayoutParams(dp(190), dp(190)))
+        hero.addView(pill("VOICE CORE"))
+        status = text("स्थिति: बंद", 17f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, dp(6))
         }
-        content.addView(detail)
+        hero.addView(status)
+        detail = text("Microphone permission दें और Voice Core शुरू करें।", 12f, Color.rgb(158, 177, 200), false).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), dp(4))
+        }
+        hero.addView(detail)
+        root.addView(hero, marginParams(top = 22, bottom = 16))
 
-        content.addView(makeButton("START LISTENING") { requestMicAndStart() })
-        content.addView(makeButton("STOP JARVIS") {
-            stopService(Intent(this, JarvisService::class.java))
-            status.text = "स्थिति: बंद"
-            detail.text = "JARVIS बंद कर दिया गया।"
-        })
-        content.addView(makeButton("TEST SPEAKER") { testSpeaker() })
-        content.addView(makeButton("ALLOW BACKGROUND RUNNING") { requestBackgroundAllowance() })
-        content.addView(makeButton("OPEN APP SETTINGS") {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        })
+        micButton = actionButton("START VOICE CORE", true) { requestPermissionsAndStart() }
+        root.addView(micButton, matchParams())
+        val secondary = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        secondary.addView(actionButton("TEST SPEAKER", false) { testSpeaker() },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        secondary.addView(actionButton("BACKGROUND SETUP", false) { requestBackgroundAllowance() },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+        root.addView(secondary, marginParams(top = 8, bottom = 20))
 
-        content.addView(TextView(this).apply {
-            text = "\nBackground setup (Xiaomi):\n1. Allow Microphone permission.\n2. Allow notifications.\n3. Tap ALLOW BACKGROUND RUNNING and approve the battery prompt.\n4. Settings > Apps > Manage apps > J.A.R.V.I.S > Battery saver > No restrictions.\n5. Enable Autostart if your Xiaomi software shows that option.\n6. Start JARVIS while this screen is open; then you can go Home or lock the screen. Keep the persistent JARVIS notification visible.\n\nWake word is offline. Hindi command recognition uses the installed Android speech service; it may need internet. A force-stop, reboot, or Android/OEM mic restriction can stop listening; open the app and start it again."
-            textSize = 13f
-            setPadding(0, dp(16), 0, dp(8))
-        })
+        root.addView(sectionTitle("QUICK ACTIONS"))
+        root.addView(actionGrid())
 
-        val scroll = ScrollView(this).apply { addView(content) }
+        root.addView(sectionTitle("VOICE COMMAND LIBRARY"))
+        val examples = listOf(
+            "“टॉर्च चालू करो”  •  “टॉर्च बंद करो”",
+            "“समय बताओ”  •  “तारीख बताओ”  •  “बैटरी बताओ”",
+            "“YouTube खोलो”  •  “WhatsApp खोलो”",
+            "“07:30 पर अलार्म लगाओ”  •  “10 मिनट का timer”",
+            "“9876543210 पर कॉल लगाओ”",
+            "“इस नंबर पर WhatsApp मैसेज भेजो…”",
+            "“Airplane mode settings खोलो”  •  “Wi-Fi settings खोलो”",
+            "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”"
+        )
+        examples.forEach { line ->
+            val row = text(line, 12f, Color.rgb(194, 208, 226), false)
+            row.background = rounded(Color.rgb(13, 24, 43), dp(12), Color.rgb(31, 49, 72), dp(1))
+            row.setPadding(dp(13), dp(12), dp(13), dp(12))
+            root.addView(row, marginParams(top = 5))
+        }
+
+        root.addView(sectionTitle("DEVICE & PRIVACY"))
+        val foot = text(
+            "Wake-word detection runs locally. Hindi speech recognition uses the Android speech service and may need internet. Keep the ongoing JARVIS microphone notification visible. Android may stop microphone access after force-stop, reboot, or an OS restriction. Calls and messages open a review screen; you confirm before sending. Airplane mode and some connectivity controls are restricted by Android.",
+            11f, Color.rgb(125, 145, 170), false
+        )
+        foot.setPadding(dp(2), dp(8), dp(2), dp(8))
+        root.addView(foot)
         setContentView(scroll)
+    }
+
+    private fun actionGrid(): View {
+        val outer = column()
+        val rows = listOf(
+            listOf("🔦  TORCH ON" to "टॉर्च चालू करो", "▶  YOUTUBE" to "YouTube खोलो"),
+            listOf("◉  WHATSAPP" to "WhatsApp खोलो", "⏰  ALARM" to "07:30 पर अलार्म लगाओ"),
+            listOf("✈  AIRPLANE" to "Airplane mode चालू करो", "☎  DIALER" to "फोन खोलो")
+        )
+        rows.forEach { items ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            items.forEach { item ->
+                val button = actionButton(item.first, false) { sendQuickCommand(item.second) }
+                row.addView(button, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                    if (row.childCount == 0) marginEnd = dp(6) else marginStart = dp(6)
+                })
+            }
+            outer.addView(row, marginParams(top = 6))
+        }
+        return outer
+    }
+
+    private fun sendQuickCommand(command: String) {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionsAndStart()
+            return
+        }
+        val intent = Intent(this, JarvisService::class.java)
+            .setAction(JarvisService.ACTION_QUICK_COMMAND)
+            .putExtra(JarvisService.EXTRA_COMMAND, command)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+        } catch (e: Exception) {
+            detail.text = "Quick action शुरू नहीं हुई: ${e.message}"
+        }
+    }
+
+    private fun text(value: String, size: Float, color: Int, bold: Boolean): TextView =
+        TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        }
+
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun pill(label: String) = TextView(this).apply {
+        text = label
+        textSize = 9f
+        letterSpacing = 0.08f
+        setTextColor(Color.rgb(73, 224, 243))
+        background = rounded(Color.rgb(9, 50, 70), dp(24), Color.rgb(32, 137, 162), dp(1))
+        setPadding(dp(12), dp(7), dp(12), dp(7))
+        gravity = Gravity.CENTER
+    }
+
+    private fun sectionTitle(label: String) = text(label, 10f, Color.rgb(74, 199, 224), true).apply {
+        letterSpacing = 0.14f
+        setPadding(0, dp(16), 0, dp(7))
+    }
+
+    private fun actionButton(label: String, primary: Boolean, click: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = if (primary) {
+                GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    intArrayOf(Color.rgb(0, 155, 190), Color.rgb(0, 104, 157))).apply { cornerRadius = dp(16).toFloat() }
+            } else rounded(Color.rgb(19, 35, 58), dp(15), Color.rgb(42, 91, 119), dp(1))
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+            setOnClickListener { click() }
+        }
+
+    private fun rounded(fill: Int, radius: Int, stroke: Int, strokeWidth: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = radius.toFloat()
+            setStroke(strokeWidth, stroke)
+        }
+
+    private fun matchParams() = LinearLayout.LayoutParams(-1, dp(54))
+    private fun marginParams(top: Int = 0, bottom: Int = 0) =
+        LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun requestPermissionsAndStart() {
+        val missing = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.CAMERA)
+        }
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            missing.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        else startJarvisService()
+    }
+
+    private fun startJarvisService() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            status.text = "Microphone permission नहीं मिली"
+            return
+        }
+        try {
+            val intent = Intent(this, JarvisService::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            status.text = "स्थिति: Voice Core शुरू हो रहा है…"
+            detail.text = "Wake-word model और microphone तैयार हो रहे हैं।"
+        } catch (e: Exception) {
+            status.text = "स्थिति: JARVIS शुरू नहीं हुआ"
+            detail.text = e.message ?: "Android ने microphone service शुरू नहीं की।"
+        }
+    }
+
+    private fun testSpeaker() {
+        detail.text = "Text-to-Speech engine जाँचा जा रहा है…"
+        testTts?.stop()
+        testTts?.shutdown()
+        testTts = TextToSpeech(this) { result ->
+            runOnUiThread {
+                val engine = testTts
+                if (result != TextToSpeech.SUCCESS || engine == null) {
+                    detail.text = "TTS INIT FAILED ($result). Settings में Text-to-speech engine enable करें।"
+                    return@runOnUiThread
+                }
+                engine.setAudioAttributes(AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                val hindi = engine.setLanguage(Locale("hi", "IN")) >= TextToSpeech.LANG_AVAILABLE
+                if (!hindi && engine.setLanguage(Locale.US) < TextToSpeech.LANG_AVAILABLE) {
+                    detail.text = "Hindi/English voice data उपलब्ध नहीं। TTS voice data install करें।"
+                    return@runOnUiThread
+                }
+                val audio = getSystemService(AudioManager::class.java)
+                val volume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
+                val max = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: -1
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(id: String?) { runOnUiThread { detail.text = "Speaker बोल रहा है • Media volume $volume/$max" } }
+                    override fun onDone(id: String?) { runOnUiThread { detail.text = "Speaker test पूरा हुआ। आवाज़ सुनी?"; Toast.makeText(this@MainActivity, "JARVIS speaker test finished", Toast.LENGTH_SHORT).show() } }
+                    override fun onError(id: String?) { runOnUiThread { detail.text = "TTS SPEAK ERROR. Voice data और output device जाँचें।" } }
+                })
+                val phrase = if (hindi) "नमस्ते, मैं जार्विस हूँ। मेरी आवाज़ काम कर रही है।" else "Hello. JARVIS speaker test is working."
+                if (engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "jarvis-test") == TextToSpeech.ERROR) {
+                    detail.text = "TTS speak() ने ERROR दिया।"
+                }
+            }
+        }
+    }
+
+    private fun requestBackgroundAllowance() {
+        val power = getSystemService(PowerManager::class.java)
+        if (Build.VERSION.SDK_INT >= 23 && power != null && !power.isIgnoringBatteryOptimizations(packageName)) {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).setData(Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }
+        } else {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
     }
 
     override fun onStart() {
         super.onStart()
         val filter = IntentFilter(JarvisService.ACTION_STATUS)
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            @Suppress("DEPRECATION")
-            registerReceiver(statusReceiver, filter)
-        }
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else @Suppress("DEPRECATION") run { registerReceiver(statusReceiver, filter) }
         receiverRegistered = true
-
-        val prefs = getSharedPreferences(JarvisService.PREFS, Context.MODE_PRIVATE)
+        val prefs = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
         status.text = prefs.getString(JarvisService.PREF_STATUS, "स्थिति: बंद") ?: "स्थिति: बंद"
-        detail.text = prefs.getString(JarvisService.PREF_DETAIL, "") ?: ""
+        detail.text = prefs.getString(JarvisService.PREF_DETAIL, "Ready") ?: "Ready"
+        serviceActive = status.text.contains("सक्रिय") || status.text.contains("सुन रहा")
+        orb.setListening(serviceActive)
+        micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
     }
 
     override fun onStop() {
@@ -115,139 +343,13 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun makeButton(label: String, action: () -> Unit): Button =
-        Button(this).apply {
-            text = label
-            isAllCaps = false
-            setOnClickListener { action() }
-        }
-
-    private fun requestMicAndStart() {
-        val missing = mutableListOf<String>()
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            missing.add(Manifest.permission.RECORD_AUDIO)
-        }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            missing.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-
-        if (missing.isNotEmpty()) {
-            requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
-            return
-        }
-        startJarvisService()
-    }
-
-    private fun startJarvisService() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            status.text = "Microphone permission नहीं मिली"
-            return
-        }
-
-        val serviceIntent = Intent(this, JarvisService::class.java)
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(serviceIntent)
-            } else {
-                startService(serviceIntent)
-            }
-            status.text = "स्थिति: JARVIS शुरू हो रहा है…"
-            detail.text = "Wake-word engine और microphone तैयार हो रहे हैं।"
-        } catch (e: SecurityException) {
-            status.text = "स्थिति: Android ने microphone service रोक दी"
-            detail.text = e.message ?: "Permission या system restriction जाँचें।"
-            Toast.makeText(this, "Microphone permission और app settings जाँचें।", Toast.LENGTH_LONG).show()
-        } catch (e: Exception) {
-            status.text = "स्थिति: JARVIS शुरू नहीं हुआ"
-            detail.text = e.message ?: "अज्ञात त्रुटि"
-        }
-    }
-
-    private fun testSpeaker() {
-        detail.text = "Text-to-Speech engine शुरू हो रहा है…"
-        testTts?.stop()
-        testTts?.shutdown()
-        testTts = TextToSpeech(this) { result ->
-            runOnUiThread {
-                val engine = testTts
-                if (result != TextToSpeech.SUCCESS || engine == null) {
-                    detail.text = "TTS INIT FAILED ($result). Settings > Text-to-speech output में engine enable करें।"
-                    return@runOnUiThread
-                }
-
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                val hindiResult = engine.setLanguage(Locale("hi", "IN"))
-                val phrase = if (hindiResult >= TextToSpeech.LANG_AVAILABLE) {
-                    "नमस्ते, मैं जार्विस हूँ। मेरी आवाज़ काम कर रही है।"
-                } else {
-                    val englishResult = engine.setLanguage(Locale.US)
-                    if (englishResult < TextToSpeech.LANG_AVAILABLE) {
-                        detail.text = "Hindi और English दोनों voice data उपलब्ध नहीं। Settings > Text-to-speech output में voice data install करें।"
-                        return@runOnUiThread
-                    }
-                    "Hello. JARVIS speaker test is working."
-                }
-
-                val audio = getSystemService(AudioManager::class.java)
-                val currentVolume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
-                val maxVolume = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: -1
-                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        runOnUiThread { detail.text = "TTS ने बोलना शुरू किया। Media volume: $currentVolume/$maxVolume" }
-                    }
-                    override fun onDone(utteranceId: String?) {
-                        runOnUiThread { detail.text = "Speaker test पूरा हुआ। अगर आवाज़ नहीं आई, Media volume और TTS engine जाँचें।" }
-                    }
-                    override fun onError(utteranceId: String?) {
-                        runOnUiThread { detail.text = "TTS SPEAK ERROR. Android voice engine/voice data जाँचें।" }
-                    }
-                })
-                detail.text = "Voice ready. भाषा: ${if (hindiResult >= TextToSpeech.LANG_AVAILABLE) "Hindi" else "English"} • Media volume: $currentVolume/$maxVolume"
-                val speakResult = engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "jarvis-main-test")
-                if (speakResult == TextToSpeech.ERROR) {
-                    detail.text = "TTS ने speak() पर ERROR दिया। Voice data/engine ठीक करें।"
-                }
-            }
-        }
-    }
-
-    private fun requestBackgroundAllowance() {
-        val power = getSystemService(PowerManager::class.java)
-        if (Build.VERSION.SDK_INT >= 23 && power != null && !power.isIgnoringBatteryOptimizations(packageName)) {
-            try {
-                startActivity(
-                    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
-                        .setData(Uri.parse("package:$packageName"))
-                )
-            } catch (_: Exception) {
-                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }
-        } else {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_PERMISSIONS) {
-            val micGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (micGranted) {
-                startJarvisService()
-            } else {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startJarvisService()
+            else {
                 status.text = "स्थिति: Microphone permission अस्वीकार"
-                detail.text = "Android Settings में J.A.R.V.I.S के लिए Microphone permission Allow करें।"
-                Toast.makeText(this, "JARVIS के लिए Microphone permission जरूरी है।", Toast.LENGTH_LONG).show()
+                detail.text = "Android Settings में JARVIS के लिए Microphone permission Allow करें।"
             }
         }
     }
@@ -259,7 +361,43 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private inner class VoiceOrbView(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var listening = false
+
+        fun setListening(active: Boolean) {
+            listening = active
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val base = minOf(width, height) * 0.42f
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(34, 31, 207, 244)
+            canvas.drawCircle(cx, cy, base * 1.28f, paint)
+            paint.color = Color.argb(45, 31, 207, 244)
+            canvas.drawCircle(cx, cy, base * 1.08f, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = dp(1).toFloat()
+            paint.color = if (listening) Color.rgb(65, 239, 232) else Color.rgb(38, 115, 151)
+            canvas.drawCircle(cx, cy, base, paint)
+            canvas.drawCircle(cx, cy, base * 0.78f, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.rgb(9, 46, 72)
+            canvas.drawCircle(cx, cy, base * 0.68f, paint)
+            paint.color = Color.WHITE
+            paint.textAlign = Paint.Align.CENTER
+            paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            paint.textSize = base * 0.56f
+            canvas.drawText("J", cx, cy + paint.textSize * 0.34f, paint)
+            paint.textSize = dp(8).toFloat()
+            paint.color = Color.rgb(90, 221, 238)
+            canvas.drawText(if (listening) "LISTENING" else "STANDBY", cx, cy + base * 0.50f, paint)
+        }
+    }
 
     companion object {
         private const val REQUEST_PERMISSIONS = 44
