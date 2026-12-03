@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
 const MAX_BODY = 16 * 1024;
 const requestsByIp = new Map();
@@ -164,12 +164,34 @@ const server = http.createServer(async (req, res) => {
         "Return only the requested structured object.",
         "For research requests, answer in concise natural prose, not JSON."
       );
-      const raw = await makeGeminiRequest({
-        systemInstruction: { parts: [{ text: searchInstructions }] },
-        contents: [{ role: "user", parts: [{ text: input }] }],
-        tools: [{ google_search: {} }],
-        generationConfig: { maxOutputTokens: 900, temperature: 1.0 }
-      });
+      let raw;
+      try {
+        raw = await makeGeminiRequest({
+          systemInstruction: { parts: [{ text: searchInstructions }] },
+          contents: [{ role: "user", parts: [{ text: input }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: { maxOutputTokens: 900, temperature: 1.0 }
+        });
+      } catch (searchError) {
+        const searchMessage = String(searchError.message || "");
+        const searchUnavailable =
+          /google.?search|google_search|grounding/i.test(searchMessage) &&
+          /not supported|not available|free tier|billing|enable/i.test(searchMessage);
+        if (!searchUnavailable) throw searchError;
+        console.warn("Google Search grounding is not available for this API tier:", searchMessage);
+        return send(res, 200, {
+          intent: "research",
+          action: "none",
+          target: "",
+          reply: "इस Gemini API tier पर live Google Search उपलब्ध नहीं है, इसलिए मैं आज की या ताज़ा जानकारी verify नहीं कर पा रहा हूँ। सामान्य जानकारी वाला सवाल पूछ सकते हैं।",
+          sources: [],
+          confirmation_required: false,
+          parameters: {
+            app: "", setting: "", time: "", minutes: "",
+            phone: "", message: "", language: ""
+          }
+        });
+      }
       const reply = extractText(raw);
       if (!reply) return send(res, 502, { error: "Gemini Search returned an empty answer." });
       const groundingSources = (raw.candidates?.[0]?.groundingMetadata?.groundingChunks || [])
