@@ -509,19 +509,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
                 if (hour != null && query.contains("पौने")) hour = (hour + 11) % 12
                 if (hour != null && hour in 1..11 && (query.contains("शाम") || query.contains("रात") || query.contains("pm") || query.contains("दोपहर"))) hour += 12
-                if (hour == null || hour !in 0..23 || minute !in 0..59) {
+                val finalHour = hour
+                if (finalHour == null || finalHour !in 0..23 || minute !in 0..59) {
                     "अलार्म का समय स्पष्ट नहीं हुआ। उदाहरण: 07:30 पर अलार्म लगाओ।"
                 } else {
                     try {
                         val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-                            putExtra(AlarmClock.EXTRA_HOUR, hour)
+                            putExtra(AlarmClock.EXTRA_HOUR, finalHour)
                             putExtra(AlarmClock.EXTRA_MINUTES, minute)
                             putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS alarm")
                             putExtra(AlarmClock.EXTRA_SKIP_UI, false)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         startActivity(alarmIntent)
-                        "Clock app में $hour बजकर $minute मिनट का alarm तैयार कर रहा हूँ।"
+                        "Clock app में $finalHour बजकर $minute मिनट का alarm तैयार कर रहा हूँ।"
                     } catch (e: Exception) { "इस टैबलेट पर Clock app नहीं मिली।" }
                 }
             }
