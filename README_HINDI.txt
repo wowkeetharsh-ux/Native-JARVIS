@@ -1,15 +1,16 @@
-J.A.R.V.I.S 2.4.2 — Gemini Backend / Connection Fix
+J.A.R.V.I.S 2.4.3 — Oregon Backend Fix
 
-- Backend URL app में पहले से भरा है: https://jarvis-ai-backend-cowa.onrender.com
-- Render → jarvis-ai-backend → Environment में JARVIS_CLIENT_TOKEN के सामने eye icon से value दिखाएँ और copy icon से कॉपी करें.
-- App के BACKEND ACCESS TOKEN में वर्तमान token paste करें, SAVE AI SETTINGS दबाएँ.
-- फिर TEST AI CONNECTION दबाएँ. CONNECTED दिखने पर AI backend जुड़ गया है.
-- Token save होने के बाद सुरक्षा के लिए field खाली दिखेगा; app अब token saved होने की स्थिति दिखाएगा.
-- चैट में पहले साझा किया गया पुराना token इस्तेमाल न करें. Render में जो वर्तमान token दिखता है वही डालें.
-- GEMINI_API_KEY केवल Render Environment में रखें; App या GitHub में नहीं.
+- नया Render service Oregon region में बनाया गया है:
+  https://jarvis-ai-backend-us.onrender.com
+- नया APK install करने पर पुराना Singapore URL अपने आप बदल जाएगा.
+- पुराने Render service से GEMINI_API_KEY कॉपी करके नए service के Environment में add करना आवश्यक है.
+- JARVIS_CLIENT_TOKEN पहले जैसा ही रहेगा; app में saved token दोबारा डालने की जरूरत नहीं.
+- नए service की health जांचें: https://jarvis-ai-backend-us.onrender.com/health
+- aiConfigured true और model gemini-3.5-flash-lite दिखे तो App में TEST AI CONNECTION दबाएँ.
+- GEMINI_API_KEY को APK, GitHub या चैट में साझा न करें.
 
-Setup guide: README_AI_BACKEND.md
-Latest downloads: https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
+Setup: README_AI_BACKEND.md
+Downloads: https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
 ----------------------------------------
 
