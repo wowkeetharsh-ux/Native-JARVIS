@@ -27,6 +27,7 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.QUESTION, AssistantIntentRouter.classify("Who is the Prime Minister of India?").kind)
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("How are you").kind)
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("Please update the app").kind)
+        assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("flight information").kind)
         assertEquals(AssistantIntentRouter.Kind.TIME, AssistantIntentRouter.classify("Tell me the time").kind)
         assertEquals(AssistantIntentRouter.Kind.DATE, AssistantIntentRouter.classify("What is today's date?").kind)
         assertEquals(AssistantIntentRouter.Kind.MATH, AssistantIntentRouter.classify("2016 times 2015").kind)
