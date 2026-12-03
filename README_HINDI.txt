@@ -1,25 +1,43 @@
-J.A.R.V.I.S Native Android Assistant
-Version 1.1 — PocketSphinx edition
+J.A.R.V.I.S Native Android Voice Assistant
+Version 1.2 — PocketSphinx wake word + Android Hindi speech recognition
 
-बदलाव:
-- Picovoice और AccessKey पूरी तरह हटाए गए।
-- PocketSphinx का on-device English wake-word engine जोड़ा गया।
-- Wake word: Jarvis
-- Wake-word detection के लिए Gmail, कंपनी ईमेल, API Key, subscription या internet की जरूरत नहीं।
-- आवाज़ सुनने के लिए microphone foreground service और persistent notification।
+Version 1.2 fixes:
+- Declares Android package-visibility queries for Speech Recognition and Text-to-Speech services.
+- Adds INTERNET permission so Android speech services can use network recognition when an offline Hindi model is not installed.
+- Does not force EXTRA_PREFER_OFFLINE=true; Hindi commands can use an available online recognizer.
+- Adds a Hindi TTS initialization queue so the first response is not lost while Android TTS is starting.
+- Waits for the spoken “जी सर?” prompt to finish before opening Hindi command recognition (prevents the microphone from competing with TTS).
+- Reports actual model, microphone, speech recognition, and TTS states instead of showing “active” before the wake-word engine is ready.
+- Adds a Stop action to the persistent foreground-service notification.
+- Uses a partial wake lock while the microphone foreground service is active.
+- Adds a background/battery setup button and Xiaomi guidance.
 
-इस्तेमाल:
-1. APK install करें और JARVIS खोलें।
-2. Microphone और notification permissions दें।
-3. START LISTENING दबाएँ।
-4. ऐप चालू रहते हुए "Jarvis" बोलें।
-5. JARVIS "जी सर?" बोलेगा। फिर अपना आदेश बोलें।
+Install and test:
+1. Uninstall older J.A.R.V.I.S versions first.
+2. Install the new APK.
+3. Open the app while it is visible. Allow Microphone and Notifications.
+4. Tap TEST SPEAKER. Confirm that the tablet speaks.
+5. Tap ALLOW BACKGROUND RUNNING and approve the Android battery prompt.
+6. On Xiaomi, set J.A.R.V.I.S > Battery saver > No restrictions, enable Autostart if available, and lock the app in Recents if your software offers that option.
+7. Return to J.A.R.V.I.S and tap START LISTENING.
+8. Wait until the status reads “JARVIS सक्रिय है — Jarvis बोलें”.
+9. Say “Jarvis”. Wait for “जी सर?” then say a Hindi command such as “समय बताओ”, “आज की तारीख बताओ”, or “बैटरी कितनी है”.
+10. Use the Stop button in the app or the foreground notification to stop listening.
 
-जरूरी सीमाएँ:
-- Offline engine केवल wake word "Jarvis" पहचानता है; इसका bundled acoustic model US English है।
-- हिंदी आदेश पहचानने के लिए Android SpeechRecognizer इस्तेमाल होता है। Hindi offline voice pack उपलब्ध होने पर offline चल सकता है; अन्यथा इंटरनेट या Google speech service लग सकती है।
-- Android/Xiaomi battery management foreground service को रोक सकता है। Settings में JARVIS के लिए battery restriction हटाना मदद कर सकता है, लेकिन 24/7 की गारंटी नहीं है।
-- Restart के बाद Android microphone restrictions के कारण ऐप को खोलकर START LISTENING दोबारा दबाना पड़ सकता है।
-- यह debug/test build है; Xiaomi Pad 6 पर वास्तविक परीक्षण आवश्यक है।
+Important Android limitations:
+- Wake-word detection (“Jarvis”) runs locally using the bundled English acoustic model.
+- Hindi command recognition uses Android Speech Recognition. It may need internet unless an offline Hindi voice model/service is installed and enabled.
+- Hindi speech output requires a Hindi voice in the device's Text-to-Speech engine. If unavailable, the app falls back to short English speech prompts; install Hindi voice data in the Android Text-to-Speech settings for Hindi replies.
+- Start the microphone foreground service while the app is visible and Microphone permission is granted. Android 14+ restricts starting microphone foreground services from the background. Android may also stop microphone access after force-stop or device restart; open the app and tap START LISTENING again.
+- Xiaomi battery/Autostart controls vary by MIUI/HyperOS version. No app can guarantee continuous microphone access if the OS, user, or battery manager force-stops it. The foreground notification must remain while listening.
+- The partial wake lock improves screen-off reliability but increases battery usage while listening.
 
-Third-party notices: THIRD_PARTY_NOTICES.txt
+Basic voice commands:
+- “समय बताओ” / “time”
+- “आज की तारीख बताओ” / “date”
+- “बैटरी कितनी है” / “battery”
+- “नमस्ते”
+- “तुम कौन हो”
+- “बंद हो जाओ” / “stop listening”
+
+This is a debug/test build. Real-device testing on Xiaomi Pad 6 is still required.
