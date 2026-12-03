@@ -339,10 +339,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onResults(results: Bundle?) {
-                    val spoken = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        .orEmpty()
+                    val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    val commandWords = listOf("youtube", "whatsapp", "torch", "flashlight", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "multiply", "timer", "टाइमर", "volume", "आवाज़")
+                    val spoken = candidates?.firstOrNull { candidate ->
+                        val normalized = canonicalizeCommand(candidate)
+                        commandWords.any { normalized.contains(it) }
+                    } ?: candidates?.firstOrNull().orEmpty()
                     finishCommandRecognizer()
                     if (spoken.isBlank()) {
                         sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
@@ -720,13 +722,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 "Android Settings खोल रहा हूँ।"
             }
             query.contains("youtube") || query.contains("यूट्यूब") -> {
-                openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")
-                "YouTube खोल रहा हूँ।"
+                if (openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")) "YouTube खोल रहा हूँ।"
+                else "स्क्रीन background में है। YouTube खोलने के लिए JARVIS notification टैप करें।"
             }
             (query.contains("whatsapp") || query.contains("व्हाट्सएप")) &&
                 !query.contains("मैसेज") && !query.contains("message") && !query.contains("संदेश") -> {
-                openPackageOrUrl("com.whatsapp", "https://wa.me/")
-                "WhatsApp खोल रहा हूँ।"
+                if (openPackageOrUrl("com.whatsapp", "https://wa.me/")) "WhatsApp खोल रहा हूँ।"
+                else "स्क्रीन background में है। WhatsApp खोलने के लिए JARVIS notification टैप करें।"
             }
             query.contains("मैसेज") || query.contains("message") || query.contains("संदेश") -> {
                 val parsed = parseMessageCommand(text)
@@ -739,7 +741,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         val link = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
                         try {
                             launchOrNotify("JARVIS • WhatsApp message", "Tap to review the recipient and send your message", Intent(Intent.ACTION_VIEW, link))
-                            "WhatsApp chat खुल गई है। नंबर और message जाँचकर Send दबाएँ।"
+                            "WhatsApp chat तैयार है। Screen background में हो तो notification टैप करें, फिर नंबर और message जाँचकर Send दबाएँ।"
                         } catch (e: Exception) { "WhatsApp message screen नहीं खुल सकी।" }
                     }
                 }
