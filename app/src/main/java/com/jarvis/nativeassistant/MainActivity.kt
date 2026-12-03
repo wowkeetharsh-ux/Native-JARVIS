@@ -193,7 +193,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("Gemini AI conversation and natural-language command understanding need an internet connection and configured backend. Live web search is not enabled in this build.", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("Gemini AI conversation and natural-language command understanding use this backend. Google Search grounding is used for current/latest questions when available.", 12f, Color.rgb(158, 177, 200), false))
         val endpoint = EditText(this).apply {
             setSingleLine(true)
             hint = "https://jarvis-ai-backend-cowa.onrender.com"
