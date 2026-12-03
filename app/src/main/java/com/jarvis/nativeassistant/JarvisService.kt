@@ -420,7 +420,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")
                 "YouTube खोल रहा हूँ।"
             }
-            query.contains("whatsapp") || query.contains("व्हाट्सएप") -> {
+            (query.contains("whatsapp") || query.contains("व्हाट्सएप")) &&
+                !query.contains("मैसेज") && !query.contains("message") && !query.contains("संदेश") -> {
                 openPackageOrUrl("com.whatsapp", "https://wa.me/")
                 "WhatsApp खोल रहा हूँ।"
             }
