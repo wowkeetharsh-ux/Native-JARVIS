@@ -25,11 +25,11 @@ internal object AssistantIntentRouter {
         if (isStop(q)) return Route(Kind.STOP_LISTENING, normalized = q)
 
         val torchWords = listOf("torch", "torchlight", "flashlight", "flash light", "light", "roshni", "टॉर्च", "टोर्च", "लाइट", "रोशनी")
-        val mentionsTorch = torchWords.any(q::contains)
+        val mentionsTorch = torchWords.any { q.contains(it) }
         val impliesTorch = (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
             (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
         if (mentionsTorch || impliesTorch) {
-            val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any(q::contains)
+            val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
             val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any(q::contains)
             return when {
                 off -> Route(Kind.FLASHLIGHT_OFF, normalized = q)
@@ -83,12 +83,13 @@ internal object AssistantIntentRouter {
 
         if (looksLikeMath(q)) return Route(Kind.MATH, normalized = q)
 
-        val actionStart = listOf(
+        val actionPhrase = listOf(
             "open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off",
-            "set ", "play ", "खोलो", "खोल ", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
-        ).any(q::startsWith)
-        if (actionStart) {
-            val target = q.replaceFirst(Regex("^(open|launch|start|set|play|खोलो?|ओपन)\\s*"), "").trim()
+            "set ", "play ", " खोलो", " खोल ", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
+        ).any { q.contains(it) } || q.startsWith("खोल")
+        if (actionPhrase) {
+            val target = q.replace(Regex("\\b(open|launch|start|set|play)\\b|खोलो?|ओपन"), " ")
+                .replace(Regex("\\s+"), " ").trim()
             return Route(Kind.UNKNOWN_ACTION, target, q)
         }
 
@@ -106,7 +107,7 @@ internal object AssistantIntentRouter {
             "settings" to listOf("settings", "setting", "सेटिंग"),
             "dialer" to listOf("dialer", "phone app", "फोन", "डायलर")
         )
-        return aliases.entries.firstOrNull { (_, words) -> words.any(q::contains) }?.key ?: ""
+        return aliases.entries.firstOrNull { (_, words) -> words.any { q.contains(it) } }?.key ?: ""
     }
 
     private fun looksLikeMath(q: String): Boolean {
