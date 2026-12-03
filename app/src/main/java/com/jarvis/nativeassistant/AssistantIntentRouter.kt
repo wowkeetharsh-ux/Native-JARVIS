@@ -41,6 +41,8 @@ internal object AssistantIntentRouter {
         val impliesTorch = !questionCue && (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
             (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
         if (VoiceMathEngine.isMathRequest(q)) return Route(Kind.MATH, normalized = q)
+        val casualConversation = listOf("how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal", "good morning", "good evening", "thank you", "thanks").any { q.contains(it) }
+        if (casualConversation) return Route(Kind.CONVERSATION, normalized = q)
         if (questionCue && !explicitLightAction) return Route(Kind.QUESTION, normalized = q)
         if (englishTorchMention || hindiTorchMention || explicitLightAction || impliesTorch) {
             val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
@@ -107,9 +109,6 @@ internal object AssistantIntentRouter {
                 .replace(Regex("\\s+"), " ").trim()
             return Route(Kind.UNKNOWN_ACTION, target, q)
         }
-
-        val casualConversation = listOf("how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal", "good morning", "good evening", "thank you", "thanks").any { q.contains(it) }
-        if (casualConversation) return Route(Kind.CONVERSATION, normalized = q)
 
         val question = q.contains("?") ||
             listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any { q.contains(it) }
