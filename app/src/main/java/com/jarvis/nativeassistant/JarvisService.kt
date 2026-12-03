@@ -741,11 +741,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 Log.e(TAG, "AI backend request failed", e)
                 handler.post {
                     if (!stopped) {
+                        val errorText = e.message.orEmpty()
                         val message = when {
-                            e.message?.contains("401") == true -> "AI backend token गलत है। App में backend token जाँचें।"
-                            e.message?.contains("HTTPS") == true -> "AI backend URL HTTPS होना चाहिए।"
-                            e.message?.contains("GEMINI_API_KEY", ignoreCase = true) == true -> "AI backend मिला, लेकिन Render में GEMINI_API_KEY अभी configure नहीं है।"
-                            else -> "AI service से connection नहीं हो पाया। Internet और backend URL जाँचें।"
+                            errorText.contains("401") || errorText.contains("token is incorrect", ignoreCase = true) ->
+                                "JARVIS backend token गलत या पुराना है। Render Environment से वर्तमान JARVIS_CLIENT_TOKEN डालें।"
+                            errorText.contains("429") ->
+                                "JARVIS AI की request limit पूरी हो गई है। थोड़ी देर बाद कोशिश करें।"
+                            errorText.contains("GEMINI_API_KEY", ignoreCase = true) ->
+                                "Render में Gemini API key configure नहीं है।"
+                            errorText.contains("HTTPS") ->
+                                "AI backend URL HTTPS होना चाहिए।"
+                            errorText.contains("timed out", ignoreCase = true) || errorText.contains("timeout", ignoreCase = true) ->
+                                "AI backend जवाब देने में देर कर रहा है। Internet जाँचें और फिर कोशिश करें।"
+                            else ->
+                                "AI connection में समस्या है। नीचे Detail में असली error देखें।"
                         }
                         sendStatus("स्थिति: AI connection error", e.message ?: message)
                         speakThen(message) { restartWakeWordEngine(700) }
