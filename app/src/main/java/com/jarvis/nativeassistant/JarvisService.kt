@@ -485,7 +485,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            query.contains("समय") || query.contains("टाइम") || query.contains("time") ->
+            query.contains("समय") ||
+                (query.contains("टाइम") && !query.contains("टाइमर")) ||
+                (query.contains("time") && !query.contains("timer")) ->
                 "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
             query.contains("तारीख") || query.contains("date") ->
                 "आज " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
@@ -573,7 +575,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 "नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।"
             query.contains("तुम कौन") || query.contains("कौन हो") || query.contains("who are you") ->
                 "मैं JARVIS हूँ, आपका voice assistant."
-            query.contains("बंद") || query.contains("stop listening") ->
+            query.contains("बंद हो जाओ") || query.contains("stop listening") || query.contains("stop jarvis") || query.contains("shutdown jarvis") ->
                 "ठीक है सर। JARVIS बंद किया जा रहा है।"
             else -> "मैंने सुना: $text"
         }
