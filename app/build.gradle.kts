@@ -9,11 +9,11 @@ android {
 
     defaultConfig {
         // New install ID avoids signature conflicts with earlier CI debug APKs.
-        applicationId = "com.jarvis.nativeassistant.v12"
+        applicationId = "com.jarvis.nativeassistant.v15"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.4"
+        versionCode = 7
+        versionName = "1.5"
     }
 
     compileOptions {
