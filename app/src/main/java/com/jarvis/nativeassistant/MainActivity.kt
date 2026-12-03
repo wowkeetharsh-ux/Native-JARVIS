@@ -140,7 +140,9 @@ class MainActivity : Activity() {
             "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”",
             "“Open YouTube”  •  “Turn flashlight off”  •  “Open WhatsApp”",
             "“What is the Prime Minister of India?”  •  “भारत का प्रधानमंत्री कौन है?”",
-            "“2016 times 2015”  •  “2016 गुने 2015 बराबर”"
+            "“2016 times 2015”  •  “2016 गुने 2015 बराबर”",
+            "“Jarvis light on”  •  “लाइट बंद करो”",
+            "“Open WhatsApp”  •  “WhatsApp खोलो”"
         )
         examples.forEach { line ->
             val row = text(line, 12f, Color.rgb(194, 208, 226), false)
