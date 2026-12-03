@@ -3,10 +3,13 @@ import { timingSafeEqual } from "node:crypto";
 
 const PORT = Number(process.env.PORT || 10000);
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
-const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6.2-astra";
+const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6.2-sol";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
 const MAX_BODY = 16 * 1024;
 const requestsByIp = new Map();
+let dailyWindow = new Date().toISOString().slice(0, 10);
+let dailyRequestCount = 0;
+const DAILY_REQUEST_LIMIT = Math.max(1, Number(process.env.JARVIS_DAILY_REQUEST_LIMIT || 100));
 
 const responseSchema = {
   type: "object",
@@ -71,12 +74,20 @@ function authorized(req) {
 }
 
 function rateAllowed(req) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== dailyWindow) {
+    dailyWindow = today;
+    dailyRequestCount = 0;
+    requestsByIp.clear();
+  }
+  if (dailyRequestCount >= DAILY_REQUEST_LIMIT) return false;
   const ip = req.socket.remoteAddress || "unknown";
   const now = Date.now();
   const recent = (requestsByIp.get(ip) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= 20) return false;
+  if (recent.length >= 10) return false;
   recent.push(now);
   requestsByIp.set(ip, recent);
+  dailyRequestCount++;
   return true;
 }
 
@@ -114,8 +125,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/api/assistant") {
     return send(res, 404, { error: "Route not found." });
   }
-  if (!CLIENT_TOKEN) return send(res, 503, { error: "JARVIS_CLIENT_TOKEN is not configured on the backend." });
-  if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+  // Client token is optional for this personal, rate-limited deployment. If configured, require it.
+  if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
   if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
   if (!OPENAI_API_KEY) return send(res, 503, { error: "OPENAI_API_KEY is not configured on the backend." });
 

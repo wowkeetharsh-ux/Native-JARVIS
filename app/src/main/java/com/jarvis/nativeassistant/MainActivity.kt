@@ -209,7 +209,7 @@ class MainActivity : Activity() {
         box.addView(endpoint, LinearLayout.LayoutParams(-1, dp(48)))
         val token = EditText(this).apply {
             setSingleLine(true)
-            hint = "Backend access token (not the provider API key)"
+            hint = "Optional backend token (leave blank for this personal rate-limited service)"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
             textSize = 13f
@@ -234,7 +234,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Valid HTTPS URL दर्ज करें।", Toast.LENGTH_LONG).show()
             }
         }, LinearLayout.LayoutParams(-1, dp(48)))
-        box.addView(text("Never paste your OpenAI provider API key here. Configure it only as a secret environment variable on your backend host.", 10f, Color.rgb(125, 145, 170), false).apply {
+        box.addView(text("OpenAI API key is not required in this app. Add it as OPENAI_API_KEY in Render Environment; leave backend token blank for this personal rate-limited service.", 10f, Color.rgb(125, 145, 170), false).apply {
             setPadding(0, dp(8), 0, 0)
         })
         return box

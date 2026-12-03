@@ -15,7 +15,7 @@ android {
         versionCode = 15
         versionName = "2.3"
         buildConfigField("String", "JARVIS_BACKEND_URL", "\"https://jarvis-ai-backend.onrender.com\"")
-        buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"REPLACE_WITH_RENDER_TOKEN\"")
+        buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
 
     buildFeatures {
