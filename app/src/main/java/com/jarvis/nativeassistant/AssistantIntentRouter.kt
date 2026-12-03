@@ -41,10 +41,10 @@ internal object AssistantIntentRouter {
         if (q.contains("battery") || q.contains("बैटरी") || q.contains("charge kitna") || q.contains("charge कितना")) {
             return Route(Kind.BATTERY, normalized = q)
         }
-        if (q.contains("समय") || q.contains("वक्त") || q == "time" || q.contains("what time") || q.contains("time is it") || q.contains("samay")) {
+        if (q.contains("समय") || q.contains("वक्त") || q.contains("samay") || Regex("""\b(time|clock)\b""").containsMatchIn(q)) {
             return Route(Kind.TIME, normalized = q)
         }
-        if (q.contains("तारीख") || q.contains("date") || q.contains("आज कौन सा दिन") || q.contains("aaj ki date")) {
+        if (q.contains("तारीख") || q.contains("आज कौन सा दिन") || q.contains("aaj ki date") || Regex("""\b(date|day)\b""").containsMatchIn(q)) {
             return Route(Kind.DATE, normalized = q)
         }
 
@@ -92,6 +92,9 @@ internal object AssistantIntentRouter {
                 .replace(Regex("\\s+"), " ").trim()
             return Route(Kind.UNKNOWN_ACTION, target, q)
         }
+
+        val casualConversation = listOf("how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal", "good morning", "good evening", "thank you", "thanks").any { q.contains(it) }
+        if (casualConversation) return Route(Kind.CONVERSATION, normalized = q)
 
         val question = q.contains("?") ||
             listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any { q.contains(it) }
