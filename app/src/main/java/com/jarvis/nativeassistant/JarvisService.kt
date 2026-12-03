@@ -91,7 +91,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
 
         override fun onEndOfSpeech() {}
-        override fun onResult(hypothesis: Hypothesis?) {}
 
         override fun onError(error: Exception) {
             Log.e(TAG, "PocketSphinx recognition error", error)
@@ -375,19 +374,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
         try {
             commandRecognizer?.destroy()
-            val recognizerIsOnDevice = !forceOnline &&
+            val onDeviceAvailable = !forceOnline &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
-            val recognizer = if (recognizerIsOnDevice) {
-                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(this) }
-                    .getOrElse {
-                        Log.w(TAG, "On-device speech recognizer unavailable; using system recognizer", it)
-                        SpeechRecognizer.createSpeechRecognizer(this)
+            var usingOnDeviceRecognizer = false
+            val recognizer = if (onDeviceAvailable) {
+                runCatching {
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(this).also {
+                        usingOnDeviceRecognizer = true
                     }
+                }.getOrElse {
+                    Log.w(TAG, "On-device speech recognizer unavailable; using system recognizer", it)
+                    SpeechRecognizer.createSpeechRecognizer(this)
+                }
             } else {
                 SpeechRecognizer.createSpeechRecognizer(this)
             }
-            val usingOnDeviceRecognizer = recognizerIsOnDevice && forceOnline.not()
             commandRecognizer = recognizer
             Log.i(TAG, "Command recognizer: ${if (usingOnDeviceRecognizer) "on-device" else "system"} / $localeTag")
             requestedCommandLocale = localeTag
@@ -1012,7 +1014,34 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             AssistantIntentRouter.Kind.OPEN_APP -> {
                 val reply = openAppByName(route.target)
-                speakThen(reply) { restartWakeWordEngine(500) }
+                speakThen(reply) { restartWakeWordEngine(350) }
+                return
+            }
+            AssistantIntentRouter.Kind.DEVICE_SETTINGS -> {
+                val message = when (route.target) {
+                    "wifi" -> {
+                        val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
+                        openSystemSettings(action, Settings.ACTION_WIFI_SETTINGS)
+                        "Internet और Wi-Fi settings खोल दी हैं।"
+                    }
+                    "bluetooth" -> {
+                        openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Bluetooth settings खोल दी हैं।"
+                    }
+                    "airplane" -> {
+                        openSystemSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Airplane mode settings खोल दी हैं।"
+                    }
+                    "display" -> {
+                        openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Display और brightness settings खोल दी हैं।"
+                    }
+                    else -> {
+                        openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Android Settings खोल दी हैं।"
+                    }
+                }
+                speakThen(message) { restartWakeWordEngine(350) }
                 return
             }
             AssistantIntentRouter.Kind.UNKNOWN_ACTION -> {
