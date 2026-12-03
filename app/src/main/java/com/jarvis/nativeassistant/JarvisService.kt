@@ -342,12 +342,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onResults(results: Bundle?) {
                     val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val commandWords = listOf("youtube", "whatsapp", "torch", "flashlight", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "multiply", "timer", "टाइमर", "volume", "आवाज़")
+                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "torch", "torchlight", "flashlight", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add")
                     val spoken = candidates?.firstOrNull { candidate ->
                         val normalized = canonicalizeCommand(candidate)
                         commandWords.any { normalized.contains(it) }
                     } ?: candidates?.firstOrNull().orEmpty()
                     finishCommandRecognizer()
+                    val transcriptHasHindi = spoken.any { it.code in 0x0900..0x097F }
+                    val transcriptHasCommand = candidates?.any { candidate -> commandWords.any { canonicalizeCommand(candidate).contains(it) } } ?: false
+                    if (!spoken.isBlank() && !isFallback && localeTag == "hi-IN" && !transcriptHasHindi && !transcriptHasCommand) {
+                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Command स्पष्ट नहीं मिली। English recognizer से दोबारा सुन रहा हूँ।")
+                        startCommandRecognition("en-IN", true)
+                        return
+                    }
                     if (spoken.isBlank() && !isFallback && localeTag == "hi-IN") {
                         sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi में आवाज़ नहीं मिली। English में command बोलें।")
                         startCommandRecognition("en-IN", true)
