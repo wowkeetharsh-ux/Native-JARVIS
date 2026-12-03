@@ -201,7 +201,7 @@ class MainActivity : Activity() {
 
         val endpoint = EditText(this).apply {
             setSingleLine(true)
-            hint = "https://jarvis-ai-backend-cowa.onrender.com"
+            hint = "https://jarvis-ai-backend-us.onrender.com"
             setText(JarvisAiSettings.endpoint(this@MainActivity))
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
