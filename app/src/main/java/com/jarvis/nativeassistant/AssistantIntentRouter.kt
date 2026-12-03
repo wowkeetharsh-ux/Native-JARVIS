@@ -84,18 +84,19 @@ internal object AssistantIntentRouter {
         }
 
         val app = detectApp(q)
-        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "kholo", "khol", "khol do", "chalao", "चला दो", "चला").any { q.contains(it) }
+        val hasOpenVerb = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) || listOf("खोल", "ओपन", "kholo", "khol", "chalao", "चला दो", "चला").any { q.contains(it) }
         if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
         if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
 
         if (looksLikeMath(q)) return Route(Kind.MATH, normalized = q)
 
-        val actionPhrase = listOf(
-            "open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off",
-            "set ", "play ", " खोलो", " खोल ", " kholo", " khol ", "khol do", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
-        ).any { q.contains(it) } || q.startsWith("खोल")
+        val actionPhrase = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) ||
+            listOf("turn on", "turn off", "switch on", "switch off", "set ", "play ", "खोलो", "खोल ", "khol", "kholo", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो").any { q.contains(it) } ||
+            q.startsWith("खोल")
         if (actionPhrase) {
-            val target = q.replace(Regex("\\b(open|launch|start|set|play)\\b|खोलो?|ओपन"), " ")
+            val target = q.replace(Regex("\\b(open|launch|start|set|play|please|mujhe|jara|zara|can you|could you)\\b"), " ")
+                .replace(Regex("\\b(khol|kholo|chalao)\\b"), " ")
+                .replace(Regex("\\b(app|ko|please)\\b"), " ")
                 .replace(Regex("\\s+"), " ").trim()
             return Route(Kind.UNKNOWN_ACTION, target, q)
         }
@@ -142,7 +143,12 @@ internal object AssistantIntentRouter {
             .replace("वाईफाई", "wifi")
             .replace("ओपन", "open")
             .replace("खोल दो", "खोलो")
-            .replace("khol do", "kholo")
+            .replace("khol ke do", "open")
+            .replace("khol kar do", "open")
+            .replace("khol do", "open")
+            .replace("kholo", "open")
+            .replace("mujhe ", "")
+            .replace("please ", "")
             .replace("लाइट", "light")
             .replace(Regex("[,।!]+"), " ")
             .replace(Regex("\\s+"), " ")
