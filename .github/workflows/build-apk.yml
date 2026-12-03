@@ -82,13 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.4-source/ HEAD -o release/package/Native-JARVIS-2.4-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.1.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.4.1-source/ HEAD -o release/package/Native-JARVIS-2.4.1-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.4 — INSTALL & SETUP
+          J.A.R.V.I.S 2.4.1 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.4.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.4.1.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
           3. AI BRAIN section में Backend URL पहले से भरा रहेगा:
              https://jarvis-ai-backend-cowa.onrender.com
@@ -101,30 +101,30 @@ jobs:
 
           सुरक्षा: अगर JARVIS_CLIENT_TOKEN सार्वजनिक हो जाए, Render Environment में नया token set करें और App में भी नया token save करें.
 
-          सीमाएँ: इस build के Gemini backend में live web search enabled नहीं है.
+          Current/latest/news/weather/price जैसे सवालों पर Gemini Google Search grounding उपयोग कर सकता है; Google की Free tier quota/limits बदल सकती हैं.
           Android/Xiaomi microphone background behaviour OS permissions और battery settings पर निर्भर है.
 
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.4-Final.zip JARVIS-2.4.apk Native-JARVIS-2.4-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.4.1-Final.zip JARVIS-2.4.1.apk Native-JARVIS-2.4.1-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload final ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4-Final-ZIP
-          path: release/JARVIS-2.4-Final.zip
+          name: JARVIS-2.4.1-Final-ZIP
+          path: release/JARVIS-2.4.1-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.4
-          name: J.A.R.V.I.S 2.4 — Gemini build
+          tag_name: JARVIS-v2.4.1
+          name: J.A.R.V.I.S 2.4.1 — Gemini build
           body: |
-            J.A.R.V.I.S 2.4 Android APK and source bundle.
+            J.A.R.V.I.S 2.4.1 Android APK and source bundle.
             Backend URL is prefilled in the app. Paste the current JARVIS_CLIENT_TOKEN from Render into the app's Backend Access Token field.
-            Keep GEMINI_API_KEY only in Render Environment. Google Search grounding is available for current-information prompts within Google's quotas.
-          files: release/JARVIS-2.4-Final.zip
+            Keep GEMINI_API_KEY only in Render Environment. Google Search grounding is used for current-information prompts when available.
+          files: release/JARVIS-2.4.1-Final.zip
           fail_on_unmatched_files: true
