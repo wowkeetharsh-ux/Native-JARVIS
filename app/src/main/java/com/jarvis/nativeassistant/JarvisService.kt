@@ -275,8 +275,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             Log.i(TAG, "PocketSphinx listening for $WAKE_WORD")
                         } catch (e: Exception) {
                             Log.e(TAG, "Could not start PocketSphinx", e)
-                            sendStatus("स्थिति: Microphone शुरू नहीं हुआ", e.message ?: "PocketSphinx startListening failed")
-                            speakThen("Microphone शुरू नहीं हो सका। Permission और microphone access जाँचें।") { stopSelf() }
+                            sendStatus("स्थिति: Wake-word listener फिर शुरू हो रहा है", e.message ?: "PocketSphinx startListening failed")
+                            releasePocketRecognizer()
+                            speakThen("Wake word listener दोबारा शुरू कर रहा हूँ।") { restartWakeWordEngine(1200) }
                         }
                     }
                 }
@@ -284,8 +285,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 Log.e(TAG, "PocketSphinx setup failed", e)
                 handler.post {
                     initializing = false
-                    sendStatus("स्थिति: Offline wake-word engine शुरू नहीं हुआ", e.message ?: "Model setup failed")
-                    speakThen("Wake word engine शुरू नहीं हो सका।") { stopSelf() }
+                    try { newRecognizer?.shutdown() } catch (_: Exception) {}
+                    sendStatus("स्थिति: Wake-word engine retry हो रहा है", e.message ?: "Model setup failed")
+                    speakThen("Wake word engine दोबारा शुरू कर रहा हूँ।") { restartWakeWordEngine(2000) }
                 }
             }
         }.start()
@@ -894,7 +896,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
 
         val utteranceId = "jarvis-${System.nanoTime()}"
-        if (after != null) speechCallbacks[utteranceId] = after
+        if (after != null) {
+            speechCallbacks[utteranceId] = after
+            val callbackTimeoutMs = (speech.length * 90L).coerceIn(4000L, 45000L)
+            handler.postDelayed({
+                val fallbackCallback = speechCallbacks.remove(utteranceId)
+                if (fallbackCallback != null && !stopped) {
+                    Log.w(TAG, "TTS completion callback timed out; resuming wake-word listener")
+                    fallbackCallback.invoke()
+                }
+            }, callbackTimeoutMs)
+        }
         val result = try {
             // QUEUE_ADD prevents a later queued response from cancelling the prompt already speaking.
             engine.speak(speech, TextToSpeech.QUEUE_ADD, null, utteranceId)
