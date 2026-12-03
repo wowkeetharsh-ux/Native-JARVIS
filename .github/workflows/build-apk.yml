@@ -109,7 +109,23 @@ jobs:
           cd release/package
           zip -qr ../JARVIS-2.4.1-Final.zip JARVIS-2.4.1.apk Native-JARVIS-2.4.1-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
-      - name: Upload final ZIP package as workflow artifact
+      - name: Upload installable APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.4.1-APK
+          path: release/package/JARVIS-2.4.1.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload source ZIP as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.4.1-Source
+          path: release/package/Native-JARVIS-2.4.1-source.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-2.4.1-Final-ZIP
@@ -126,5 +142,7 @@ jobs:
             J.A.R.V.I.S 2.4.1 Android APK and source bundle.
             Backend URL is prefilled in the app. Paste the current JARVIS_CLIENT_TOKEN from Render into the app's Backend Access Token field.
             Keep GEMINI_API_KEY only in Render Environment. Google Search grounding is used for current-information prompts when available.
-          files: release/JARVIS-2.4.1-Final.zip
+          files: |
+            release/package/JARVIS-2.4.1.apk
+            release/JARVIS-2.4.1-Final.zip
           fail_on_unmatched_files: true
