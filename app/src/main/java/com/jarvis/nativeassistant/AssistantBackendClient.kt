@@ -39,7 +39,7 @@ internal object AssistantBackendClient {
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (status !in 200..299) {
                 val detail = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
-                throw IllegalStateException(detail.ifBlank { "AI backend returned HTTP $status." })
+                throw IllegalStateException("HTTP $status: " + detail.ifBlank { "AI backend request failed." })
             }
             return JSONObject(body)
         } finally {
