@@ -193,7 +193,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("AI conversation, natural-language intent understanding and current research need a configured backend.", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("Gemini AI conversation and natural-language command understanding need an internet connection and configured backend. Live web search is not enabled in this build.", 12f, Color.rgb(158, 177, 200), false))
         val endpoint = EditText(this).apply {
             setSingleLine(true)
             hint = "https://your-backend.onrender.com"
@@ -209,7 +209,7 @@ class MainActivity : Activity() {
         box.addView(endpoint, LinearLayout.LayoutParams(-1, dp(48)))
         val token = EditText(this).apply {
             setSingleLine(true)
-            hint = "Optional backend token (leave blank for this personal rate-limited service)"
+            hint = "Paste JARVIS_CLIENT_TOKEN from Render (required)"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
             textSize = 13f
@@ -234,7 +234,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Valid HTTPS URL दर्ज करें।", Toast.LENGTH_LONG).show()
             }
         }, LinearLayout.LayoutParams(-1, dp(48)))
-        box.addView(text("OpenAI API key is not required in this app. Add it as OPENAI_API_KEY in Render Environment; leave backend token blank for this personal rate-limited service.", 10f, Color.rgb(125, 145, 170), false).apply {
+        box.addView(text("Gemini API key stays private in Render as GEMINI_API_KEY. Paste the Render JARVIS_CLIENT_TOKEN here; it is encrypted on this device.", 10f, Color.rgb(125, 145, 170), false).apply {
             setPadding(0, dp(8), 0, 0)
         })
         return box
