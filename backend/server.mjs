@@ -16,6 +16,7 @@ const responseSchema = {
     action: { type: "string", enum: ["none", "flashlight_on", "flashlight_off", "open_app", "open_settings", "get_time", "get_date", "get_battery", "set_alarm", "set_timer", "open_dialer", "prepare_whatsapp_message"] },
     target: { type: "string" },
     reply: { type: "string" },
+    sources: { type: "array", items: { type: "string" } },
     confirmation_required: { type: "boolean" },
     parameters: {
       type: "object",
@@ -32,7 +33,7 @@ const responseSchema = {
       required: ["app", "setting", "time", "minutes", "phone", "message", "language"]
     }
   },
-  required: ["intent", "action", "target", "reply", "confirmation_required", "parameters"]
+  required: ["intent", "action", "target", "reply", "sources", "confirmation_required", "parameters"]
 };
 
 const instructions = `
@@ -45,7 +46,7 @@ Allowed settings: wifi, bluetooth, airplane, display, sound, system.
 Use flashlight_on / flashlight_off only when the user's intent is clear. If the phrase is ambiguous, use intent="clarify", action="none", and ask one short question.
 For calls and WhatsApp messages, set confirmation_required=true. The app must show the system dialer or a pre-filled message; never place a call or send a message yourself.
 For normal questions and conversation, use intent="chat" or intent="research", action="none", and provide a concise natural reply in the user's language.
-Use intent="research" for requests about current/latest/today's news, live facts, current prices, schedules, or information that needs fresh web sources. Use web search when needed.
+Use intent="research" for requests about current/latest/today's news, live facts, current prices, schedules, or information that needs fresh web sources. Use web search when needed. For research, include URLs actually supplied by web search in the sources array; never invent URLs. For ordinary conversation, sources must be an empty array.
 For a follow-up such as "how old is he?", use the recent conversation history.
 If you do not understand the request, ask a short clarification rather than guessing.
 Do not invent current facts. Do not treat an unrecognized command as a web-search query.
@@ -138,9 +139,12 @@ const server = http.createServer(async (req, res) => {
           schema: responseSchema
         }
       },
-      max_output_tokens: 500
+      max_output_tokens: 700
     };
-    if (needsSearch) request.tools = [{ type: "web_search" }];
+    if (needsSearch) {
+      request.tools = [{ type: "web_search" }];
+      request.include = ["web_search_call.action.sources"];
+    }
 
     const upstream = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -164,6 +168,12 @@ const server = http.createServer(async (req, res) => {
 
     const validActions = new Set(["none", "flashlight_on", "flashlight_off", "open_app", "open_settings", "get_time", "get_date", "get_battery", "set_alarm", "set_timer", "open_dialer", "prepare_whatsapp_message"]);
     if (!validActions.has(parsed.action)) return send(res, 502, { error: "AI returned an unsupported action." });
+    const fetchedSources = (raw.output || [])
+      .filter((item) => item.type === "web_search_call")
+      .flatMap((item) => item.action?.sources || [])
+      .map((source) => source.url || source.uri || "")
+      .filter((url) => url.startsWith("https://"));
+    parsed.sources = [...new Set([...(parsed.sources || []), ...fetchedSources])].slice(0, 5);
     return send(res, 200, parsed);
   } catch (error) {
     console.error("Assistant request failed:", error);
