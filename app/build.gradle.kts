@@ -12,8 +12,8 @@ android {
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "2.0"
+        versionCode = 13
+        versionName = "2.1"
     }
 
     compileOptions {
@@ -28,4 +28,5 @@ android {
 
 dependencies {
     implementation(files("libs/pocketsphinx-android-5prealpha-release.aar"))
+    testImplementation("junit:junit:4.13.2")
 }
