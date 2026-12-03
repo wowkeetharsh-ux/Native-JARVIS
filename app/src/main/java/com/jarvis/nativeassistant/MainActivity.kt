@@ -131,11 +131,12 @@ class MainActivity : Activity() {
         val examples = listOf(
             "“टॉर्च चालू करो”  •  “टॉर्च बंद करो”",
             "“समय बताओ”  •  “तारीख बताओ”  •  “बैटरी बताओ”",
-            "“YouTube खोलो”  •  “WhatsApp खोलो”",
+            "“YouTube खोलो”  •  “WhatsApp खोलो”  •  “Chrome खोलो”",
             "“07:30 पर अलार्म लगाओ”  •  “10 मिनट का timer”",
-            "“9876543210 पर कॉल लगाओ”",
+            "“फोन खोलो”  •  “9876543210 पर कॉल लगाओ”",
             "“इस नंबर पर WhatsApp मैसेज भेजो…”",
             "“Airplane mode settings खोलो”  •  “Wi-Fi settings खोलो”",
+            "“Camera खोलो”  •  “सेटिंग खोलो”",
             "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”"
         )
         examples.forEach { line ->
