@@ -32,6 +32,18 @@ jobs:
           for file in feat.params mdef means noisedict sendump transition_matrices variances; do
             curl -fL --retry 3 "$BASE/models/src/main/assets/sync/en-us-ptm/$file" -o "app/src/main/assets/sync/en-us-ptm/$file"
           done
+      # Reuse the same CI debug signing key so future APKs can update this install.
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-stable-debug-keystore-v1
+      - name: Ensure debug signing key exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
