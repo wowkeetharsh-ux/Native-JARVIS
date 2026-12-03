@@ -7,6 +7,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.provider.AlarmClock
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -178,6 +181,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         )
         for (relative in files) {
             val destination = File(root, relative)
+            val assetPath = "sync/$relative"
+            assets.open(assetPath).use { input -> if (input.read() < 0) throw IllegalStateException("Packaged model asset is empty: $assetPath") }
             if (destination.isFile && destination.length() > 0L) continue
             destination.parentFile?.mkdirs()
             val temporary = File(destination.parentFile, destination.name + ".tmp")
@@ -351,6 +356,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun openPackageOrUrl(packageName: String, fallbackUrl: String) {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(intent)
+    }
+
+    private fun parseMessageCommand(spoken: String): Pair<String, String>? {
+        val digitWords = mapOf("शून्य" to "0", "जीरो" to "0", "zero" to "0", "एक" to "1", "one" to "1", "दो" to "2", "two" to "2", "तीन" to "3", "three" to "3", "चार" to "4", "four" to "4", "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6", "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8", "नौ" to "9", "nine" to "9")
+        var normalized = spoken.lowercase(Locale.ROOT)
+        digitWords.forEach { (word, digit) -> normalized = normalized.replace(word, digit) }
+        val match = Regex("""(?:\+?\d[\d\s-]{8,16}\d)""").find(normalized) ?: return null
+        val phone = match.value
+        var message = normalized.substring(match.range.last + 1).trim()
+        message = message.replace(Regex("""^(पर|को|में|whatsapp पर|message|मैसेज|भेजो|भेजना|करो|कहना|लिखो)\s*"""), "").trim()
+        if (message.startsWith("कि ")) message = message.removePrefix("कि ").trim()
+        if (message.isBlank()) return null
+        return phone to message
+    }
     private fun finishCommandRecognizer() {
         try { commandRecognizer?.cancel() } catch (_: Exception) {}
         try { commandRecognizer?.destroy() } catch (_: Exception) {}
@@ -365,9 +389,54 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             query.contains("तारीख") || query.contains("date") ->
                 "आज " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
             query.contains("बैटरी") || query.contains("battery") -> {
-                val battery = registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
                     ?.getIntExtra("level", -1) ?: -1
                 "बैटरी $battery प्रतिशत है।"
+            }
+            query.contains("alarm") || query.contains("अलार्म") -> {
+                val match = Regex("""(\d{1,2})[:.](\d{2})""").find(query)
+                val hour = match?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("""\b(\d{1,2})\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
+                val minute = match?.groupValues?.get(2)?.toIntOrNull() ?: if (query.contains("साढ़े")) 30 else 0
+                if (hour == null || hour !in 0..23 || minute !in 0..59) {
+                    "अलार्म का समय स्पष्ट नहीं हुआ। उदाहरण: 07:30 पर अलार्म लगाओ।"
+                } else {
+                    try {
+                        val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                            putExtra(AlarmClock.EXTRA_HOUR, hour)
+                            putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                            putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS alarm")
+                            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(alarmIntent)
+                        "Clock app में $hour बजकर $minute मिनट का alarm तैयार कर रहा हूँ।"
+                    } catch (e: Exception) { "इस टैबलेट पर Clock app नहीं मिली।" }
+                }
+            }
+            query.contains("youtube") || query.contains("यूट्यूब") -> {
+                openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")
+                "YouTube खोल रहा हूँ।"
+            }
+            query.contains("whatsapp") || query.contains("व्हाट्सएप") -> {
+                openPackageOrUrl("com.whatsapp", "https://wa.me/")
+                "WhatsApp खोल रहा हूँ।"
+            }
+            query.contains("मैसेज") || query.contains("message") || query.contains("संदेश") -> {
+                val parsed = parseMessageCommand(text)
+                if (parsed == null) "नंबर और message स्पष्ट नहीं समझ आया।"
+                else {
+                    val (phone, message) = parsed
+                    val digits = phone.filter { it.isDigit() }
+                    if (digits.length !in 10..15 || message.isBlank()) "नंबर या message सही नहीं समझ आया।"
+                    else {
+                        val link = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            "WhatsApp chat खुल गई है। नंबर और message जाँचकर Send दबाएँ।"
+                        } catch (e: Exception) { "WhatsApp message screen नहीं खुल सकी।" }
+                    }
+                }
             }
             query.contains("नमस्ते") || query.contains("हेलो") || query.contains("hello") || query.contains("hi") ->
                 "नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।"
