@@ -129,8 +129,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("J.A.R.V.I.S is active")
-            .setContentText("Preparing offline wake-word detection…")
+             .setContentTitle("J.A.R.V.I.S is starting")
+            .setContentText("Preparing microphone and offline wake-word engine…")
             .setContentIntent(openPending)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
@@ -524,7 +524,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
             }
             query.contains("timer") || query.contains("टाइमर") -> {
-                val amount = Regex("""\b(\d{1,3})\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
+                val normalizedTimer = normalizeSpokenDigits(query)
+                val amount = Regex("""\b(\d{1,3})\b""").find(normalizedTimer)?.groupValues?.get(1)?.toIntOrNull()
                 if (amount == null || amount !in 1..1440) {
                     "Timer का समय बताइए, जैसे 10 मिनट का timer।"
                 } else {
@@ -580,7 +581,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val stopRequested = query.contains("बंद हो जाओ") ||
             query.contains("jarvis बंद") ||
             query.contains("stop listening") ||
-            query.contains("stop jarvis")
+            query.contains("stop jarvis") ||
+            query.contains("band karo") ||
+            query.contains("shutdown jarvis")
         if (stopRequested) {
             speakThen(response) { stopSelf() }
         } else {
@@ -721,7 +724,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun updateNotification(message: String) {
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("J.A.R.V.I.S is active")
+            .setContentTitle("J.A.R.V.I.S voice core")
             .setContentText(message)
             .setOngoing(true)
             .build()
