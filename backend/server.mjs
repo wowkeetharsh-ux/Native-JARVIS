@@ -141,10 +141,11 @@ const server = http.createServer(async (req, res) => {
       },
       max_output_tokens: 700
     };
-    if (needsSearch) {
-      request.tools = [{ type: "web_search" }];
-      request.include = ["web_search_call.action.sources"];
-    }
+    // Let the model decide when a question needs current sources. The tool is not forced,
+    // so ordinary chat and local-action interpretation do not have to perform a search.
+    request.tools = [{ type: "web_search" }];
+    request.tool_choice = "auto";
+    request.include = ["web_search_call.action.sources"];
 
     const upstream = await fetch("https://api.openai.com/v1/responses", {
       method: "POST",
@@ -170,10 +171,10 @@ const server = http.createServer(async (req, res) => {
     if (!validActions.has(parsed.action)) return send(res, 502, { error: "AI returned an unsupported action." });
     const fetchedSources = (raw.output || [])
       .filter((item) => item.type === "web_search_call")
-      .flatMap((item) => item.action?.sources || [])
+      .flatMap((item) => item.action?.search?.sources || item.action?.sources || [])
       .map((source) => source.url || source.uri || "")
       .filter((url) => url.startsWith("https://"));
-    parsed.sources = [...new Set([...(parsed.sources || []), ...fetchedSources])].slice(0, 5);
+    parsed.sources = [...new Set(fetchedSources)].slice(0, 5);
     return send(res, 200, parsed);
   } catch (error) {
     console.error("Assistant request failed:", error);
