@@ -31,6 +31,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import org.json.JSONArray
 
 class MainActivity : Activity() {
     private lateinit var status: TextView
@@ -193,7 +194,11 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("Gemini AI conversation and natural-language command understanding use this backend. Google Search grounding is used for current/latest questions when available.", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text(
+            "Gemini AI conversation and natural-language command understanding use this backend. Google Search grounding is used for current/latest questions when available.",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+
         val endpoint = EditText(this).apply {
             setSingleLine(true)
             hint = "https://jarvis-ai-backend-cowa.onrender.com"
@@ -207,9 +212,10 @@ class MainActivity : Activity() {
         }
         box.addView(text("BACKEND HTTPS URL", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
         box.addView(endpoint, LinearLayout.LayoutParams(-1, dp(48)))
+
         val token = EditText(this).apply {
             setSingleLine(true)
-            hint = "Paste JARVIS_CLIENT_TOKEN from Render (required)"
+            hint = "Paste current JARVIS_CLIENT_TOKEN from Render"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
             textSize = 13f
@@ -219,26 +225,83 @@ class MainActivity : Activity() {
         }
         box.addView(text("BACKEND ACCESS TOKEN", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
         box.addView(token, LinearLayout.LayoutParams(-1, dp(48)))
-        val state = if (JarvisAiSettings.endpoint(this).isBlank()) "AI backend connected नहीं है • local commands चालू रहेंगी।"
-            else "Backend URL prefilled • Render access token डालकर Save करें; token Android Keystore में encrypted रहेगा।"
-        box.addView(text(state, 11f, Color.rgb(125, 190, 174), false).apply {
+
+        val stateLabel = text("", 11f, Color.rgb(125, 190, 174), false).apply {
             setPadding(0, dp(8), 0, dp(8))
-        })
+        }
+        fun refreshSavedState() {
+            stateLabel.text = when {
+                JarvisAiSettings.endpoint(this@MainActivity).isBlank() ->
+                    "Backend URL missing • URL दर्ज करें।"
+                JarvisAiSettings.hasToken(this@MainActivity) ->
+                    "Backend URL और access token इस device पर save हैं। Token सुरक्षित रूप से encrypted है।"
+                else ->
+                    "Backend URL ready • access token अभी save नहीं हुआ है।"
+            }
+        }
+        refreshSavedState()
+        box.addView(stateLabel)
+
         box.addView(actionButton("SAVE AI SETTINGS", false) {
             val enteredEndpoint = endpoint.text?.toString().orEmpty()
             val enteredToken = token.text?.toString().orEmpty()
-            if (enteredToken.isBlank()) {
+            if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
                 Toast.makeText(this@MainActivity, "Render से JARVIS_CLIENT_TOKEN डालें।", Toast.LENGTH_LONG).show()
             } else if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
                 token.text?.clear()
+                refreshSavedState()
                 Toast.makeText(this@MainActivity, "AI backend settings saved", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(this@MainActivity, "Valid HTTPS URL दर्ज करें।", Toast.LENGTH_LONG).show()
             }
         }, LinearLayout.LayoutParams(-1, dp(48)))
-        box.addView(text("Gemini API key stays private in Render as GEMINI_API_KEY. Paste the Render JARVIS_CLIENT_TOKEN here; it is encrypted on this device.", 10f, Color.rgb(125, 145, 170), false).apply {
-            setPadding(0, dp(8), 0, 0)
-        })
+
+        box.addView(actionButton("TEST AI CONNECTION", false) {
+            val enteredEndpoint = endpoint.text?.toString().orEmpty().trim()
+            val enteredToken = token.text?.toString().orEmpty().trim()
+            val tokenToTest = enteredToken.ifBlank { JarvisAiSettings.token(this@MainActivity) }
+
+            if (enteredEndpoint.isBlank() || !enteredEndpoint.startsWith("https://", ignoreCase = true)) {
+                Toast.makeText(this@MainActivity, "Backend HTTPS URL जाँचें।", Toast.LENGTH_LONG).show()
+            } else if (tokenToTest.isBlank()) {
+                Toast.makeText(this@MainActivity, "पहले Render का JARVIS_CLIENT_TOKEN डालकर SAVE करें।", Toast.LENGTH_LONG).show()
+            } else {
+                if (enteredToken.isNotBlank()) {
+                    if (!JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
+                        Toast.makeText(this@MainActivity, "Token save नहीं हो पाया। दोबारा कोशिश करें।", Toast.LENGTH_LONG).show()
+                        return@actionButton
+                    }
+                    token.text?.clear()
+                }
+                refreshSavedState()
+                stateLabel.text = "Connecting to JARVIS Gemini backend…"
+                Thread({
+                    try {
+                        AssistantBackendClient.ask(
+                            enteredEndpoint,
+                            tokenToTest,
+                            "Reply with only: JARVIS AI connected successfully.",
+                            JSONArray()
+                        )
+                        runOnUiThread {
+                            stateLabel.text = "CONNECTED ✓ Gemini AI backend सही काम कर रहा है।"
+                            Toast.makeText(this@MainActivity, "JARVIS AI CONNECTED ✓", Toast.LENGTH_LONG).show()
+                        }
+                    } catch (error: Exception) {
+                        val detail = error.message.orEmpty()
+                        runOnUiThread {
+                            stateLabel.text = "Connection failed: $detail"
+                            Toast.makeText(this@MainActivity, detail, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }, "Jarvis-AI-Connection-Test").start()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
+        box.addView(text(
+            "Gemini API key stays private in Render as GEMINI_API_KEY. The app stores only JARVIS_CLIENT_TOKEN using Android Keystore encryption.",
+            10f, Color.rgb(125, 145, 170), false
+        ).apply { setPadding(0, dp(8), 0, 0) })
         return box
     }
 
