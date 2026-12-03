@@ -196,7 +196,7 @@ class MainActivity : Activity() {
         box.addView(text("Gemini AI conversation and natural-language command understanding need an internet connection and configured backend. Live web search is not enabled in this build.", 12f, Color.rgb(158, 177, 200), false))
         val endpoint = EditText(this).apply {
             setSingleLine(true)
-            hint = "https://your-backend.onrender.com"
+            hint = "https://jarvis-ai-backend-cowa.onrender.com"
             setText(JarvisAiSettings.endpoint(this@MainActivity))
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
@@ -220,7 +220,7 @@ class MainActivity : Activity() {
         box.addView(text("BACKEND ACCESS TOKEN", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
         box.addView(token, LinearLayout.LayoutParams(-1, dp(48)))
         val state = if (JarvisAiSettings.endpoint(this).isBlank()) "AI backend connected नहीं है • local commands चालू रहेंगी।"
-            else "Backend URL saved • access token Android Keystore में encrypted रहेगा।"
+            else "Backend URL prefilled • Render access token डालकर Save करें; token Android Keystore में encrypted रहेगा।"
         box.addView(text(state, 11f, Color.rgb(125, 190, 174), false).apply {
             setPadding(0, dp(8), 0, dp(8))
         })
