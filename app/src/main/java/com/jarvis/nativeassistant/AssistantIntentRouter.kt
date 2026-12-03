@@ -26,7 +26,9 @@ internal object AssistantIntentRouter {
 
         val greetingOrConversation = listOf(
             "how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal",
-            "good morning", "good evening", "thank you", "thanks"
+            "good morning", "good evening", "thank you", "thanks",
+            "who are you", "what is your name", "your name", "what can you do",
+            "tum kaun ho", "aap kaun ho", "tumhara naam", "apna naam"
         ).any { q.contains(it) }
         if (greetingOrConversation) return Route(Kind.CONVERSATION, normalized = q)
 
@@ -65,10 +67,10 @@ internal object AssistantIntentRouter {
         }
 
         if (q.contains("volume") || q.contains("वॉल्यूम") || q.contains("आवाज") || q.contains("आवाज़")) {
-            if (listOf("increase", "raise", "louder", "up", "बढ़", "बढ", "तेज", "ज्यादा").any { q.contains(it) }) {
+            if (listOf("increase", "raise", "louder", "up", "full", "maximum", "max", "फुल", "पूरा", "बढ़", "बढ", "तेज", "ज्यादा").any { q.contains(it) }) {
                 return Route(Kind.VOLUME_UP, normalized = q)
             }
-            if (listOf("decrease", "lower", "quieter", "down", "कम", "घटा", "धीम").any { q.contains(it) }) {
+            if (listOf("decrease", "lower", "quieter", "down", "minimum", "mute", "zero", "कम", "घटा", "धीम", "म्यूट").any { q.contains(it) }) {
                 return Route(Kind.VOLUME_DOWN, normalized = q)
             }
         }
@@ -80,6 +82,11 @@ internal object AssistantIntentRouter {
         }
         if (q.contains("call") || q.contains("कॉल") || q.contains("डायल") || q.contains("फोन लग")) {
             return Route(Kind.DIALER, normalized = q)
+        }
+
+        if (q.contains("brightness") || q.contains("ब्राइटनेस") || q.contains("चमक") ||
+            q.contains("screen light") || q.contains("display settings")) {
+            return Route(Kind.DEVICE_SETTINGS, "display", q)
         }
 
         if (q.contains("wifi") || q.contains("वाईफाई") || q.contains("वाई फाई")) {
@@ -142,6 +149,7 @@ internal object AssistantIntentRouter {
             .replace("व्हाट्सएप", "whatsapp")
             .replace("flash light", "flashlight")
             .replace("you tube", "youtube")
+            .replace("jarvish", "jarvis")
             .replace("wi-fi", "wifi")
             .replace("wi fi", "wifi")
             .replace("वाई-फाई", "wifi")
