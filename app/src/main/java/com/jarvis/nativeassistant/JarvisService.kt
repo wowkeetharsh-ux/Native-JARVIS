@@ -642,12 +642,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val response = when {
-            query.contains("टॉर्च") || query.contains("torch") || query.contains("torchlight") || query.contains("flashlight") || query.contains("flash light") -> {
-                val turnOff = query.contains("बंद") || query.contains("off") || query.contains("बुझा") || query.contains("switch off") || query.contains("turn off")
-                val turnOn = query.contains("चालू") || query.contains("जलाओ") || query.contains("on") || query.contains("switch on") || query.contains("turn on") || query.contains("खोल")
+            query.contains("टॉर्च") || query.contains("torch") || query.contains("torchlight") ||
+                query.contains("flashlight") || query.contains("flash light") ||
+                query.contains("light") || query.contains("रोशनी") -> {
+                val turnOff = query.contains("बंद") || query.contains("बुझा") ||
+                    query.contains("बुझाओ") || query.contains("off") ||
+                    Regex("""\\b(switch off|turn off|off)\\b""").containsMatchIn(query)
+                val turnOn = query.contains("चालू") || query.contains("जलाओ") ||
+                    query.contains("जला दो") || Regex("""\\b(switch on|turn on|on)\\b""").containsMatchIn(query)
                 when {
-                    !turnOff && !turnOn -> "टॉर्च चालू करनी है या बंद?"
-                    else -> setFlashlight(!turnOff) ?: if (turnOff) "टॉर्च बंद कर दी।" else "टॉर्च चालू कर दी।"
+                    !turnOff && !turnOn -> "लाइट चालू करनी है या बंद?"
+                    else -> {
+                        val error = setFlashlight(!turnOff)
+                        if (error != null) error else if (turnOff) "लाइट बंद कर दी।" else "लाइट चालू कर दी।"
+                    }
                 }
             }
             query.contains("airplane") || query.contains("एयरप्लेन") || query.contains("हवाई जहाज") -> {
@@ -760,21 +768,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 } catch (e: Exception) { "Camera app उपलब्ध नहीं है।" }
             }
             query.contains("chrome") || query.contains("क्रोम") -> {
-                openPackageOrUrl("com.android.chrome", "https://www.google.com")
-                "Chrome खोल रहा हूँ।"
+                if (openInstalledPackage(listOf("com.android.chrome"), "Chrome")) "Chrome खोल रहा हूँ।"
+                else "इस डिवाइस में Chrome app install नहीं है।"
             }
             query.contains("settings") || query.contains("सेटिंग") -> {
                 openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
                 "Android Settings खोल रहा हूँ।"
             }
             query.contains("youtube") || query.contains("यूट्यूब") -> {
-                if (openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")) "YouTube खोल रहा हूँ।"
-                else "स्क्रीन background में है। YouTube खोलने के लिए JARVIS notification टैप करें।"
+                if (openInstalledPackage(listOf("com.google.android.youtube"), "YouTube")) "YouTube खोल रहा हूँ।"
+                else "YouTube app install नहीं है। मैंने Chrome में search नहीं किया।"
             }
-            (query.contains("whatsapp") || query.contains("व्हाट्सएप")) &&
+            query.contains("whatsapp") &&
                 !query.contains("मैसेज") && !query.contains("message") && !query.contains("संदेश") -> {
-                if (openPackageOrUrl("com.whatsapp", "https://wa.me/")) "WhatsApp खोल रहा हूँ।"
-                else "स्क्रीन background में है। WhatsApp खोलने के लिए JARVIS notification टैप करें।"
+                if (openInstalledPackage(listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp")) "WhatsApp खोल रहा हूँ।"
+                else "WhatsApp app install नहीं है। मैंने Chrome में search नहीं किया।"
             }
             query.contains("मैसेज") || query.contains("message") || query.contains("संदेश") -> {
                 val parsed = parseMessageCommand(text)
@@ -799,8 +807,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             query.contains("बंद हो जाओ") || query.contains("stop listening") || query.contains("stop jarvis") || query.contains("shutdown jarvis") ->
                 "ठीक है सर। JARVIS बंद किया जा रहा है।"
             else -> {
-                researchQuestion(text)
-                return
+                val actionWords = listOf("open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off", "खोलो", "खोल ", "चालू", "बंद करो", "ओपन")
+                if (actionWords.any { query.startsWith(it) }) {
+                    "यह app या device command अभी configured नहीं है। Supported commands में WhatsApp, YouTube, Chrome और Light शामिल हैं।"
+                } else {
+                    researchQuestion(text)
+                    return
+                }
             }
         }
 
