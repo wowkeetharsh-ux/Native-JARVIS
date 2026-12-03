@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.4** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
+**J.A.R.V.I.S 2.4.1** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
 
 ## Downloads
 
@@ -19,4 +19,4 @@ GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, run
 
 ## Important limits
 
-Gemini Google Search grounding is used for current-information requests and is subject to Google's free-tier limits. Microphone background behaviour remains subject to Android/Xiaomi permissions and battery-management rules. Real-device testing is required.
+Normal conversations use Gemini's structured-output response. Current/latest/news/weather/price-style requests use a separate Google Search grounding request because Gemini 2.5 does not combine Search grounding and structured JSON output in one request. Search quotas, API limits, and provider availability may change. Microphone background behaviour remains subject to Android/Xiaomi permissions and battery-management rules. Real-device testing is required.
