@@ -8,11 +8,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -163,21 +166,53 @@ class MainActivity : Activity() {
     }
 
     private fun testSpeaker() {
+        detail.text = "Text-to-Speech engine शुरू हो रहा है…"
+        testTts?.stop()
         testTts?.shutdown()
         testTts = TextToSpeech(this) { result ->
             runOnUiThread {
                 val engine = testTts
-                if (result == TextToSpeech.SUCCESS && engine != null) {
-                    val languageResult = engine.setLanguage(Locale("hi", "IN"))
-                    val phrase = if (languageResult >= TextToSpeech.LANG_AVAILABLE) {
-                        "नमस्ते, मैं जार्विस हूँ। मेरी आवाज़ काम कर रही है।"
-                    } else {
-                        engine.setLanguage(Locale.US)
-                        "Hello. JARVIS speaker test is working."
-                    }
-                    engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "jarvis-test")
+                if (result != TextToSpeech.SUCCESS || engine == null) {
+                    detail.text = "TTS INIT FAILED ($result). Settings > Text-to-speech output में engine enable करें।"
+                    return@runOnUiThread
+                }
+
+                engine.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                val hindiResult = engine.setLanguage(Locale("hi", "IN"))
+                val phrase = if (hindiResult >= TextToSpeech.LANG_AVAILABLE) {
+                    "नमस्ते, मैं जार्विस हूँ। मेरी आवाज़ काम कर रही है।"
                 } else {
-                    Toast.makeText(this, "Text-to-speech engine उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                    val englishResult = engine.setLanguage(Locale.US)
+                    if (englishResult < TextToSpeech.LANG_AVAILABLE) {
+                        detail.text = "Hindi और English दोनों voice data उपलब्ध नहीं। Settings > Text-to-speech output में voice data install करें।"
+                        return@runOnUiThread
+                    }
+                    "Hello. JARVIS speaker test is working."
+                }
+
+                val audio = getSystemService(AudioManager::class.java)
+                val currentVolume = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
+                val maxVolume = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: -1
+                engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        runOnUiThread { detail.text = "TTS ने बोलना शुरू किया। Media volume: $currentVolume/$maxVolume" }
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread { detail.text = "Speaker test पूरा हुआ। अगर आवाज़ नहीं आई, Media volume और TTS engine जाँचें।" }
+                    }
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread { detail.text = "TTS SPEAK ERROR. Android voice engine/voice data जाँचें।" }
+                    }
+                })
+                detail.text = "Voice ready. भाषा: ${if (hindiResult >= TextToSpeech.LANG_AVAILABLE) "Hindi" else "English"} • Media volume: $currentVolume/$maxVolume"
+                val speakResult = engine.speak(phrase, TextToSpeech.QUEUE_FLUSH, null, "jarvis-main-test")
+                if (speakResult == TextToSpeech.ERROR) {
+                    detail.text = "TTS ने speak() पर ERROR दिया। Voice data/engine ठीक करें।"
                 }
             }
         }
