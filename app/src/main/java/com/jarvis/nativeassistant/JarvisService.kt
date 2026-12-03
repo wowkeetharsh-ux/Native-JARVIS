@@ -930,6 +930,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 return
             }
             AssistantIntentRouter.Kind.UNKNOWN_ACTION -> {
+                val isAppLaunch = Regex("\\b(open|launch|start)\\b").containsMatchIn(route.normalized) ||
+                    listOf("खोल", "khol", "open").any { route.normalized.contains(it) }
+                if (isAppLaunch && route.target.isNotBlank()) {
+                    val reply = openAppByName(route.target)
+                    speakThen(reply) { restartWakeWordEngine(500) }
+                    return
+                }
                 if (requestAssistantBackend(text)) return
                 val reply = "यह device command अभी उपलब्ध नहीं है। AI backend जोड़ने के बाद मैं इसे समझने की कोशिश करूँगा।"
                 speakThen(reply) { restartWakeWordEngine(500) }
@@ -1348,6 +1355,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_MANUAL_LISTEN) {
+            handler.post {
+                handler.removeCallbacks(restartTask)
+                finishCommandRecognizer()
+                pausePocketRecognizer()
+                handlingWakeWord.set(true)
+                startCommandRecognition()
+            }
+        }
         if (intent?.action == ACTION_QUICK_COMMAND) {
             val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
             handler.post {
@@ -1397,6 +1413,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STATUS = "com.jarvis.nativeassistant.ACTION_STATUS"
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
+        const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
