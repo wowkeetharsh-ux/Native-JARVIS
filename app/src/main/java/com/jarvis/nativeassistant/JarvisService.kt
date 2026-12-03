@@ -410,10 +410,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun openSystemSettings(primary: String, fallback: String) {
         try {
-            startActivity(Intent(primary).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            launchOrNotify("JARVIS • Android Settings", "Tap to open the requested system settings", Intent(primary))
         } catch (first: Exception) {
             try {
-                startActivity(Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                launchOrNotify("JARVIS • Android Settings", "Tap to open system settings", Intent(fallback))
             } catch (second: Exception) {
                 Log.e(TAG, "Unable to open system settings", second)
                 throw IllegalStateException("Android Settings screen नहीं खुल सकी।", second)
