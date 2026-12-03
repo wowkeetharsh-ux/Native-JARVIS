@@ -47,7 +47,8 @@ internal object VoiceMathEngine {
 
     fun isMathRequest(spoken: String): Boolean {
         val tokens = tokenize(spoken)
-        return tokens.any { isOperator(it) } && extractNumbers(tokens).size >= 2
+        val percent = tokens.any { it == "%" || it == "percent" || it == "percentage" || it == "प्रतिशत" }
+        return (percent || tokens.any { isOperator(it) }) && extractNumbers(tokens).size >= 2
     }
 
     fun calculate(spoken: String): String? {
@@ -68,8 +69,8 @@ internal object VoiceMathEngine {
                 if (second.compareTo(BigDecimal.ZERO) == 0 && tokens.contains("of")) {
                     return "प्रतिशत की गणना के लिए आधार संख्या शून्य नहीं हो सकती।"
                 }
-                val percentFirst = tokens.indexOf("of") >= 0 || tokens.indexOf("प्रतिशत") >= 0 &&
-                    tokens.indexOf("का") < 0 && tokens.indexOf("की") < 0
+                val baseFirst = listOf("ka", "ki", "ke", "का", "की", "के").any { it in tokens }
+                val percentFirst = tokens.contains("of") || !baseFirst
                 val percent = if (percentFirst) first else second
                 val base = if (percentFirst) second else first
                 result = base.multiply(percent).divide(BigDecimal(100), MathContext.DECIMAL128)
@@ -115,7 +116,7 @@ internal object VoiceMathEngine {
             .replace("multiplied by", "multiplied")
             .replace("divided by", "divided")
             .replace("दशमलव", " point ")
-            .replace(Regex("([+*/×÷=])"), " $1 ")
+            .replace(Regex("([+*/×÷=%])"), " $1 ")
             .replace(Regex("[,।!?;]+"), " ")
             .split(Regex("\\s+"))
             .filter { it.isNotBlank() }
