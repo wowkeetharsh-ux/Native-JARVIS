@@ -1030,8 +1030,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             AssistantIntentRouter.Kind.QUESTION,
             AssistantIntentRouter.Kind.CONVERSATION -> {
-                if (listOf("hello", "hi", "नमस्ते", "हेलो", "नमस्कार").any(query::contains)) {
-                    speakThen("नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।") { restartWakeWordEngine(500) }
+                val quickReply = when {
+                    listOf("who are you", "what is your name", "your name", "tum kaun ho", "aap kaun ho", "tumhara naam", "apna naam").any(query::contains) ->
+                        "मैं JARVIS हूँ, आपका personal voice assistant."
+                    listOf("how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal").any(query::contains) ->
+                        "मैं बढ़िया हूँ सर। आपका आदेश सुनने के लिए तैयार हूँ।"
+                    listOf("what can you do", "tum kya kar sakte ho", "kya kar sakte ho").any(query::contains) ->
+                        "मैं टॉर्च, apps, Wi-Fi settings, volume, alarm, timer, call और WhatsApp message में मदद कर सकता हूँ। सवालों के जवाब के लिए AI भी इस्तेमाल करता हूँ।"
+                    listOf("hello", "hi", "नमस्ते", "हेलो", "नमस्कार", "good morning", "good evening").any(query::contains) ->
+                        "नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।"
+                    listOf("thank you", "thanks", "धन्यवाद", "शुक्रिया").any(query::contains) ->
+                        "आपका स्वागत है सर।"
+                    else -> null
+                }
+                if (quickReply != null) {
+                    speakThen(quickReply) { restartWakeWordEngine(350) }
                     return
                 }
                 if (requestAssistantBackend(text)) return
