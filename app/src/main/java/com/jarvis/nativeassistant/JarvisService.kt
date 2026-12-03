@@ -347,7 +347,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         commandWords.any { normalized.contains(it) }
                     } ?: candidates?.firstOrNull().orEmpty()
                     finishCommandRecognizer()
-                    if (spoken.isBlank()) {
+                    if (spoken.isBlank() && !isFallback && localeTag == "hi-IN") {
+                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi में आवाज़ नहीं मिली। English में command बोलें।")
+                        startCommandRecognition("en-IN", true)
+                    } else if (spoken.isBlank()) {
                         sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
                         speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }
                     } else {
