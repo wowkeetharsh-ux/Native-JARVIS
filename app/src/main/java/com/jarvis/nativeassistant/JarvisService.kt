@@ -744,7 +744,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         val message = when {
                             e.message?.contains("401") == true -> "AI backend token गलत है। App में backend token जाँचें।"
                             e.message?.contains("HTTPS") == true -> "AI backend URL HTTPS होना चाहिए।"
-                            e.message?.contains("OPENAI_API_KEY", ignoreCase = true) == true -> "AI backend मिला, लेकिन Render में OPENAI_API_KEY अभी configure नहीं है।"
+                            e.message?.contains("GEMINI_API_KEY", ignoreCase = true) == true -> "AI backend मिला, लेकिन Render में GEMINI_API_KEY अभी configure नहीं है।"
                             else -> "AI service से connection नहीं हो पाया। Internet और backend URL जाँचें।"
                         }
                         sendStatus("स्थिति: AI connection error", e.message ?: message)
