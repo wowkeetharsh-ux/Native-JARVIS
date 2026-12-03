@@ -28,6 +28,8 @@
 
     <application
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
+        android:icon="@drawable/ic_jarvis_launcher"
+        android:roundIcon="@drawable/ic_jarvis_launcher"
         android:label="J.A.R.V.I.S"
         android:allowBackup="false"
         android:supportsRtl="true">
