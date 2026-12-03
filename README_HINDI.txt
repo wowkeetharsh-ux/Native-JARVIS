@@ -1,5 +1,5 @@
 J.A.R.V.I.S Native Android Voice Assistant
-Version 1.2 — PocketSphinx wake word + Android Hindi speech recognition
+Version 1.3 — PocketSphinx wake word + Android Hindi speech recognition + basic app actions
 
 Version 1.2 fixes:
 - Declares Android package-visibility queries for Speech Recognition and Text-to-Speech services.
@@ -11,6 +11,10 @@ Version 1.2 fixes:
 - Adds a Stop action to the persistent foreground-service notification.
 - Uses a partial wake lock while the microphone foreground service is active.
 - Adds a background/battery setup button and Xiaomi guidance.
+- Adds commands to open YouTube and WhatsApp.
+- Adds Android Clock alarm handoff for clearly stated 24-hour times.
+- Adds WhatsApp click-to-chat with recipient/message preview; the user must press Send.
+- Adds CI checks that required model assets exist and are packaged into the final APK.
 
 Install and test:
 1. Uninstall older J.A.R.V.I.S versions first.
@@ -31,6 +35,12 @@ Important Android limitations:
 - Start the microphone foreground service while the app is visible and Microphone permission is granted. Android 14+ restricts starting microphone foreground services from the background. Android may also stop microphone access after force-stop or device restart; open the app and tap START LISTENING again.
 - Xiaomi battery/Autostart controls vary by MIUI/HyperOS version. No app can guarantee continuous microphone access if the OS, user, or battery manager force-stops it. The foreground notification must remain while listening.
 - The partial wake lock improves screen-off reliability but increases battery usage while listening.
+
+Additional commands (version 1.3):
+- “YouTube खोलो”
+- “WhatsApp खोलो”
+- “07:30 पर अलार्म लगाओ” — opens Android Clock with a prefilled alarm; confirm/save in Clock.
+- “इस नंबर पर WhatsApp message भेजो…” — opens a WhatsApp chat with a prefilled message; review and press Send yourself.
 
 Basic voice commands:
 - “समय बताओ” / “time”
