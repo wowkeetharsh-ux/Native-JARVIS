@@ -2,8 +2,8 @@ import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 
 const PORT = Number(process.env.PORT || 10000);
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
-const OPENAI_MODEL = process.env.OPENAI_MODEL || "gpt-6.2-sol";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
 const MAX_BODY = 16 * 1024;
 const requestsByIp = new Map();
@@ -12,26 +12,24 @@ let dailyRequestCount = 0;
 const DAILY_REQUEST_LIMIT = Math.max(1, Number(process.env.JARVIS_DAILY_REQUEST_LIMIT || 100));
 
 const responseSchema = {
-  type: "object",
-  additionalProperties: false,
+  type: "OBJECT",
   properties: {
-    intent: { type: "string", enum: ["chat", "research", "action", "clarify"] },
-    action: { type: "string", enum: ["none", "flashlight_on", "flashlight_off", "open_app", "open_settings", "get_time", "get_date", "get_battery", "set_alarm", "set_timer", "open_dialer", "prepare_whatsapp_message"] },
-    target: { type: "string" },
-    reply: { type: "string" },
-    sources: { type: "array", items: { type: "string" } },
-    confirmation_required: { type: "boolean" },
+    intent: { type: "STRING", enum: ["chat", "research", "action", "clarify"] },
+    action: { type: "STRING", enum: ["none", "flashlight_on", "flashlight_off", "open_app", "open_settings", "get_time", "get_date", "get_battery", "set_alarm", "set_timer", "open_dialer", "prepare_whatsapp_message"] },
+    target: { type: "STRING" },
+    reply: { type: "STRING" },
+    sources: { type: "ARRAY", items: { type: "STRING" } },
+    confirmation_required: { type: "BOOLEAN" },
     parameters: {
-      type: "object",
-      additionalProperties: false,
+      type: "OBJECT",
       properties: {
-        app: { type: "string" },
-        setting: { type: "string" },
-        time: { type: "string" },
-        minutes: { type: "string" },
-        phone: { type: "string" },
-        message: { type: "string" },
-        language: { type: "string" }
+        app: { type: "STRING" },
+        setting: { type: "STRING" },
+        time: { type: "STRING" },
+        minutes: { type: "STRING" },
+        phone: { type: "STRING" },
+        message: { type: "STRING" },
+        language: { type: "STRING" }
       },
       required: ["app", "setting", "time", "minutes", "phone", "message", "language"]
     }
@@ -46,28 +44,27 @@ Return only the requested structured object. Never claim an Android action was c
 For a device/app action, use intent="action" and select only an allowed action.
 Allowed targets/apps: WhatsApp, YouTube, Chrome, Camera, Settings, Phone/Dialer and installed apps by exact human-readable app name.
 Allowed settings: wifi, bluetooth, airplane, display, sound, system.
-Use flashlight_on / flashlight_off only when the user's intent is clear. If the phrase is ambiguous, use intent="clarify", action="none", and ask one short question.
+Use flashlight_on / flashlight_off only when the user's intent is clear. If ambiguous, use intent="clarify", action="none", and ask one short question.
 For calls and WhatsApp messages, set confirmation_required=true. The app must show the system dialer or a pre-filled message; never place a call or send a message yourself.
 For normal questions and conversation, use intent="chat" or intent="research", action="none", and provide a concise natural reply in the user's language.
-Use intent="research" for requests about current/latest/today's news, live facts, current prices, schedules, or information that needs fresh web sources. Use web search when needed. For research, include URLs actually supplied by web search in the sources array; never invent URLs. For ordinary conversation, sources must be an empty array.
-For a follow-up such as "how old is he?", use the recent conversation history.
+Use intent="research" for requests about current/latest/today's news, live facts, current prices, schedules, or information that needs fresh web sources. Do not invent sources or URLs. If live research is unavailable, clearly say so in reply and leave sources empty.
+For follow-ups, use recent conversation history.
 If you do not understand the request, ask a short clarification rather than guessing.
 Do not invent current facts. Do not treat an unrecognized command as a web-search query.
 `;
 
 function send(res, status, body) {
-  const data = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff"
   });
-  res.end(data);
+  res.end(JSON.stringify(body));
 }
 
 function authorized(req) {
   if (!CLIENT_TOKEN) return false;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
   const a = Buffer.from(supplied);
   const b = Buffer.from(CLIENT_TOKEN);
   return a.length === b.length && timingSafeEqual(a, b);
@@ -103,14 +100,9 @@ async function readJson(req) {
 }
 
 function extractText(data) {
-  const chunks = [];
-  for (const item of data.output || []) {
-    if (item.type !== "message" || item.role !== "assistant") continue;
-    for (const part of item.content || []) {
-      if (part.type === "output_text" && typeof part.text === "string") chunks.push(part.text);
-    }
-  }
-  return chunks.join("\n").trim();
+  return (data.candidates?.[0]?.content?.parts || [])
+    .map((part) => typeof part.text === "string" ? part.text : "")
+    .join("\\n").trim();
 }
 
 const server = http.createServer(async (req, res) => {
@@ -118,17 +110,17 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       ok: true,
       service: "jarvis-ai-backend",
-      aiConfigured: Boolean(OPENAI_API_KEY),
-      model: OPENAI_MODEL
+      aiConfigured: Boolean(GEMINI_API_KEY),
+      model: GEMINI_MODEL,
+      provider: "google-gemini"
     });
   }
   if (req.method !== "POST" || req.url !== "/api/assistant") {
     return send(res, 404, { error: "Route not found." });
   }
-  // Client token is optional for this personal, rate-limited deployment. If configured, require it.
   if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
   if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
-  if (!OPENAI_API_KEY) return send(res, 503, { error: "OPENAI_API_KEY is not configured on the backend." });
+  if (!GEMINI_API_KEY) return send(res, 503, { error: "GEMINI_API_KEY is not configured on the backend." });
 
   try {
     const body = await readJson(req);
@@ -138,60 +130,46 @@ const server = http.createServer(async (req, res) => {
     const context = history.map((item) => {
       const role = item.role === "assistant" ? "JARVIS" : "User";
       return role + ": " + String(item.text || "").slice(0, 1000);
-    }).join("\n");
+    }).join("\\n");
     const input = context
-      ? "Recent conversation (oldest first):\n" + context + "\n\nCurrent user request: " + userText
+      ? "Recent conversation (oldest first):\\n" + context + "\\n\\nCurrent user request: " + userText
       : userText;
 
-    const needsSearch = /\b(today|latest|current|recent|news|price|weather|schedule|score|now)\b|आज|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
-    const request = {
-      model: OPENAI_MODEL,
-      instructions,
-      input,
-      text: {
-        format: {
-          type: "json_schema",
-          name: "jarvis_intent",
-          strict: true,
-          schema: responseSchema
-        }
-      },
-      max_output_tokens: 700
-    };
-    // Let the model decide when a question needs current sources. The tool is not forced,
-    // so ordinary chat and local-action interpretation do not have to perform a search.
-    request.tools = [{ type: "web_search" }];
-    request.tool_choice = "auto";
-    request.include = ["web_search_call.action.sources"];
-
-    const upstream = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(30_000)
-    });
+    const upstream = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: instructions }] },
+          contents: [{ role: "user", parts: [{ text: input }] }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema,
+            maxOutputTokens: 700,
+            temperature: 0.3
+          }
+        }),
+        signal: AbortSignal.timeout(30_000)
+      }
+    );
     const raw = await upstream.json();
     if (!upstream.ok) {
-      const message = raw?.error?.message || `AI provider returned HTTP ${upstream.status}.`;
+      const message = raw?.error?.message || `Gemini returned HTTP ${upstream.status}.`;
       return send(res, 502, { error: message });
     }
 
     const output = extractText(raw);
     let parsed;
     try { parsed = JSON.parse(output); }
-    catch { return send(res, 502, { error: "AI returned an invalid structured response." }); }
+    catch { return send(res, 502, { error: "Gemini returned an invalid structured response." }); }
 
+    const validIntents = new Set(["chat", "research", "action", "clarify"]);
     const validActions = new Set(["none", "flashlight_on", "flashlight_off", "open_app", "open_settings", "get_time", "get_date", "get_battery", "set_alarm", "set_timer", "open_dialer", "prepare_whatsapp_message"]);
-    if (!validActions.has(parsed.action)) return send(res, 502, { error: "AI returned an unsupported action." });
-    const fetchedSources = (raw.output || [])
-      .filter((item) => item.type === "web_search_call")
-      .flatMap((item) => item.action?.search?.sources || item.action?.sources || [])
-      .map((source) => source.url || source.uri || "")
-      .filter((url) => url.startsWith("https://"));
-    parsed.sources = [...new Set(fetchedSources)].slice(0, 5);
+    if (!validIntents.has(parsed.intent) || !validActions.has(parsed.action) || !parsed.parameters || typeof parsed.reply !== "string") {
+      return send(res, 502, { error: "Gemini returned an unsupported response." });
+    }
+    parsed.sources = [];
     return send(res, 200, parsed);
   } catch (error) {
     console.error("Assistant request failed:", error);
@@ -200,5 +178,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log(`JARVIS AI backend listening on ${PORT}`);
+  console.log(`JARVIS Gemini backend listening on ${PORT}`);
 });
