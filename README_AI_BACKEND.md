@@ -7,11 +7,11 @@ The Android app keeps wake-word detection, calculations, and approved device act
 1. Open Render and create a new Blueprint from this GitHub repository.
 2. Select the `main` branch and the `render.yaml` file.
 3. Review the proposed service before approving its creation.
-4. After the service is created, open its **Environment** page and set `OPENAI_API_KEY` as a secret.
+4. After the service is created, open its **Environment** page and set `GEMINI_API_KEY` as a secret.
 5. Keep the generated `JARVIS_CLIENT_TOKEN` value private. Do not put the provider API key in the Android app or GitHub.
 6. Deploy the service and open `https://YOUR-SERVICE.onrender.com/health`. A healthy service returns JSON with `ok: true`.
 
-The backend uses the OpenAI Responses API and the configured model. Its web-search tool is available to the model when it needs fresh information. API usage is billed separately by the provider; a free hosting plan does not make model usage free.
+The backend uses the Google Gemini API with the configured Gemini model (default: gemini-2.5-flash). Gemini API availability and free-tier quotas depend on Google's current limits and may change. This backend currently does not perform live web search.
 
 ## Connect the Android app
 
@@ -27,7 +27,7 @@ The app encrypts the backend access token with Android Keystore. The provider AP
 ## API
 
 - `GET /health` — service health check.
-- `POST /api/assistant` — accepts recognized text and recent conversation turns; returns a constrained intent/action, a concise reply, and any source URLs retrieved through web search.
+- `POST /api/assistant` — accepts recognized text and recent conversation turns; returns a constrained intent/action, a concise reply, and an empty sources array (live web search is not enabled in this Gemini version).
 
 The app independently validates AI-suggested actions against a local allow-list. Calls and WhatsApp messages open a review screen; they are not placed or sent silently.
 
