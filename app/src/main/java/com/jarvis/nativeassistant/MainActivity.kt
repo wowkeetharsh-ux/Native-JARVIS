@@ -338,7 +338,10 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
-        getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).edit().putBoolean("visible", true).apply()
+        getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).edit()
+            .putBoolean("visible", true)
+            .putInt("visible_pid", android.os.Process.myPid())
+            .apply()
         val filter = IntentFilter(JarvisService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -350,9 +353,26 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
         status.text = prefs.getString(JarvisService.PREF_STATUS, "स्थिति: बंद") ?: "स्थिति: बंद"
         detail.text = prefs.getString(JarvisService.PREF_DETAIL, "Ready") ?: "Ready"
-        serviceActive = prefs.getBoolean(JarvisService.PREF_RUNNING, false)
+        val prefRunning = prefs.getBoolean(JarvisService.PREF_RUNNING, false)
+        serviceActive = prefRunning && isServiceRunning()
+        if (prefRunning && !serviceActive) {
+            // Android killed the service without onDestroy(); do not keep showing "LISTENING".
+            prefs.edit().putBoolean(JarvisService.PREF_RUNNING, false).apply()
+            status.text = "स्थिति: JARVIS बंद है"
+            detail.text = "Android ने JARVIS को रोक दिया था। दोबारा सुनवाने के लिए START VOICE CORE दबाएँ।"
+        }
         orb.setListening(serviceActive)
         micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
+    }
+
+    @Suppress("DEPRECATION")
+    private fun isServiceRunning(): Boolean {
+        return try {
+            val manager = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            manager.getRunningServices(Int.MAX_VALUE).any { it.service.className == JarvisService::class.java.name }
+        } catch (e: Exception) {
+            true // cannot tell; trust the saved state
+        }
     }
 
     override fun onStop() {

@@ -42,6 +42,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
+import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -64,6 +65,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var englishTtsAvailable = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val speechQueue = ArrayDeque<SpeechRequest>()
+    @Volatile private var recognizerRetries = 0
+
+    // One single, cancellable "re-enable wake word" task. Old code posted a new anonymous task every time,
+    // so a stale task could fire in the middle of a command and steal the microphone.
+    private val restartTask = Runnable {
+        if (!stopped) {
+            handlingWakeWord.set(false)
+            initializePocketSphinx()
+        }
+    }
 
     private data class SpeechRequest(val text: String, val after: (() -> Unit)?)
 
@@ -128,7 +139,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         )
     }
 
-    private fun startForegroundCompat() {
+    private fun buildNotification(title: String, text: String): Notification {
         val stopIntent = Intent(this, JarvisService::class.java).setAction(ACTION_STOP)
         val stopPending = PendingIntent.getService(
             this, 71, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -138,15 +149,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = Notification.Builder(this, CHANNEL_ID)
+        return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-             .setContentTitle("J.A.R.V.I.S is starting")
-            .setContentText("Preparing microphone and offline wake-word engine…")
+            .setContentTitle(title)
+            .setContentText(text)
             .setContentIntent(openPending)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
             .build()
+    }
+
+    private fun startForegroundCompat() {
+        val notification = buildNotification(
+            "J.A.R.V.I.S is starting",
+            "Preparing microphone and offline wake-word engine…"
+        )
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -175,6 +193,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         Log.i(TAG, "Wake word detected: $words")
         englishFallbackAttempted = false
         requestedCommandLocale = "hi-IN"
+        recognizerRetries = 0
+        handler.removeCallbacks(restartTask)
         sendStatus("स्थिति: Wake word मिल गया", "अब Hindi या English में command बोलें।")
         pausePocketRecognizer()
         handler.postDelayed({
@@ -230,7 +250,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val existing = pocketRecognizer
         if (existing != null) {
             try {
-                existing.startListening(SEARCH_NAME)
+                var started = existing.startListening(SEARCH_NAME)
+                if (!started) {
+                    existing.cancel()
+                    started = existing.startListening(SEARCH_NAME)
+                }
+                if (!started) throw IllegalStateException("PocketSphinx startListening returned false")
                 sendStatus("स्थिति: JARVIS सक्रिय है — “Jarvis” बोलें", "Wake-word listener फिर से चालू है। अगली command के लिए Jarvis बोलें।")
                 updateNotification("Listening — say Jarvis")
                 return
@@ -341,12 +366,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onError(error: Int) {
+                    if (commandRecognizer !== recognizer) return // stale callback from an old recognizer
                     Log.w(TAG, "Android speech recognizer error: $error")
                     finishCommandRecognizer()
+                    if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) && recognizerRetries < 2) {
+                        recognizerRetries++
+                        sendStatus("स्थिति: Speech service दोबारा शुरू हो रही है", "Speech service अभी व्यस्त थी; थोड़ी देर में फिर सुन रहा हूँ।")
+                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback) }, 700)
+                        return
+                    }
                     if (!isFallback && localeTag == "hi-IN" && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
                         englishFallbackAttempted = true
                         sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi recognition में command नहीं मिली। अब English में बोलें।")
-                        startCommandRecognition("en-IN", true)
+                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
                         return
                     }
                     val message = when (error) {
@@ -362,8 +394,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (commandRecognizer !== recognizer) return // stale callback from an old recognizer
                     val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप", "what's app", "whats app", "what app", "torch", "torchlight", "flashlight", "light", "लाइट", "रोशनी", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add")
+                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप", "what's app", "whats app", "what app", "torch", "torchlight", "flashlight", "light", "लाइट", "रोशनी", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add",
+                        "chrome", "क्रोम", "settings", "सेटिंग", "bluetooth", "ब्लूटूथ", "wifi", "वाई फाई", "वाईफाई", "airplane", "एयरप्लेन",
+                        "battery", "बैटरी", "date", "तारीख", "hello", "हेलो", "नमस्ते", "stop", "बंद", "open", "खोलो", "message", "मैसेज", "संदेश",
+                        "फोन", "डायल", "आवाज", "volume", "वॉल्यूम", "चालू", "जलाओ", "ऑन", "ऑफ")
                     val spoken = candidates?.firstOrNull { candidate ->
                         val normalized = canonicalizeCommand(candidate)
                         commandWords.any { normalized.contains(it) }
@@ -373,12 +409,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     val transcriptHasCommand = candidates?.any { candidate -> commandWords.any { canonicalizeCommand(candidate).contains(it) } } ?: false
                     if (!spoken.isBlank() && !isFallback && localeTag == "hi-IN" && !transcriptHasHindi && !transcriptHasCommand) {
                         sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Command स्पष्ट नहीं मिली। English recognizer से दोबारा सुन रहा हूँ।")
-                        startCommandRecognition("en-IN", true)
+                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
                         return
                     }
                     if (spoken.isBlank() && !isFallback && localeTag == "hi-IN") {
                         sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi में आवाज़ नहीं मिली। English में command बोलें।")
-                        startCommandRecognition("en-IN", true)
+                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
                     } else if (spoken.isBlank()) {
                         sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
                         speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }
@@ -411,6 +447,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
             recognizer.startListening(intent)
@@ -476,7 +514,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun launchOrNotify(title: String, description: String, target: Intent): Boolean {
         val intent = target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val visible = getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).getBoolean("visible", false)
+        val uiPrefs = getSharedPreferences("jarvis_ui_state", MODE_PRIVATE)
+        val visible = uiPrefs.getBoolean("visible", false) &&
+            uiPrefs.getInt("visible_pid", -1) == android.os.Process.myPid()
         if (visible) {
             startActivity(intent)
             return true
@@ -520,7 +560,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val match = Regex("""(?:\+?\d[\d\s-]{8,16}\d)""").find(normalized) ?: return null
         val phone = match.value
         var message = normalized.substring(match.range.last + 1).trim()
-        message = message.replace(Regex("""^(पर|को|में|whatsapp पर|message|मैसेज|भेजो|भेजना|करो|कहना|लिखो)\s*"""), "").trim()
+        val fillerPrefix = Regex("""^(whatsapp पर|whatsapp|पर|को|में|message|मैसेज|संदेश|भेजो|भेजना|भेज दो|करो|कहना|लिखो)\s+""")
+        while (true) {
+            val next = message.replace(fillerPrefix, "").trim()
+            if (next == message) break
+            message = next
+        }
         if (message.startsWith("कि ")) message = message.removePrefix("कि ").trim()
         if (message.isBlank()) return null
         return phone to message
@@ -563,6 +608,41 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    // Whole-word match, so "hi" does not match "Delhi"/"this" and "date" does not match "update".
+    private fun has(query: String, word: String): Boolean =
+        Regex("\\b" + Regex.escape(word) + "\\b").containsMatchIn(query)
+
+    // Speech services write the same Hindi word with or without nukta (आवाज़ / आवाज, बढ़ा / बढा).
+    private fun stripNukta(s: String): String =
+        Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "")
+
+    // "Jarvis time batao" -> "time batao"; a lone "Jarvis" -> "" (so it is not searched on Wikipedia).
+    private fun stripWakeWord(text: String): String =
+        text.replace(Regex("(?i)^\\s*(jarvis|जार्विस|जारविस|जार्वीस|जारवीस)[,।!.?]*\\s*"), "").trim()
+
+    private fun isStopCommand(query: String): Boolean {
+        val q = query.replace(Regex("[,।!?]"), " ").replace(Regex("\\s+"), " ")
+        // "लाइट बंद हो जाओ" is a torch command, not "stop JARVIS".
+        if (listOf("टॉर्च", "torch", "light", "रोशनी").any { q.contains(it) }) return false
+        return listOf(
+            "बंद हो जा", "stop listening", "stop jarvis", "shutdown jarvis", "shut down jarvis",
+            "band ho jao", "jarvis बंद", "jarvis band", "jarvis stop", "जार्विस बंद", "जारविस बंद"
+        ).any { q.contains(it) }
+    }
+
+    // 1 = volume up, -1 = volume down, 0 = not a volume command
+    private fun volumeDirection(query: String): Int {
+        val q = stripNukta(query)
+        if (!(q.contains("आवाज") || q.contains("वॉल्यूम") || q.contains("वोल्यूम") || q.contains("volume"))) return 0
+        val up = listOf("बढ", "तेज", "ज्यादा", "up", "increase", "raise", "louder")
+        val down = listOf("कम", "घटा", "धीम", "down", "decrease", "lower", "quieter")
+        return when {
+            up.any { q.contains(it) } -> 1
+            down.any { q.contains(it) } -> -1
+            else -> 0
+        }
+    }
+
     private fun canonicalizeCommand(spoken: String): String {
         return spoken.lowercase(Locale.ROOT)
             .replace("you tube", "youtube")
@@ -576,6 +656,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace("व्हाट्सएप", "whatsapp")
             .replace("व्हाट्सअप", "whatsapp")
             .replace("flash light", "flashlight")
+            .replace("wi-fi", "wifi")
+            .replace("wi fi", "wifi")
+            .replace("वाई-फाई", "wifi")
+            .replace("वाई फाई", "wifi")
+            .replace("वाईफाई", "wifi")
+            .replace("blue tooth", "bluetooth")
+            .replace("ब्लू टूथ", "ब्लूटूथ")
+            .replace("air plane", "airplane")
+            .replace("यू ट्यूब", "यूट्यूब")
+            .replace("वाट्सएप", "whatsapp")
+            .replace("वाट्सऐप", "whatsapp")
+            .replace("वॉट्सएप", "whatsapp")
+            .replace("वॉट्सऐप", "whatsapp")
+            .replace("व्हाट्सऐप", "whatsapp")
+            .replace("टोर्च", "टॉर्च")
             .replace("ओपन", "open")
             .replace("खोल दो", "खोलो")
             .replace("लाइट", "light")
@@ -639,9 +734,23 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }.start()
     }
 
-    private fun answerCommand(text: String) {
+    private fun answerCommand(rawText: String) {
+        // 1) Stop commands are checked first on the full sentence ("Jarvis बंद" used to be searched on Wikipedia).
+        if (isStopCommand(canonicalizeCommand(rawText))) {
+            speakThen("ठीक है सर। JARVIS बंद किया जा रहा है।") { stopSelf() }
+            return
+        }
+        // 2) Drop a leading "Jarvis" so it is not treated as part of the command.
+        val text = stripWakeWord(rawText)
+        if (text.isBlank()) {
+            sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
+            speakThen("आपने कोई command नहीं बोली।") { restartWakeWordEngine(500) }
+            return
+        }
         val query = canonicalizeCommand(text)
-        val mathAnswer = calculateVoiceMath(text)
+        // 3) Phone numbers / alarm / timer / message commands contain digits and "-" — never treat them as maths.
+        val mathBlockers = listOf("कॉल", "call", "डायल", "dial", "alarm", "अलार्म", "timer", "टाइमर", "मैसेज", "message", "संदेश", "whatsapp")
+        val mathAnswer = if (mathBlockers.any { query.contains(it) }) null else calculateVoiceMath(text)
         if (mathAnswer != null) {
             speakThen(mathAnswer) { restartWakeWordEngine(500) }
             return
@@ -650,11 +759,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             query.contains("टॉर्च") || query.contains("torch") || query.contains("torchlight") ||
                 query.contains("flashlight") || query.contains("flash light") ||
                 query.contains("light") || query.contains("रोशनी") -> {
-                val turnOff = query.contains("बंद") || query.contains("बुझा") ||
-                    query.contains("बुझाओ") || query.contains("off") ||
+                val turnOff = query.contains("बंद") || query.contains("बन्द") || query.contains("बुझा") ||
+                    query.contains("बुझाओ") || query.contains("ऑफ") || query.contains("ओफ") ||
                     Regex("""\b(switch off|turn off|off)\b""").containsMatchIn(query)
-                val turnOn = query.contains("चालू") || query.contains("जलाओ") ||
-                    query.contains("जला दो") || Regex("""\b(switch on|turn on|on)\b""").containsMatchIn(query)
+                val turnOn = query.contains("चालू") || query.contains("जलाओ") || query.contains("शुरू") ||
+                    query.contains("जला दो") || query.contains("ऑन") || query.contains("ओन") ||
+                    Regex("""\b(switch on|turn on|on)\b""").containsMatchIn(query)
                 when {
                     !turnOff && !turnOn -> "लाइट चालू करनी है या बंद?"
                     else -> {
@@ -676,11 +786,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
                 "Bluetooth settings खोल दी हैं। Android वहाँ आपको इसे चालू या बंद करने देगा।"
             }
-            query.contains("आवाज़ बढ़ा") || query.contains("volume up") -> {
+            volumeDirection(query) == 1 -> {
                 getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
                 "Media volume बढ़ा दिया।"
             }
-            query.contains("आवाज़ कम") || query.contains("volume down") -> {
+            volumeDirection(query) == -1 -> {
                 getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 "Media volume कम कर दिया।"
             }
@@ -692,7 +802,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     "इस डिवाइस पर Dialer app उपलब्ध नहीं है।"
                 }
             }
-            query.contains("कॉल") || query.contains("call") || query.contains("फोन लग") || query.contains("डायल") -> {
+            query.contains("कॉल") || has(query, "call") || query.contains("फोन लग") || query.contains("डायल") -> {
                 val number = parsePhoneNumber(text)
                 if (number == null) "किस नंबर पर कॉल करनी है? नंबर बोलिए।"
                 else {
@@ -706,9 +816,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             query.contains("समय") ||
                 (query.contains("टाइम") && !query.contains("टाइमर")) ||
-                (query.contains("time") && !query.contains("timer")) ->
+                (has(query, "time") && !query.contains("timer")) ->
                 "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
-            query.contains("तारीख") || query.contains("date") ->
+            query.contains("तारीख") || has(query, "date") ->
                 "आज " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
             query.contains("बैटरी") || query.contains("battery") -> {
                 val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -751,7 +861,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 if (amount == null || amount !in 1..1440) {
                     "Timer का समय बताइए, जैसे 10 मिनट का timer।"
                 } else {
-                    val seconds = if (query.contains("सेकंड") || query.contains("second")) amount else amount * 60
+                    val seconds = when {
+                        query.contains("सेकंड") || query.contains("second") -> amount
+                        query.contains("घंट") || query.contains("hour") -> (amount * 3600).coerceAtMost(86400)
+                        else -> amount * 60
+                    }
                     try {
                         val timerIntent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
                             putExtra(AlarmClock.EXTRA_LENGTH, seconds)
@@ -808,11 +922,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            query.contains("नमस्ते") || query.contains("हेलो") || query.contains("hello") || query.contains("hi") ->
+            query.contains("नमस्ते") || query.contains("हेलो") || has(query, "hello") || has(query, "hi") ->
                 "नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।"
             query.contains("तुम कौन") || query.contains("कौन हो") || query.contains("who are you") ->
                 "मैं JARVIS हूँ, आपका voice assistant."
-            query.contains("बंद हो जाओ") || query.contains("stop listening") || query.contains("stop jarvis") || query.contains("shutdown jarvis") ->
+            isStopCommand(query) ->
                 "ठीक है सर। JARVIS बंद किया जा रहा है।"
             else -> {
                 val actionWords = listOf("open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off", "खोलो", "खोल ", "चालू", "बंद करो", "ओपन")
@@ -839,12 +953,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun restartWakeWordEngine(delayMs: Long) {
-        handler.postDelayed({
-            if (!stopped) {
-                handlingWakeWord.set(false)
-                initializePocketSphinx()
-            }
-        }, delayMs)
+        handler.removeCallbacks(restartTask)
+        handler.postDelayed(restartTask, delayMs)
     }
 
     private fun speakThen(text: String, after: (() -> Unit)? = null) {
@@ -926,6 +1036,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun fallbackSpeech(text: String): String = when {
         text == "जी सर?" -> "Yes sir?"
+        text == "फिर से बोलिए।" -> "Please say that again."
+        text == "आपने कोई command नहीं बोली।" -> "I did not hear a command."
         text.contains("समय") -> "The current time is " + SimpleDateFormat("hh:mm a", Locale.US).format(Date())
         text.contains("तारीख") -> "Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.US).format(Date())
         text.contains("बैटरी") -> "The battery level is " + (registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -1009,12 +1121,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun updateNotification(message: String) {
-        val notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("J.A.R.V.I.S voice core")
-            .setContentText(message)
-            .setOngoing(true)
-            .build()
+        val notification = buildNotification("J.A.R.V.I.S voice core", message)
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
@@ -1041,6 +1148,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
             handler.post {
                 try {
+                    handler.removeCallbacks(restartTask)
+                    finishCommandRecognizer()
                     pausePocketRecognizer()
                     handlingWakeWord.set(true)
                     answerCommand(command)
