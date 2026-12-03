@@ -1,22 +1,22 @@
 # JARVIS Gemini AI backend setup
 
-The Android app keeps wake-word detection, calculations, and approved device actions local. Natural Hindi/Hinglish conversation and flexible command understanding use this optional server.
+The Android app keeps wake-word detection, calculations, and approved device actions local. Natural Hindi/Hinglish conversation and flexible command understanding use this server.
 
 ## Render service
 
 - Service: `jarvis-ai-backend`
 - Backend URL: `https://jarvis-ai-backend-cowa.onrender.com`
-- Model: `gemini-2.5-flash`
+- Model: `gemini-3.5-flash-lite`
 - Health check: `https://jarvis-ai-backend-cowa.onrender.com/health`
 
 Render environment variables:
 - `GEMINI_API_KEY` — Google AI Studio provider key; keep it only in Render.
-- `GEMINI_MODEL` — defaults to `gemini-2.5-flash`.
+- `GEMINI_MODEL` — set to `gemini-3.5-flash-lite`.
 - `JARVIS_CLIENT_TOKEN` — private app-to-backend access token. Do not commit it to GitHub or package it inside the APK.
 
 ## Set up the Android app
 
-1. Install and open J.A.R.V.I.S 2.4.2.
+1. Install and open J.A.R.V.I.S 2.4.2 or newer.
 2. Scroll to **AI BRAIN • OPTIONAL BACKEND**.
 3. Keep the prefilled backend URL: `https://jarvis-ai-backend-cowa.onrender.com`.
 4. Open Render → `jarvis-ai-backend` → Environment.
@@ -24,17 +24,20 @@ Render environment variables:
 6. Paste it into **BACKEND ACCESS TOKEN** in the app.
 7. Tap **SAVE AI SETTINGS**. The token is encrypted with Android Keystore on this device.
 8. Tap **TEST AI CONNECTION**. A successful test shows **CONNECTED**. If it fails, the app displays the HTTP status/error detail.
-9. Only after the test succeeds, try a Hindi/Hinglish voice question.
 
-The token field intentionally stays blank after saving because the saved secret is not displayed again. The app shows whether a token is saved. Do not paste the old token shared earlier in chat; use the current value shown in Render.
+Never paste `GEMINI_API_KEY` into the Android app. Do not reuse a token shared publicly in chat; use the current value in Render.
 
-Never paste `GEMINI_API_KEY` into the Android app. If a client token is shared publicly, replace it in Render and update the app.
+## Model and search limits
+
+The backend uses `gemini-3.5-flash-lite`, the successor named by Google's API error for accounts that can no longer use `gemini-2.5-flash`. Google lists Gemini 3.5 Flash-Lite with free input and output token pricing on its current pricing page.
+
+Google Search grounding is not available on this model's Free Tier according to the current pricing table. If a current/latest query receives that restriction, the backend returns a clear message rather than failing the entire AI connection or inventing a live answer. Current-information grounding may require an eligible paid tier; check Google's current pricing and limits before enabling billing.
 
 ## API and research
 
 - `GET /health` — reports service health, whether Gemini is configured, and active model.
-- `POST /api/assistant` — accepts recognized text and up to eight recent conversation turns; returns a constrained intent/action, concise reply, and up to five source URLs.
-- Gemini Google Search grounding is enabled only for current/latest/news/weather/price/schedule/score-style requests. Ordinary conversation uses structured JSON output without Search.
+- `POST /api/assistant` — accepts recognized text and up to eight recent conversation turns; returns a constrained intent/action, concise reply, and source URLs when grounding is available.
+- Ordinary conversation uses structured JSON output. Search grounding is attempted only for requests about current/latest/news/weather/prices/schedules/scores.
 
 ## Privacy and limitations
 
