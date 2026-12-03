@@ -114,12 +114,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
 
         override fun onPartialResult(hypothesis: Hypothesis?) {
-            val words = hypothesis?.hypstr ?: return
-            if (words.contains(WAKE_WORD, ignoreCase = true) &&
-                handlingWakeWord.compareAndSet(false, true)
-            ) {
-                handler.post { handleWakeWord(words) }
-            }
+            handleWakeHypothesis(hypothesis)
+        }
+
+        // Some PocketSphinx sessions deliver the matched phrase only as the final
+        // hypothesis. Check it too; the AtomicBoolean prevents duplicate triggers.
+        override fun onResult(hypothesis: Hypothesis?) {
+            handleWakeHypothesis(hypothesis)
         }
     }
 
@@ -192,6 +193,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         } catch (e: Exception) {
             Log.w(TAG, "Wake lock unavailable", e)
             sendStatus("स्थिति: JARVIS चल रहा है", "Power management lock नहीं मिला: ${e.message}")
+        }
+    }
+
+    private fun handleWakeHypothesis(hypothesis: Hypothesis?) {
+        val words = hypothesis?.hypstr?.trim().orEmpty()
+        if (words.isBlank()) return
+        val normalized = words.lowercase(Locale.ROOT)
+        val compact = normalized.replace(Regex("[^a-z]"), "")
+        val matched = normalized.contains(WAKE_WORD) || compact.contains(WAKE_WORD)
+        if (matched && handlingWakeWord.compareAndSet(false, true)) {
+            Log.i(TAG, "Wake phrase matched: $words")
+            handler.post { handleWakeWord(words) }
         }
     }
 
@@ -290,7 +303,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 newRecognizer = SpeechRecognizerSetup.defaultSetup()
                     .setAcousticModel(modelDirectory)
                     .setDictionary(dictionary)
-                    .setKeywordThreshold(1e-20f)
+                    .setKeywordThreshold(1e-25f)
                     .getRecognizer()
 
                 newRecognizer.addListener(pocketListener)
@@ -346,7 +359,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startCommandRecognition(localeTag: String = "hi-IN", isFallback: Boolean = false) {
+    private fun startCommandRecognition(
+        localeTag: String = "hi-IN",
+        isFallback: Boolean = false,
+        forceOnline: Boolean = false
+    ) {
         if (stopped) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             sendStatus("स्थिति: Android Speech Recognition उपलब्ध नहीं", "Google app / Speech Services install या enable करें।")
@@ -358,8 +375,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
         try {
             commandRecognizer?.destroy()
-            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            val recognizerIsOnDevice = !forceOnline &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(this) }.getOrDefault(false)
+            val recognizer = if (recognizerIsOnDevice) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(this) }
+                    .getOrElse {
+                        Log.w(TAG, "On-device speech recognizer unavailable; using system recognizer", it)
+                        SpeechRecognizer.createSpeechRecognizer(this)
+                    }
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
+            val usingOnDeviceRecognizer = recognizerIsOnDevice && forceOnline.not()
             commandRecognizer = recognizer
+            Log.i(TAG, "Command recognizer: ${if (usingOnDeviceRecognizer) "on-device" else "system"} / $localeTag")
             requestedCommandLocale = localeTag
             sendStatus("स्थिति: Hindi + English command सुन रहा हूँ", "अब Hindi या English में बोलें। Speech service इंटरनेट माँग सकती है।")
 
@@ -391,19 +421,37 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) && recognizerRetries < 2) {
                         recognizerRetries++
                         sendStatus("स्थिति: Speech service दोबारा शुरू हो रही है", "Speech service अभी व्यस्त थी; थोड़ी देर में फिर सुन रहा हूँ।")
-                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback) }, 700)
+                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback, forceOnline) }, 450)
+                        return
+                    }
+
+                    // Prefer local speech recognition when the device has the language model.
+                    // If that model cannot recognize this utterance/language, retry once with
+                    // Android's regular recognizer instead of leaving the user stuck.
+                    val canFallbackOnline = usingOnDeviceRecognizer && error in setOf(
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE,
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                        SpeechRecognizer.ERROR_SERVER,
+                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED
+                    )
+                    if (canFallbackOnline) {
+                        sendStatus("स्थिति: Online speech fallback", "Offline voice model ने command नहीं पहचानी; अब system recognition इस्तेमाल कर रहा हूँ।")
+                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback, forceOnline = true) }, 100)
                         return
                     }
                     if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && commandCaptureRetries < 1) {
                         commandCaptureRetries++
                         sendStatus("स्थिति: फिर से सुन रहा हूँ", "आवाज़ नहीं मिली। अभी command बोलें — Jarvis दोबारा बोलने की जरूरत नहीं।")
-                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback) }, 220)
+                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback, forceOnline) }, 180)
                         return
                     }
                     if (!isFallback && localeTag == "hi-IN" && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
                         englishFallbackAttempted = true
                         sendStatus("स्थिति: English recognition fallback", "Hindi में command नहीं मिली; अब English recognition भी कोशिश कर रहा हूँ।")
-                        handler.postDelayed({ startCommandRecognition("en-IN", true) }, 180)
+                        handler.postDelayed({ startCommandRecognition("en-IN", true, forceOnline) }, 120)
                         return
                     }
                     val message = when (error) {
@@ -452,15 +500,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, usingOnDeviceRecognizer)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY)
+                }
                 if (Build.VERSION.SDK_INT >= 34) {
-                    putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
+                    putExtra(RecognizerIntent.EXTRA_ENABLE_LANGUAGE_SWITCH, RecognizerIntent.LANGUAGE_SWITCH_QUICK_RESPONSE)
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
             recognizer.startListening(intent)
