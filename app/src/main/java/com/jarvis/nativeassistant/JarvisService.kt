@@ -24,6 +24,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -68,6 +71,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val speechQueue = ArrayDeque<SpeechRequest>()
     private val conversationHistory = ArrayDeque<JSONObject>()
     @Volatile private var recognizerRetries = 0
+    @Volatile private var commandCaptureRetries = 0
+    @Volatile private var wakeDetectedAtMs = 0L
 
     // One single, cancellable "re-enable wake word" task. Old code posted a new anonymous task every time,
     // so a stale task could fire in the middle of a command and steal the microphone.
@@ -196,14 +201,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         englishFallbackAttempted = false
         requestedCommandLocale = "hi-IN"
         recognizerRetries = 0
+        commandCaptureRetries = 0
+        wakeDetectedAtMs = SystemClock.elapsedRealtime()
         handler.removeCallbacks(restartTask)
-        sendStatus("स्थिति: Wake word मिल गया", "अब Hindi या English में command बोलें।")
+        sendStatus("स्थिति: Jarvis सुन लिया — अब command सुन रहा हूँ", "अभी अपना सवाल या command बोलें। दोबारा Jarvis बोलने की जरूरत नहीं है।")
+        updateNotification("Wake word heard — listening for your command")
+        // Do not speak before opening SpeechRecognizer: the previous "जी सर?" TTS
+        // held the microphone and caused the first spoken question to be missed.
         pausePocketRecognizer()
         handler.postDelayed({
-            speakThen("जी सर?") {
-                startCommandRecognition()
-            }
-        }, 500)
+            if (!stopped && handlingWakeWord.get()) startCommandRecognition()
+        }, 120)
     }
 
     // Copy model assets ourselves instead of relying on PocketSphinx Assets.syncAssets(),
@@ -357,7 +365,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    sendStatus("स्थिति: बोलिए…", "JARVIS आपका आदेश सुन रहा है।")
+                    val elapsed = if (wakeDetectedAtMs > 0L) SystemClock.elapsedRealtime() - wakeDetectedAtMs else -1L
+                    Log.i(TAG, "Command microphone ready ${elapsed}ms after wake word")
+                    sendStatus("स्थिति: अब बोलिए — JARVIS सुन रहा है", "अपना सवाल या command पूरा बोलें।")
+                    updateNotification("Listening for your question or command")
+                    runCatching {
+                        val vibrator = getSystemService(Vibrator::class.java)
+                        if (vibrator?.hasVibrator() == true) {
+                            vibrator.vibrate(VibrationEffect.createOneShot(45L, VibrationEffect.DEFAULT_AMPLITUDE))
+                        }
+                    }
                 }
 
                 override fun onBeginningOfSpeech() {}
@@ -377,10 +394,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         handler.postDelayed({ startCommandRecognition(localeTag, isFallback) }, 700)
                         return
                     }
+                    if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && commandCaptureRetries < 1) {
+                        commandCaptureRetries++
+                        sendStatus("स्थिति: फिर से सुन रहा हूँ", "आवाज़ नहीं मिली। अभी command बोलें — Jarvis दोबारा बोलने की जरूरत नहीं।")
+                        handler.postDelayed({ startCommandRecognition(localeTag, isFallback) }, 220)
+                        return
+                    }
                     if (!isFallback && localeTag == "hi-IN" && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
                         englishFallbackAttempted = true
-                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi recognition में command नहीं मिली। अब English में बोलें।")
-                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
+                        sendStatus("स्थिति: English recognition fallback", "Hindi में command नहीं मिली; अब English recognition भी कोशिश कर रहा हूँ।")
+                        handler.postDelayed({ startCommandRecognition("en-IN", true) }, 180)
                         return
                     }
                     val message = when (error) {
@@ -402,6 +425,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     // transcript merely because it does not contain one of a hard-coded keywords.
                     val spoken = candidates?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
                     finishCommandRecognizer()
+                    commandCaptureRetries = 0
+                    wakeDetectedAtMs = 0L
                     if (spoken.isBlank()) {
                         sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
                         speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }

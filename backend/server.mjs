@@ -104,7 +104,12 @@ function extractText(data) {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") {
-    return send(res, 200, { ok: true, service: "jarvis-ai-backend" });
+    return send(res, 200, {
+      ok: true,
+      service: "jarvis-ai-backend",
+      aiConfigured: Boolean(OPENAI_API_KEY),
+      model: OPENAI_MODEL
+    });
   }
   if (req.method !== "POST" || req.url !== "/api/assistant") {
     return send(res, 404, { error: "Route not found." });

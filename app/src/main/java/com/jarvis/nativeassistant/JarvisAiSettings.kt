@@ -24,12 +24,13 @@ internal object JarvisAiSettings {
     fun endpoint(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(ENDPOINT_KEY, "").orEmpty().trim()
+            .ifBlank { BuildConfig.JARVIS_BACKEND_URL }
 
     fun token(context: Context): String {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(TOKEN_KEY, "").orEmpty()
-        if (encoded.isBlank()) return ""
-        return runCatching { decrypt(encoded) }.getOrDefault("")
+        if (encoded.isBlank()) return BuildConfig.JARVIS_BACKEND_TOKEN
+        return runCatching { decrypt(encoded) }.getOrDefault(BuildConfig.JARVIS_BACKEND_TOKEN)
     }
 
     fun save(context: Context, endpoint: String, token: String): Boolean {
