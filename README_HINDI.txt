@@ -1,5 +1,12 @@
 J.A.R.V.I.S Native Android Voice Assistant
-Version 1.6 — redesigned voice console, voice controls, assistant commands and TTS diagnostics
+Version 1.8 — bilingual Hindi/English voice recognition, speech output, math and online research
+
+Version 1.8 changes:
+- Uses Hindi + Indian English speech recognition. Android 14+ language switching is enabled for hi-IN and en-IN when the speech provider has compatible models. Older versions retry with English if Hindi produces an empty or unrelated transcript.
+- Selects Hindi or English Text-to-Speech voice according to the language of the reply when the matching voice data is installed.
+- Adds local arithmetic for spoken addition, subtraction, multiplication and division.
+- Searches Wikipedia article summaries for general questions and speaks a short sourced summary; if no summary is found, opens Google search results.
+- Uses notification-tap handoff for apps/settings when Android blocks launching an Activity from the background.
 
 Version 1.6 changes:
 - Replaces the plain screen with a dark cyan sci-fi voice console, active/standby core display, quick actions, and custom launcher icon.
@@ -56,6 +63,12 @@ Voice output troubleshooting:
 - “आवाज़ बढ़ाओ” / “आवाज़ कम करो” — adjusts media volume.
 - “Airplane mode चालू करो” — opens Android airplane-mode settings; the user must toggle the switch.
 - “Wi-Fi settings खोलो” / “Bluetooth settings खोलो” — opens system settings; Android keeps final control of these radios.
+
+Additional commands (version 1.8):
+- “Open YouTube” / “YouTube खोलो”
+- “Turn flashlight off” / “टॉर्च बंद करो”
+- “2016 times 2015” / “2016 गुने 2015 बराबर” — calculates locally.
+- “भारत का प्रधानमंत्री कौन है?” — searches a Wikipedia summary online and speaks the answer; if no summary is found, opens Google results.
 
 Additional commands (version 1.3):
 - “YouTube खोलो”
