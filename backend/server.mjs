@@ -136,34 +136,69 @@ const server = http.createServer(async (req, res) => {
       : userText;
     const needsSearch = /\b(today|latest|current|recent|news|price|weather|schedule|score|now)\b|आज|ताज़ा|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
 
-    const generationConfig = {
-      responseMimeType: "application/json",
-      responseSchema,
-      maxOutputTokens: 700,
-      temperature: needsSearch ? 1.0 : 0.3
+    const makeGeminiRequest = async (requestBody) => {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(requestBody),
+          signal: AbortSignal.timeout(30_000)
+        }
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        const message = data?.error?.message || `Gemini returned HTTP ${response.status}.`;
+        const error = new Error(message);
+        error.statusCode = response.status;
+        throw error;
+      }
+      return data;
     };
-    const requestBody = {
+
+    if (needsSearch) {
+      // Gemini 2.5 does not support Google Search grounding and JSON schema output
+      // in the same generateContent request. Search is therefore a prose-only path;
+      // the backend wraps it in the stable JSON contract expected by Android.
+      const searchInstructions = instructions.replace(
+        "Return only the requested structured object.",
+        "For research requests, answer in concise natural prose, not JSON."
+      );
+      const raw = await makeGeminiRequest({
+        systemInstruction: { parts: [{ text: searchInstructions }] },
+        contents: [{ role: "user", parts: [{ text: input }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { maxOutputTokens: 900, temperature: 1.0 }
+      });
+      const reply = extractText(raw);
+      if (!reply) return send(res, 502, { error: "Gemini Search returned an empty answer." });
+      const groundingSources = (raw.candidates?.[0]?.groundingMetadata?.groundingChunks || [])
+        .map((chunk) => chunk.web?.uri || "")
+        .filter((uri) => uri.startsWith("https://"));
+      return send(res, 200, {
+        intent: "research",
+        action: "none",
+        target: "",
+        reply,
+        sources: [...new Set(groundingSources)].slice(0, 5),
+        confirmation_required: false,
+        parameters: {
+          app: "", setting: "", time: "", minutes: "",
+          phone: "", message: "", language: ""
+        }
+      });
+    }
+
+    const raw = await makeGeminiRequest({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: "user", parts: [{ text: input }] }],
-      generationConfig
-    };
-    // Search only when the user asks for time-sensitive/current information.
-    if (needsSearch) requestBody.tools = [{ google_search: {} }];
-
-    const upstream = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(requestBody),
-        signal: AbortSignal.timeout(30_000)
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema,
+        maxOutputTokens: 700,
+        temperature: 0.3
       }
-    );
-    const raw = await upstream.json();
-    if (!upstream.ok) {
-      const message = raw?.error?.message || `Gemini returned HTTP ${upstream.status}.`;
-      return send(res, 502, { error: message });
-    }
+    });
 
     const output = extractText(raw);
     let parsed;
@@ -175,13 +210,7 @@ const server = http.createServer(async (req, res) => {
     if (!validIntents.has(parsed.intent) || !validActions.has(parsed.action) || !parsed.parameters || typeof parsed.reply !== "string") {
       return send(res, 502, { error: "Gemini returned an unsupported response." });
     }
-    const groundingSources = (raw.candidates?.[0]?.groundingMetadata?.groundingChunks || [])
-      .map((chunk) => chunk.web?.uri || "")
-      .filter((uri) => uri.startsWith("https://"));
-    parsed.sources = [...new Set(groundingSources)].slice(0, 5);
-    if (needsSearch && parsed.sources.length === 0 && parsed.intent === "research") {
-      parsed.reply = parsed.reply || "इस समय Google Search से भरोसेमंद जानकारी नहीं मिल सकी। कृपया बाद में फिर पूछें।";
-    }
+    parsed.sources = [];
     return send(res, 200, parsed);
   } catch (error) {
     console.error("Assistant request failed:", error);
