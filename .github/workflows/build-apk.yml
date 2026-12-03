@@ -55,6 +55,8 @@ jobs:
           for file in feat.params mdef means noisedict sendump transition_matrices variances; do
             test -s "app/src/main/assets/sync/en-us-ptm/$file"
           done
+      - name: Validate AI backend JavaScript
+        run: node --check backend/server.mjs
       - name: Run unit tests
         run: gradle testDebugUnitTest
       - name: Build debug APK
