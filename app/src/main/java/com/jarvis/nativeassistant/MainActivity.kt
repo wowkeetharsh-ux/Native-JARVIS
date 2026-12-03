@@ -137,7 +137,7 @@ class MainActivity : Activity() {
             "“इस नंबर पर WhatsApp मैसेज भेजो…”",
             "“Airplane mode settings खोलो”  •  “Wi-Fi settings खोलो”",
             "“Camera खोलो”  •  “सेटिंग खोलो”",
-            "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”"
+            "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”",
             "“Open YouTube”  •  “Turn flashlight off”  •  “Open WhatsApp”",
             "“What is the Prime Minister of India?”  •  “भारत का प्रधानमंत्री कौन है?”",
             "“2016 times 2015”  •  “2016 गुने 2015 बराबर”"
