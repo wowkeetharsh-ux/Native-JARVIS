@@ -38,14 +38,31 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: jarvis-stable-debug-keystore-v1
+          restore-keys: |
+            jarvis-stable-debug-keystore-
       - name: Ensure debug signing key exists
         run: |
           mkdir -p ~/.android
           if [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
+      - name: Verify all offline wake-word assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/src/main/assets/sync/cmudict-en-us.dict
+          for file in feat.params mdef means noisedict sendump transition_matrices variances; do
+            test -s "app/src/main/assets/sync/en-us-ptm/$file"
+          done
+          echo "All required JARVIS acoustic model files are present."
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Verify APK contains wake-word model
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/cmudict-en-us.dict'
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/en-us-ptm/mdef'
       - uses: actions/upload-artifact@v4
         with:
           name: JARVIS-debug-APK
