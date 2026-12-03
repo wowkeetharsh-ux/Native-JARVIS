@@ -425,9 +425,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6",
             "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8",
             "नौ" to "9", "nine" to "9", "दस" to "10", "ग्यारह" to "11", "बारह" to "12")
-        var normalized = spoken.lowercase(Locale.ROOT)
-        words.forEach { (word, digit) -> normalized = normalized.replace(word, digit) }
-        return normalized
+        return spoken.lowercase(Locale.ROOT).split(Regex("\\s+"))
+            .joinToString(" ") { token -> words[token] ?: token }
     }
 
     private fun parsePhoneNumber(spoken: String): String? {
