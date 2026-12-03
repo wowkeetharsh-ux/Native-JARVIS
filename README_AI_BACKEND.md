@@ -34,7 +34,7 @@ The app independently validates AI-suggested actions against a local allow-list.
 ## Privacy and limitations
 
 - Speech-to-text runs on Android. The app sends recognized text and recent conversation turns to the configured backend; it does not upload raw microphone audio.
-- If web research is used, source links are shown in the app's detail/status area.
+- This Gemini backend version does not provide live web-search source links.
 - The backend access token is encrypted by Android Keystore. The provider key stays on the server.
 - A free hosting service may sleep while idle, so the first request after a long idle period can take longer.
 - Android and Xiaomi background-microphone restrictions still apply. A backend does not bypass permissions, notification taps, or screen-lock app-launch restrictions.
