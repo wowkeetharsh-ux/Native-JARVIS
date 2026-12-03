@@ -1,20 +1,25 @@
 package com.jarvis.nativeassistant
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import edu.cmu.pocketsphinx.Assets
 import edu.cmu.pocketsphinx.Hypothesis
@@ -23,6 +28,7 @@ import edu.cmu.pocketsphinx.SpeechRecognizer as PocketSpeechRecognizer
 import edu.cmu.pocketsphinx.SpeechRecognizerSetup
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -31,41 +37,96 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private val handlingWakeWord = AtomicBoolean(false)
     @Volatile private var stopped = false
+    @Volatile private var initializing = false
     @Volatile private var pocketRecognizer: PocketSpeechRecognizer? = null
     private var commandRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var ttsReady = false
+    private var hindiTtsAvailable = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private val speechQueue = ArrayDeque<SpeechRequest>()
+
+    private data class SpeechRequest(val text: String, val after: (() -> Unit)?)
 
     private val pocketListener = object : PocketRecognitionListener {
-        override fun onBeginningOfSpeech() {}
+        override fun onBeginningOfSpeech() {
+            sendStatus("स्थिति: Jarvis सुन रहा है", "Wake word सुनने के लिए बोलें: Jarvis")
+        }
+
         override fun onEndOfSpeech() {}
         override fun onResult(hypothesis: Hypothesis?) {}
+
         override fun onError(error: Exception) {
             Log.e(TAG, "PocketSphinx recognition error", error)
+            handler.post {
+                if (!stopped && !handlingWakeWord.get()) {
+                    sendStatus("स्थिति: Wake-word engine में त्रुटि", error.message ?: "PocketSphinx error")
+                    restartWakeWordEngine(1500)
+                }
+            }
         }
-        override fun onTimeout() {}
+
+        override fun onTimeout() {
+            handler.post {
+                if (!stopped && !handlingWakeWord.get()) {
+                    try { pocketRecognizer?.startListening(SEARCH_NAME) } catch (e: Exception) {
+                        Log.e(TAG, "PocketSphinx timeout restart failed", e)
+                    }
+                }
+            }
+        }
+
         override fun onPartialResult(hypothesis: Hypothesis?) {
             val words = hypothesis?.hypstr ?: return
             if (words.contains(WAKE_WORD, ignoreCase = true) &&
                 handlingWakeWord.compareAndSet(false, true)
             ) {
-                Log.i(TAG, "Wake word detected: $words")
-                releasePocketRecognizer()
-                handler.post {
-                    speak("जी सर?")
-                    handler.postDelayed({ startCommandRecognition() }, 700)
-                }
+                handler.post { handleWakeWord(words) }
             }
         }
     }
 
     override fun onCreate() {
         super.onCreate()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            sendStatus("स्थिति: Microphone permission नहीं मिली", "Android Settings में Microphone permission Allow करें।")
+            stopSelf()
+            return
+        }
+
         createNotificationChannel()
+        startForegroundCompat()
+        acquireWakeLock()
+
+        tts = TextToSpeech(this, this)
+        initializePocketSphinx()
+    }
+
+    private fun createNotificationChannel() {
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "JARVIS microphone service", NotificationManager.IMPORTANCE_LOW)
+        )
+    }
+
+    private fun startForegroundCompat() {
+        val stopIntent = Intent(this, JarvisService::class.java).setAction(ACTION_STOP)
+        val stopPending = PendingIntent.getService(
+            this, 71, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val openPending = PendingIntent.getActivity(
+            this, 72, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("JARVIS is listening")
-            .setContentText("Offline wake word: Jarvis")
+            .setContentTitle("J.A.R.V.I.S is active")
+            .setContentText("Preparing offline wake-word detection…")
+            .setContentIntent(openPending)
+            .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -73,52 +134,83 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-
-        tts = TextToSpeech(this, this)
-        initializePocketSphinx()
+        sendStatus("स्थिति: JARVIS शुरू हो रहा है…", "Microphone foreground service शुरू हो गई है।")
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "JARVIS listening", NotificationManager.IMPORTANCE_LOW)
-            )
+    private fun acquireWakeLock() {
+        try {
+            val manager = getSystemService(PowerManager::class.java)
+            wakeLock = manager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$TAG:AudioLoop")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Wake lock unavailable", e)
+            sendStatus("स्थिति: JARVIS चल रहा है", "Power management lock नहीं मिला: ${e.message}")
         }
     }
 
+    private fun handleWakeWord(words: String) {
+        if (stopped) return
+        Log.i(TAG, "Wake word detected: $words")
+        sendStatus("स्थिति: Wake word मिल गया", "JARVIS अब आपका Hindi command सुन रहा है।")
+        releasePocketRecognizer()
+        handler.postDelayed({
+            speakThen("जी सर?") {
+                startCommandRecognition()
+            }
+        }, 500)
+    }
+
     private fun initializePocketSphinx() {
+        if (stopped || initializing || handlingWakeWord.get()) return
+        initializing = true
+        sendStatus("स्थिति: Offline wake-word model लोड हो रहा है", "पहली बार model files तैयार होने में कुछ सेकंड लग सकते हैं।")
+
         Thread {
+            var newRecognizer: PocketSpeechRecognizer? = null
             try {
                 val assetDirectory = Assets(this).syncAssets()
-                val newRecognizer = SpeechRecognizerSetup.defaultSetup()
-                    .setAcousticModel(File(assetDirectory, "en-us-ptm"))
-                    .setDictionary(File(assetDirectory, "cmudict-en-us.dict"))
+                val modelDirectory = File(assetDirectory, "en-us-ptm")
+                val dictionary = File(assetDirectory, "cmudict-en-us.dict")
+                if (!modelDirectory.isDirectory || !dictionary.isFile) {
+                    throw IllegalStateException("Offline model/dictionary files नहीं मिले: $assetDirectory")
+                }
+
+                newRecognizer = SpeechRecognizerSetup.defaultSetup()
+                    .setAcousticModel(modelDirectory)
+                    .setDictionary(dictionary)
                     .setKeywordThreshold(1e-20f)
                     .getRecognizer()
 
                 newRecognizer.addListener(pocketListener)
                 newRecognizer.addKeyphraseSearch(SEARCH_NAME, WAKE_WORD)
 
+                val readyRecognizer = newRecognizer
                 handler.post {
+                    initializing = false
                     if (stopped || handlingWakeWord.get()) {
-                        try { newRecognizer.shutdown() } catch (_: Exception) {}
+                        try { readyRecognizer.shutdown() } catch (_: Exception) {}
                     } else {
-                        pocketRecognizer = newRecognizer
+                        pocketRecognizer = readyRecognizer
                         try {
-                            newRecognizer.startListening(SEARCH_NAME)
-                            Log.i(TAG, "Listening for wake word: $WAKE_WORD")
+                            readyRecognizer.startListening(SEARCH_NAME)
+                            sendStatus("स्थिति: JARVIS सक्रिय है — “Jarvis” बोलें", "Offline wake-word detection चालू है। Home दबाने या screen lock करने के बाद भी notification दिखनी चाहिए।")
+                            updateNotification("Offline wake word ready — say Jarvis")
+                            Log.i(TAG, "PocketSphinx listening for $WAKE_WORD")
                         } catch (e: Exception) {
                             Log.e(TAG, "Could not start PocketSphinx", e)
-                            speak("Wake word engine शुरू नहीं हुआ।")
+                            sendStatus("स्थिति: Microphone शुरू नहीं हुआ", e.message ?: "PocketSphinx startListening failed")
+                            speakThen("Microphone शुरू नहीं हो सका। Permission और microphone access जाँचें।") { stopSelf() }
                         }
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "PocketSphinx setup failed", e)
                 handler.post {
-                    speak("Offline wake word engine शुरू नहीं हो सका।")
-                    stopSelf()
+                    initializing = false
+                    sendStatus("स्थिति: Offline wake-word engine शुरू नहीं हुआ", e.message ?: "Model setup failed")
+                    speakThen("Wake word engine शुरू नहीं हो सका।") { stopSelf() }
                 }
             }
         }.start()
@@ -138,37 +230,66 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun startCommandRecognition() {
         if (stopped) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            speak("आवाज़ पहचान सेवा उपलब्ध नहीं है।")
-            restartWakeWordEngine(1800)
+            sendStatus("स्थिति: Android Speech Recognition उपलब्ध नहीं", "Google app / Speech Services install या enable करें।")
+            speakThen("Android की आवाज़ पहचान सेवा उपलब्ध नहीं है। Google speech service चालू करें।") {
+                restartWakeWordEngine(700)
+            }
             return
         }
 
         try {
             commandRecognizer?.destroy()
-            commandRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-            commandRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {}
+            val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            commandRecognizer = recognizer
+            sendStatus("स्थिति: Hindi command सुन रहा हूँ", "अब अपना आदेश बोलें। Hindi recognition के लिए इंटरनेट लग सकता है।")
+
+            recognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    sendStatus("स्थिति: बोलिए…", "JARVIS आपका आदेश सुन रहा है।")
+                }
+
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() {
+                    sendStatus("स्थिति: आपकी आवाज़ समझ रहा हूँ", "Speech recognition परिणाम का इंतज़ार है।")
+                }
+
                 override fun onError(error: Int) {
                     Log.w(TAG, "Android speech recognizer error: $error")
-                    commandRecognizer?.destroy()
-                    commandRecognizer = null
-                    speak("माफ़ कीजिए, दोबारा बोलिए।")
-                    restartWakeWordEngine(1800)
+                    finishCommandRecognizer()
+                    val message = when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission नहीं मिली।"
+                        SpeechRecognizer.ERROR_NETWORK,
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                        SpeechRecognizer.ERROR_SERVER,
+                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Hindi speech पहचानने के लिए इंटरनेट या उपलब्ध speech service चाहिए।"
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Hindi भाषा उपलब्ध नहीं है। Google Speech Services में Hindi voice pack जोड़ें।"
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "आवाज़ समझ नहीं आई। दोबारा Jarvis बोलें।"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service व्यस्त है। दोबारा कोशिश कर रहा हूँ।"
+                        else -> "आवाज़ पहचानने में समस्या हुई। फिर से कोशिश करें।"
+                    }
+                    sendStatus("स्थिति: Command पहचान नहीं हुई", message)
+                    speakThen(message) { restartWakeWordEngine(500) }
                 }
+
                 override fun onResults(results: Bundle?) {
                     val spoken = results
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                         .orEmpty()
-                    commandRecognizer?.destroy()
-                    commandRecognizer = null
-                    answerCommand(spoken)
-                    restartWakeWordEngine(2400)
+                    finishCommandRecognizer()
+                    if (spoken.isBlank()) {
+                        sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
+                        speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }
+                    } else {
+                        sendStatus("स्थिति: Command मिल गई", "आपने कहा: $spoken")
+                        answerCommand(spoken)
+                    }
                 }
+
                 override fun onPartialResults(partialResults: Bundle?) {}
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -176,23 +297,30 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
-            commandRecognizer?.startListening(intent)
+            recognizer.startListening(intent)
         } catch (e: Exception) {
             Log.e(TAG, "Could not start command recognition", e)
-            commandRecognizer?.destroy()
-            commandRecognizer = null
-            speak("आदेश सुनने में समस्या हुई।")
-            restartWakeWordEngine(1800)
+            finishCommandRecognizer()
+            val message = "Command सुनने में समस्या हुई: ${e.message ?: "Speech service error"}"
+            sendStatus("स्थिति: Speech Recognition error", message)
+            speakThen(message) { restartWakeWordEngine(700) }
         }
+    }
+
+    private fun finishCommandRecognizer() {
+        try { commandRecognizer?.cancel() } catch (_: Exception) {}
+        try { commandRecognizer?.destroy() } catch (_: Exception) {}
+        commandRecognizer = null
     }
 
     private fun answerCommand(text: String) {
         val query = text.lowercase(Locale.ROOT)
         val response = when {
-            query.isBlank() -> "आपकी आवाज़ समझ नहीं आई।"
             query.contains("समय") || query.contains("टाइम") || query.contains("time") ->
                 "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
             query.contains("तारीख") || query.contains("date") ->
@@ -202,9 +330,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     ?.getIntExtra("level", -1) ?: -1
                 "बैटरी $battery प्रतिशत है।"
             }
+            query.contains("नमस्ते") || query.contains("हेलो") || query.contains("hello") || query.contains("hi") ->
+                "नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।"
+            query.contains("तुम कौन") || query.contains("कौन हो") || query.contains("who are you") ->
+                "मैं JARVIS हूँ, आपका voice assistant."
+            query.contains("बंद") || query.contains("stop listening") ->
+                "ठीक है सर। JARVIS बंद किया जा रहा है।"
             else -> "मैंने सुना: $text"
         }
-        speak(response)
+
+        if (query.contains("बंद") || query.contains("stop listening")) {
+            speakThen(response) { stopSelf() }
+        } else {
+            speakThen(response) { restartWakeWordEngine(500) }
+        }
     }
 
     private fun restartWakeWordEngine(delayMs: Long) {
@@ -216,31 +355,135 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }, delayMs)
     }
 
-    private fun speak(text: String) {
+    private fun speakThen(text: String, after: (() -> Unit)? = null) {
         handler.post {
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-reply")
+            if (stopped) {
+                after?.invoke()
+                return@post
+            }
+            if (!ttsReady) {
+                speechQueue.addLast(SpeechRequest(text, after))
+                return@post
+            }
+            speakNow(text, after)
         }
     }
 
+    private fun speakNow(text: String, after: (() -> Unit)?) {
+        val engine = tts
+        if (engine == null || !ttsReady) {
+            after?.invoke()
+            return
+        }
+        val speech = if (hindiTtsAvailable) text else fallbackSpeech(text)
+        val utteranceId = "jarvis-${System.nanoTime()}"
+        if (after != null) speechCallbacks[utteranceId] = after
+        val result = engine.speak(speech, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (result == TextToSpeech.ERROR) {
+            speechCallbacks.remove(utteranceId)
+            handler.postDelayed({ after?.invoke() }, 300)
+        }
+    }
+
+    private val speechCallbacks = mutableMapOf<String, () -> Unit>()
+
+    private fun fallbackSpeech(text: String): String = when {
+        text == "जी सर?" -> "Yes sir?"
+        text.contains("समय") -> "The current time is " + SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+        text.contains("तारीख") -> "Today is " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale.US).format(Date())
+        text.contains("बैटरी") -> "The battery level is " + (registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            ?.getIntExtra("level", -1) ?: -1) + " percent."
+        text.startsWith("मैंने सुना:") -> "I heard your command. " + text.removePrefix("मैंने सुना:")
+        else -> "I heard you. Please check the JARVIS app for details."
+    }
+
     override fun onInit(status: Int) {
-        if (status == TextToSpeech.SUCCESS) {
-            val result = tts?.setLanguage(Locale("hi", "IN"))
-            if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.language = Locale.US
+        handler.post {
+            if (status == TextToSpeech.SUCCESS) {
+                val languageResult = tts?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                hindiTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE
+                if (!hindiTtsAvailable) {
+                    tts?.setLanguage(Locale.US)
+                    sendStatus("स्थिति: JARVIS सक्रिय है", "Hindi TTS voice नहीं मिली; speaker test English में होगा। Google TTS में Hindi voice data install करें।")
+                }
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+
+                    override fun onDone(utteranceId: String?) {
+                        if (utteranceId != null) {
+                            val callback = speechCallbacks.remove(utteranceId)
+                            if (callback != null) handler.post(callback)
+                        }
+                    }
+
+                    override fun onError(utteranceId: String?) {
+                        if (utteranceId != null) {
+                            val callback = speechCallbacks.remove(utteranceId)
+                            if (callback != null) handler.post(callback)
+                        }
+                    }
+                })
+                ttsReady = true
+                while (speechQueue.isNotEmpty()) {
+                    val request = speechQueue.removeFirst()
+                    speakNow(request.text, request.after)
+                }
+            } else {
+                ttsReady = false
+                sendStatus("स्थिति: Voice output उपलब्ध नहीं", "Android Text-to-Speech engine install/enable करें।")
+                while (speechQueue.isNotEmpty()) {
+                    speechQueue.removeFirst().after?.invoke()
+                }
             }
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    private fun updateNotification(message: String) {
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("J.A.R.V.I.S is active")
+            .setContentText(message)
+            .setOngoing(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+    }
+
+    private fun sendStatus(state: String, description: String) {
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putString(PREF_STATUS, state)
+            .putString(PREF_DETAIL, description)
+            .apply()
+        val intent = Intent(ACTION_STATUS).setPackage(packageName)
+            .putExtra(EXTRA_STATUS, state)
+            .putExtra(EXTRA_DETAIL, description)
+        sendBroadcast(intent)
+        if (state.contains("सक्रिय") || state.contains("सुन रहा")) {
+            updateNotification(description)
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_NOT_STICKY
+    }
 
     override fun onDestroy() {
         stopped = true
+        speechQueue.clear()
+        speechCallbacks.clear()
+        try { commandRecognizer?.cancel() } catch (_: Exception) {}
         try { commandRecognizer?.destroy() } catch (_: Exception) {}
         commandRecognizer = null
         releasePocketRecognizer()
-        tts?.stop()
-        tts?.shutdown()
+        try { tts?.stop() } catch (_: Exception) {}
+        try { tts?.shutdown() } catch (_: Exception) {}
         tts = null
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
+        wakeLock = null
+        sendStatus("स्थिति: JARVIS बंद है", "Listening बंद है। दोबारा शुरू करने के लिए app खोलें।")
         super.onDestroy()
     }
 
@@ -248,9 +491,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val TAG = "JarvisService"
-        private const val CHANNEL_ID = "jarvis_offline_channel"
-        private const val NOTIFICATION_ID = 7
+        private const val CHANNEL_ID = "jarvis_mic_foreground_v2"
+        private const val NOTIFICATION_ID = 7001
         private const val SEARCH_NAME = "JARVIS_WAKE_SEARCH"
         private const val WAKE_WORD = "jarvis"
+
+        const val ACTION_STATUS = "com.jarvis.nativeassistant.ACTION_STATUS"
+        const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
+        const val EXTRA_STATUS = "status"
+        const val EXTRA_DETAIL = "detail"
+        const val PREFS = "jarvis_state"
+        const val PREF_STATUS = "status"
+        const val PREF_DETAIL = "detail"
     }
 }
