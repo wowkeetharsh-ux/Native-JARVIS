@@ -439,12 +439,29 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return digits.takeIf { it.length in 10..15 }
     }
 
+    private fun launchOrNotify(title: String, description: String, target: Intent) {
+        val intent = target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val visible = getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).getBoolean("visible", false)
+        if (visible) {
+            startActivity(intent)
+            return
+        }
+        val pending = PendingIntent.getActivity(this, (System.nanoTime() % 100000).toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(title)
+            .setContentText(description)
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(8002, notification)
+        sendStatus("स्थिति: खोलने के लिए notification टैप करें", description)
+    }
     private fun openPackageOrUrl(packageName: String, fallbackUrl: String) {
         try {
             val intent = packageManager.getLaunchIntentForPackage(packageName)
                 ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(intent)
+            launchOrNotify("JARVIS • $packageName", "Tap to open $packageName", intent)
         } catch (e: Exception) {
             Log.e(TAG, "Could not open $packageName", e)
             throw IllegalStateException("$packageName app open नहीं हो सकी।", e)
