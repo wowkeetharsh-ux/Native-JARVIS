@@ -34,6 +34,7 @@ internal object AssistantIntentRouter {
             listOf("क्या", "कौन", "क्यों", "कैसे", "कहाँ", "कब", "समझाओ").any { q.contains(it) }
         val impliesTorch = !questionCue && (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
             (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
+        if (VoiceMathEngine.isMathRequest(q)) return Route(Kind.MATH, normalized = q)
         if (questionCue && !explicitLightAction) return Route(Kind.QUESTION, normalized = q)
         if (englishTorchMention || hindiTorchMention || explicitLightAction || impliesTorch) {
             val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
