@@ -42,6 +42,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import org.json.JSONObject
+import org.json.JSONArray
 import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
@@ -65,6 +66,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var englishTtsAvailable = false
     private var wakeLock: PowerManager.WakeLock? = null
     private val speechQueue = ArrayDeque<SpeechRequest>()
+    private val conversationHistory = ArrayDeque<JSONObject>()
     @Volatile private var recognizerRetries = 0
 
     // One single, cancellable "re-enable wake word" task. Old code posted a new anonymous task every time,
@@ -394,28 +396,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onResults(results: Bundle?) {
-                    if (commandRecognizer !== recognizer) return // stale callback from an old recognizer
+                    if (commandRecognizer !== recognizer) return
                     val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val commandWords = listOf("youtube", "यूट्यूब", "whatsapp", "व्हाट्सएप", "व्हाट्स ऐप", "what's app", "whats app", "what app", "torch", "torchlight", "flashlight", "light", "लाइट", "रोशनी", "टॉर्च", "समय", "time", "अलार्म", "alarm", "कॉल", "call", "camera", "कैमरा", "गुने", "गुना", "गुणा", "multiply", "multiplied", "times", "timer", "टाइमर", "volume", "आवाज़", "प्रधानमंत्री", "prime minister", "who", "what", "why", "when", "where", "how", "plus", "minus", "divide", "subtract", "add",
-                        "chrome", "क्रोम", "settings", "सेटिंग", "bluetooth", "ब्लूटूथ", "wifi", "वाई फाई", "वाईफाई", "airplane", "एयरप्लेन",
-                        "battery", "बैटरी", "date", "तारीख", "hello", "हेलो", "नमस्ते", "stop", "बंद", "open", "खोलो", "message", "मैसेज", "संदेश",
-                        "फोन", "डायल", "आवाज", "volume", "वॉल्यूम", "चालू", "जलाओ", "ऑन", "ऑफ")
-                    val spoken = candidates?.firstOrNull { candidate ->
-                        val normalized = canonicalizeCommand(candidate)
-                        commandWords.any { normalized.contains(it) }
-                    } ?: candidates?.firstOrNull().orEmpty()
+                    // Android already orders alternatives by confidence. Do not skip the best
+                    // transcript merely because it does not contain one of a hard-coded keywords.
+                    val spoken = candidates?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
                     finishCommandRecognizer()
-                    val transcriptHasHindi = spoken.any { it.code in 0x0900..0x097F }
-                    val transcriptHasCommand = candidates?.any { candidate -> commandWords.any { canonicalizeCommand(candidate).contains(it) } } ?: false
-                    if (!spoken.isBlank() && !isFallback && localeTag == "hi-IN" && !transcriptHasHindi && !transcriptHasCommand) {
-                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Command स्पष्ट नहीं मिली। English recognizer से दोबारा सुन रहा हूँ।")
-                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
-                        return
-                    }
-                    if (spoken.isBlank() && !isFallback && localeTag == "hi-IN") {
-                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi में आवाज़ नहीं मिली। English में command बोलें।")
-                        speakThen("फिर से बोलिए।") { startCommandRecognition("en-IN", true) }
-                    } else if (spoken.isBlank()) {
+                    if (spoken.isBlank()) {
                         sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
                         speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }
                     } else {
@@ -719,19 +706,212 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     sendStatus("स्थिति: Research answer मिला", found + sourceLine)
                     speakThen(found) { restartWakeWordEngine(700) }
                 } else {
-                    try {
-                        val googleUrl = Uri.parse("https://www.google.com/search?q=" + Uri.encode(question))
-                        launchOrNotify("JARVIS • Google Search", "Tap to view Google search results", Intent(Intent.ACTION_VIEW, googleUrl))
-                        val message = "इस प्रश्न का छोटा उत्तर नहीं मिला। Google search results खोल दिए हैं।"
-                        sendStatus("स्थिति: Google search खुला", question)
-                        speakThen(message) { restartWakeWordEngine(700) }
-                    } catch (e: Exception) {
-                        sendStatus("स्थिति: Online research असफल", "Internet connection या browser उपलब्ध नहीं है।")
-                        speakThen("Internet research नहीं हो सकी। Internet connection जाँचें।") { restartWakeWordEngine(700) }
-                    }
+                    sendStatus("स्थिति: Online summary नहीं मिली", question)
+                    speakThen("इस प्रश्न का भरोसेमंद छोटा उत्तर नहीं मिला। AI backend जोड़कर दोबारा पूछें।") { restartWakeWordEngine(700) }
                 }
             }
         }.start()
+    }
+
+
+    private fun addConversationMessage(role: String, value: String) {
+        if (value.isBlank()) return
+        synchronized(conversationHistory) {
+            conversationHistory.addLast(JSONObject().put("role", role).put("text", value.take(1200)))
+            while (conversationHistory.size > 12) conversationHistory.removeFirst()
+        }
+    }
+
+    private fun conversationHistorySnapshot(): JSONArray = JSONArray().also { array ->
+        synchronized(conversationHistory) {
+            conversationHistory.forEach { array.put(JSONObject(it.toString())) }
+        }
+    }
+
+    private fun requestAssistantBackend(userText: String): Boolean {
+        val endpoint = JarvisAiSettings.endpoint(this)
+        if (endpoint.isBlank()) return false
+        val token = JarvisAiSettings.token(this)
+        val history = conversationHistorySnapshot()
+        sendStatus("स्थिति: JARVIS AI समझ रहा है…", "आपकी बात का अर्थ और पिछला संदर्भ समझ रहा हूँ।")
+        updateNotification("AI assistant is thinking")
+        Thread({
+            try {
+                val response = AssistantBackendClient.ask(endpoint, token, userText, history)
+                handler.post {
+                    if (!stopped) handleAssistantBackendResponse(userText, response)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "AI backend request failed", e)
+                handler.post {
+                    if (!stopped) {
+                        val message = when {
+                            e.message?.contains("401") == true -> "AI backend token गलत है। App में backend token जाँचें।"
+                            e.message?.contains("HTTPS") == true -> "AI backend URL HTTPS होना चाहिए।"
+                            else -> "AI service से connection नहीं हो पाया। Internet और backend URL जाँचें।"
+                        }
+                        sendStatus("स्थिति: AI connection error", e.message ?: message)
+                        speakThen(message) { restartWakeWordEngine(700) }
+                    }
+                }
+            }
+        }, "Jarvis-AI-Request").start()
+        return true
+    }
+
+    private fun handleAssistantBackendResponse(userText: String, result: JSONObject) {
+        val intent = result.optString("intent", "chat")
+        val action = result.optString("action", "none")
+        val target = result.optString("target", "")
+        val parameters = result.optJSONObject("parameters") ?: JSONObject()
+        val generatedReply = result.optString("reply", "").trim()
+        val reply = if (intent == "action" && action != "none") {
+            executeAssistantAction(action, target, parameters)
+                ?: "मैं इस device action को सुरक्षित रूप से पूरा नहीं कर पाया।"
+        } else {
+            generatedReply.ifBlank { "मैं आपकी बात समझ नहीं पाया। कृपया एक बार और बताइए।" }
+        }
+        addConversationMessage("user", userText)
+        addConversationMessage("assistant", reply)
+        sendStatus("स्थिति: JARVIS जवाब दे रहा है", reply)
+        speakThen(reply) { restartWakeWordEngine(500) }
+    }
+
+    /**
+     * Execute only a strict local allow-list. The model can suggest an intent, but it never
+     * receives Android permissions and cannot launch arbitrary URLs or perform hidden sends/calls.
+     */
+    private fun executeAssistantAction(action: String, target: String, args: JSONObject): String? {
+        return when (action) {
+            "flashlight_on", "flashlight_off" -> {
+                val turnOn = action == "flashlight_on"
+                val error = setFlashlight(turnOn)
+                error ?: if (turnOn) "जी सर, टॉर्च चालू कर दी।" else "जी सर, टॉर्च बंद कर दी।"
+            }
+            "open_app" -> openAppByName(args.optString("app").ifBlank { target })
+            "open_settings" -> {
+                val setting = args.optString("setting").ifBlank { target }.lowercase(Locale.ROOT)
+                when (setting) {
+                    "wifi", "internet" -> openSystemSettings(
+                        if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS,
+                        Settings.ACTION_WIFI_SETTINGS
+                    )
+                    "bluetooth" -> openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+                    "airplane" -> openSystemSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_SETTINGS)
+                    "display" -> openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
+                    "sound", "audio" -> openSystemSettings(Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
+                    else -> openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+                }
+                "जी सर, ${setting} settings खोल दी हैं।"
+            }
+            "get_time" -> "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
+            "get_date" -> "आज " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
+            "get_battery" -> {
+                val level = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    ?.getIntExtra("level", -1) ?: -1
+                if (level >= 0) "बैटरी $level प्रतिशत है।" else "बैटरी की जानकारी उपलब्ध नहीं है।"
+            }
+            "set_alarm" -> {
+                val time = args.optString("time")
+                val match = Regex("""^(\\d{1,2}):(\\d{2})$""").find(time)
+                val hour = match?.groupValues?.get(1)?.toIntOrNull()
+                val minute = match?.groupValues?.get(2)?.toIntOrNull()
+                if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
+                    "अलार्म का समय स्पष्ट नहीं है। समय फिर से बताइए।"
+                } else {
+                    val alarm = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                        putExtra(AlarmClock.EXTRA_HOUR, hour)
+                        putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS alarm")
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    }
+                    launchOrNotify("JARVIS • Alarm", "Tap to review and save the alarm", alarm)
+                    "जी सर, Clock में $time का alarm तैयार है। Save करने से पहले समय जाँच लें।"
+                }
+            }
+            "set_timer" -> {
+                val minutes = args.optString("minutes").toIntOrNull()
+                if (minutes == null || minutes !in 1..1440) "Timer की अवधि स्पष्ट नहीं है। मिनट बताइए।"
+                else {
+                    val timer = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                        putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                        putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS timer")
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    }
+                    launchOrNotify("JARVIS • Timer", "Tap to review and start the timer", timer)
+                    "जी सर, $minutes मिनट का timer तैयार है। Start करने से पहले जाँच लें।"
+                }
+            }
+            "open_dialer" -> {
+                val phone = args.optString("phone").filter { it.isDigit() || it == '+' }
+                val dial = if (phone.isBlank()) Intent(Intent.ACTION_DIAL) else Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                launchOrNotify("JARVIS • Phone", "Tap to review the number and place the call", dial)
+                if (phone.isBlank()) "Phone dialer खोल रहा हूँ।" else "$phone नंबर dialer में तैयार है। Call दबाने से पहले जाँच लें।"
+            }
+            "prepare_whatsapp_message" -> {
+                val phone = args.optString("phone").filter { it.isDigit() }
+                val message = args.optString("message").trim()
+                if (phone.length !in 10..15 || message.isBlank()) "नंबर या message स्पष्ट नहीं है।"
+                else {
+                    val link = Uri.parse("https://wa.me/$phone?text=${Uri.encode(message)}")
+                    launchOrNotify("JARVIS • WhatsApp message", "Tap to review the recipient and message", Intent(Intent.ACTION_VIEW, link))
+                    "WhatsApp message तैयार है। भेजने से पहले recipient और message जाँचकर Send दबाएँ।"
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun openAppByName(requestedName: String): String {
+        val name = requestedName.trim()
+        if (name.isBlank()) return "कौन-सा app खोलना है?"
+        val key = name.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+        val known = when (key) {
+            "whatsapp", "whatsappbusiness" -> openInstalledPackage(listOf("com.whatsapp", "com.whatsapp.w4b"), "WhatsApp")
+            "youtube" -> openInstalledPackage(listOf("com.google.android.youtube"), "YouTube")
+            "chrome", "googlechrome" -> openInstalledPackage(listOf("com.android.chrome"), "Chrome")
+            "camera" -> return try {
+                launchOrNotify("JARVIS • Camera", "Tap to open Camera", Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+                "Camera खोल रहा हूँ।"
+            } catch (_: Exception) { "Camera app उपलब्ध नहीं है।" }
+            "settings", "setting" -> {
+                openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+                return "Android Settings खोल रहा हूँ।"
+            }
+            "phone", "dialer" -> {
+                launchOrNotify("JARVIS • Phone", "Tap to open the phone dialer", Intent(Intent.ACTION_DIAL))
+                return "Phone dialer खोल रहा हूँ।"
+            }
+            else -> null
+        }
+        if (known != null) return when (known) {
+            "direct" -> "$name खोल रहा हूँ।"
+            "notification" -> "$name खोलने के लिए JARVIS notification टैप करें।"
+            else -> "$name app install नहीं है। मैंने Chrome या Google Search नहीं खोला।"
+        }
+
+        return try {
+            val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            val activities = packageManager.queryIntentActivities(launcher, PackageManager.MATCH_DEFAULT_ONLY)
+            fun normalizeLabel(value: String) = value.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]"), "")
+            val target = normalizeLabel(name)
+            val exact = activities.filter { normalizeLabel(it.loadLabel(packageManager).toString()) == target }
+            val partial = activities.filter { normalizeLabel(it.loadLabel(packageManager).toString()).contains(target) || target.contains(normalizeLabel(it.loadLabel(packageManager).toString())) }
+            val matches = if (exact.isNotEmpty()) exact else partial.distinctBy { it.activityInfo.packageName }
+            if (matches.size != 1) {
+                if (matches.isEmpty()) "$name app install नहीं है।"
+                else "$name नाम के कई apps मिले। कृपया पूरा app नाम बताइए।"
+            } else {
+                val app = matches.first()
+                val intent = packageManager.getLaunchIntentForPackage(app.activityInfo.packageName)
+                    ?: return "$name को खोलने का तरीका उपलब्ध नहीं है।"
+                if (launchOrNotify("JARVIS • $name", "Tap to open $name", intent)) "$name खोल रहा हूँ।"
+                else "$name खोलने के लिए JARVIS notification टैप करें।"
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Generic app launch failed for $name", e)
+            "$name app नहीं खुल सकी।"
+        }
     }
 
     private fun answerCommand(rawText: String) {
@@ -748,6 +928,52 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        val route = AssistantIntentRouter.classify(text)
+        when (route.kind) {
+            AssistantIntentRouter.Kind.FLASHLIGHT_ON -> {
+                val error = setFlashlight(true)
+                val reply = error ?: "जी सर, टॉर्च चालू कर दी।"
+                speakThen(reply) { restartWakeWordEngine(500) }
+                return
+            }
+            AssistantIntentRouter.Kind.FLASHLIGHT_OFF -> {
+                val error = setFlashlight(false)
+                val reply = error ?: "जी सर, टॉर्च बंद कर दी।"
+                speakThen(reply) { restartWakeWordEngine(500) }
+                return
+            }
+            AssistantIntentRouter.Kind.ASK_FLASHLIGHT -> {
+                speakThen("लाइट चालू करनी है या बंद?") { restartWakeWordEngine(500) }
+                return
+            }
+            AssistantIntentRouter.Kind.OPEN_APP -> {
+                val reply = openAppByName(route.target)
+                speakThen(reply) { restartWakeWordEngine(500) }
+                return
+            }
+            AssistantIntentRouter.Kind.UNKNOWN_ACTION -> {
+                if (requestAssistantBackend(text)) return
+                val reply = "यह device command अभी उपलब्ध नहीं है। AI backend जोड़ने के बाद मैं इसे समझने की कोशिश करूँगा।"
+                speakThen(reply) { restartWakeWordEngine(500) }
+                return
+            }
+            AssistantIntentRouter.Kind.QUESTION,
+            AssistantIntentRouter.Kind.CONVERSATION -> {
+                if (listOf("hello", "hi", "नमस्ते", "हेलो", "नमस्कार").any(query::contains)) {
+                    speakThen("नमस्ते सर। मैं आपकी मदद के लिए तैयार हूँ।") { restartWakeWordEngine(500) }
+                    return
+                }
+                if (requestAssistantBackend(text)) return
+                if (route.kind == AssistantIntentRouter.Kind.QUESTION) {
+                    researchQuestion(text)
+                } else {
+                    val reply = "मेरी AI conversation service अभी connect नहीं है। App में AI Backend URL और access token सेट करें।"
+                    speakThen(reply) { restartWakeWordEngine(500) }
+                }
+                return
+            }
+            else -> Unit
+        }
         // 3) Phone numbers / alarm / timer / message commands contain digits and "-" — never treat them as maths.
         val mathBlockers = listOf("कॉल", "call", "डायल", "dial", "alarm", "अलार्म", "timer", "टाइमर", "मैसेज", "message", "संदेश", "whatsapp")
         val mathAnswer = if (mathBlockers.any { query.contains(it) }) null else calculateVoiceMath(text)
@@ -1200,5 +1426,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_STATUS = "status"
         const val PREF_DETAIL = "detail"
         const val PREF_RUNNING = "running"
+        const val AI_PREFS = "jarvis_ai_settings"
     }
 }
