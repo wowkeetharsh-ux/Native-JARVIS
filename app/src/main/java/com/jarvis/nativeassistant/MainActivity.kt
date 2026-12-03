@@ -24,6 +24,8 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
+import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -151,14 +153,71 @@ class MainActivity : Activity() {
             root.addView(row, marginParams(top = 5))
         }
 
+        root.addView(sectionTitle("AI BRAIN • OPTIONAL BACKEND"))
+        root.addView(aiSettingsCard(), marginParams(top = 8, bottom = 16))
+
         root.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
-            "Wake-word detection runs locally. Hindi and English commands use Android Speech Services; language switching needs compatible downloaded models or network access. Online questions are answered from Wikipedia summaries, with Google search fallback. When screen-locked/backgrounded, tap the JARVIS action notification to open another app; Android restricts silent background launches. Force-stop, reboot or Xiaomi battery policy can stop listening. Calls and WhatsApp messages require your confirmation.",
+            "Wake word runs locally. Hindi and English speech recognition uses Android Speech Services. When an AI backend is configured, voice transcripts and recent conversation turns are sent to that server for understanding; the provider API key stays on the server. Clear the backend URL to disable AI requests. Android may require tapping a notification to open apps from the background. Force-stop, reboot or Xiaomi battery policy can stop listening. Calls and WhatsApp messages always require your confirmation.",
             11f, Color.rgb(125, 145, 170), false
         )
         foot.setPadding(dp(2), dp(8), dp(2), dp(8))
         root.addView(foot)
         setContentView(scroll)
+    }
+
+
+    private fun aiSettingsCard(): View {
+        val prefs = getSharedPreferences(JarvisService.AI_PREFS, MODE_PRIVATE)
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text("AI conversation, natural-language intent understanding and current research need a configured backend.", 12f, Color.rgb(158, 177, 200), false))
+        val endpoint = EditText(this).apply {
+            setSingleLine(true)
+            hint = "https://your-backend.onrender.com"
+            setText(JarvisAiSettings.endpoint(this@MainActivity))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 13f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(text("BACKEND HTTPS URL", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(endpoint, LinearLayout.LayoutParams(-1, dp(48)))
+        val token = EditText(this).apply {
+            setSingleLine(true)
+            hint = "Backend access token (not the provider API key)"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 13f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(text("BACKEND ACCESS TOKEN", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(token, LinearLayout.LayoutParams(-1, dp(48)))
+        val state = if (JarvisAiSettings.endpoint(this).isBlank()) "AI backend connected नहीं है • local commands चालू रहेंगी।"
+            else "Backend URL saved • access token Android Keystore में encrypted रहेगा।"
+        box.addView(text(state, 11f, Color.rgb(125, 190, 174), false).apply {
+            setPadding(0, dp(8), 0, dp(8))
+        })
+        box.addView(actionButton("SAVE AI SETTINGS", false) {
+            val enteredEndpoint = endpoint.text?.toString().orEmpty()
+            val enteredToken = token.text?.toString().orEmpty()
+            if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
+                token.text?.clear()
+                Toast.makeText(this@MainActivity, "AI backend settings saved", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this@MainActivity, "Valid HTTPS URL दर्ज करें।", Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(text("Never paste your OpenAI provider API key here. Configure it only as a secret environment variable on your backend host.", 10f, Color.rgb(125, 145, 170), false).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+        return box
     }
 
     private fun actionGrid(): View {
