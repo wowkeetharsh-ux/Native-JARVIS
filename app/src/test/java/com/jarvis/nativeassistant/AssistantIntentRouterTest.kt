@@ -30,6 +30,16 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.OPEN_APP, AssistantIntentRouter.classify("WhatsApp kholo").kind)
     }
 
+    @Test fun routesFastLocalCommandsBeforeAi() {
+        val brightness = AssistantIntentRouter.classify("brightness badhao")
+        assertEquals(AssistantIntentRouter.Kind.DEVICE_SETTINGS, brightness.kind)
+        assertEquals("display", brightness.target)
+
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_UP, AssistantIntentRouter.classify("volume full").kind)
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_DOWN, AssistantIntentRouter.classify("volume mute").kind)
+        assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("who are you").kind)
+    }
+
     @Test fun separatesQuestionsConversationAndMath() {
         assertEquals(AssistantIntentRouter.Kind.QUESTION, AssistantIntentRouter.classify("Who is the Prime Minister of India?").kind)
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("How are you").kind)
