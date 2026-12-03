@@ -24,7 +24,7 @@ internal object AssistantIntentRouter {
 
         if (isStop(q)) return Route(Kind.STOP_LISTENING, normalized = q)
 
-        val englishTorchMention = Regex("""\\b(torch|torchlight|flashlight|flash light|light)\\b""").containsMatchIn(q)
+        val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light|light)\b""").containsMatchIn(q)
         val hindiTorchMention = listOf("roshni", "टॉर्च", "टोर्च", "लाइट", "रोशनी").any { q.contains(it) }
         val mentionsTorch = englishTorchMention || hindiTorchMention
         val impliesTorch = (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
