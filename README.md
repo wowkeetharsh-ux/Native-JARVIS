@@ -1,22 +1,22 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.4.2** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
+**J.A.R.V.I.S 2.4.3** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
 
 ## Downloads
 
-The latest APK and source bundle are published in the GitHub Releases section:
+The latest APK and source bundle are published in GitHub Releases:
 https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
-## Gemini backend setup
+## Gemini backend
 
-The Android app pre-fills the Render backend URL. Copy the current private `JARVIS_CLIENT_TOKEN` from Render Environment into the app's **BACKEND ACCESS TOKEN** field and save. Use **TEST AI CONNECTION** to verify URL, token, and Gemini service connectivity. Never put the Google `GEMINI_API_KEY` in the app or GitHub.
+The new Oregon Render service is `https://jarvis-ai-backend-us.onrender.com`. Install 2.4.3 to automatically migrate the saved Singapore URL. The existing encrypted JARVIS client token is preserved.
 
-The backend now uses `gemini-3.5-flash-lite`. See [README_AI_BACKEND.md](README_AI_BACKEND.md) for the model and search-tier details.
+One-time setup: copy the existing `GEMINI_API_KEY` from the old Render service to the new Oregon service's Environment. Do not put the provider key in the app, GitHub, or chat. See [README_AI_BACKEND.md](README_AI_BACKEND.md).
 
 ## Build
 
-GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, runs unit tests, builds the APK, and publishes a direct APK release asset and source ZIP. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
+GitHub Actions runs backend syntax checks and Android unit tests, builds the APK, and publishes a direct APK release asset and source ZIP. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
 
-## Important limits
+## Limits
 
-Google Search grounding is not available for this model on the Free Tier; current/latest queries will clearly report that live search is unavailable rather than inventing current facts. Search may require an eligible paid tier. Microphone background behaviour remains subject to Android/Xiaomi permissions and battery-management rules. Real-device testing is required.
+Gemini Search grounding depends on Google API plan eligibility and quotas. Android/Xiaomi background microphone behaviour remains subject to OS permissions and battery settings.
