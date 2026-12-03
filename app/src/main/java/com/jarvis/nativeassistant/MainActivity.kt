@@ -45,7 +45,7 @@ class MainActivity : Activity() {
             val state = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
             status.text = state
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
-            serviceActive = state.contains("सक्रिय") || state.contains("सुन रहा") || state.contains("बोल रहा")
+            serviceActive = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false) || state.contains("बोल रहा")
             orb.setListening(serviceActive)
             micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
         }
@@ -348,7 +348,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
         status.text = prefs.getString(JarvisService.PREF_STATUS, "स्थिति: बंद") ?: "स्थिति: बंद"
         detail.text = prefs.getString(JarvisService.PREF_DETAIL, "Ready") ?: "Ready"
-        serviceActive = status.text.contains("सक्रिय") || status.text.contains("सुन रहा")
+        serviceActive = prefs.getBoolean(JarvisService.PREF_RUNNING, false)
         orb.setListening(serviceActive)
         micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
     }
