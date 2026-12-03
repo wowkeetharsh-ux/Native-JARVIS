@@ -134,7 +134,7 @@ const server = http.createServer(async (req, res) => {
     const input = context
       ? "Recent conversation (oldest first):\n" + context + "\n\nCurrent user request: " + userText
       : userText;
-    const needsSearch = /\\b(today|latest|current|recent|news|price|weather|schedule|score|now)\\b|आज|ताज़ा|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
+    const needsSearch = /\b(today|latest|current|recent|news|price|weather|schedule|score|now)\b|आज|ताज़ा|ताजा|नवीनतम|अभी का|वर्तमान|मौजूदा|कीमत|मौसम|समाचार|स्कोर/.test(userText.toLowerCase());
 
     const generationConfig = {
       responseMimeType: "application/json",
