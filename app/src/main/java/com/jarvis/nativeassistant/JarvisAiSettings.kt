@@ -33,6 +33,8 @@ internal object JarvisAiSettings {
         return runCatching { decrypt(encoded) }.getOrDefault(BuildConfig.JARVIS_BACKEND_TOKEN)
     }
 
+    fun hasToken(context: Context): Boolean = token(context).isNotBlank()
+
     fun save(context: Context, endpoint: String, token: String): Boolean {
         val cleanEndpoint = endpoint.trim().trimEnd('/')
         if (cleanEndpoint.isNotBlank() && !cleanEndpoint.startsWith("https://", ignoreCase = true)) return false
