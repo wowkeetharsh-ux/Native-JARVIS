@@ -14,6 +14,7 @@ import android.media.AudioManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.provider.Settings
+import android.provider.MediaStore
 import android.provider.AlarmClock
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -473,6 +474,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
                 "Media volume कम कर दिया।"
             }
+            query.contains("फोन खोलो") || query.contains("डायलर खोलो") || query.contains("open dialer") -> {
+                try {
+                    startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Phone dialer खोल रहा हूँ।"
+                } catch (e: Exception) {
+                    "इस डिवाइस पर Dialer app उपलब्ध नहीं है।"
+                }
+            }
             query.contains("कॉल") || query.contains("call") || query.contains("फोन लग") || query.contains("डायल") -> {
                 val number = parsePhoneNumber(text)
                 if (number == null) "किस नंबर पर कॉल करनी है? नंबर बोलिए।"
@@ -546,6 +555,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         "इस टैबलेट पर Timer app उपलब्ध नहीं है।"
                     }
                 }
+            }
+            query.contains("camera") || query.contains("कैमरा") -> {
+                try {
+                    startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    "Camera खोल रहा हूँ।"
+                } catch (e: Exception) { "Camera app उपलब्ध नहीं है।" }
+            }
+            query.contains("chrome") || query.contains("क्रोम") -> {
+                openPackageOrUrl("com.android.chrome", "https://www.google.com")
+                "Chrome खोल रहा हूँ।"
+            }
+            query.contains("settings") || query.contains("सेटिंग") -> {
+                openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
+                "Android Settings खोल रहा हूँ।"
             }
             query.contains("youtube") || query.contains("यूट्यूब") -> {
                 openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")
