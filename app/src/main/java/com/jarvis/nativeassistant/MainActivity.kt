@@ -112,7 +112,7 @@ class MainActivity : Activity() {
         hero.addView(detail)
         root.addView(hero, marginParams(top = 22, bottom = 16))
 
-        micButton = actionButton("START VOICE CORE", true) { requestPermissionsAndStart() }
+        micButton = actionButton("START VOICE CORE", true) { if (serviceActive) stopJarvisService() else requestPermissionsAndStart() }
         root.addView(micButton, matchParams())
         val secondary = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -173,6 +173,15 @@ class MainActivity : Activity() {
             outer.addView(row, marginParams(top = 6))
         }
         return outer
+    }
+
+    private fun stopJarvisService() {
+        stopService(Intent(this, JarvisService::class.java))
+        status.text = "स्थिति: JARVIS बंद है"
+        detail.text = "Voice Core रोक दिया गया।"
+        serviceActive = false
+        orb.setListening(false)
+        micButton.text = "START VOICE CORE"
     }
 
     private fun sendQuickCommand(command: String) {
