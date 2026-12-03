@@ -49,6 +49,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var initializing = false
     @Volatile private var pocketRecognizer: PocketSpeechRecognizer? = null
     private var commandRecognizer: SpeechRecognizer? = null
+    @Volatile private var englishFallbackAttempted = false
+    @Volatile private var requestedCommandLocale = "hi-IN"
+    @Volatile private var torchEnabled = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var hindiTtsAvailable = false
@@ -162,7 +165,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun handleWakeWord(words: String) {
         if (stopped) return
         Log.i(TAG, "Wake word detected: $words")
-        sendStatus("स्थिति: Wake word मिल गया", "JARVIS अब आपका Hindi command सुन रहा है।")
+        englishFallbackAttempted = false
+        requestedCommandLocale = "hi-IN"
+        sendStatus("स्थिति: Wake word मिल गया", "अब Hindi या English में command बोलें।")
         releasePocketRecognizer()
         handler.postDelayed({
             speakThen("जी सर?") {
@@ -277,7 +282,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startCommandRecognition() {
+    private fun startCommandRecognition(localeTag: String = "hi-IN", isFallback: Boolean = false) {
         if (stopped) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             sendStatus("स्थिति: Android Speech Recognition उपलब्ध नहीं", "Google app / Speech Services install या enable करें।")
@@ -291,7 +296,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             commandRecognizer?.destroy()
             val recognizer = SpeechRecognizer.createSpeechRecognizer(this)
             commandRecognizer = recognizer
-            sendStatus("स्थिति: Hindi command सुन रहा हूँ", "अब अपना आदेश बोलें। Hindi recognition के लिए इंटरनेट लग सकता है।")
+            requestedCommandLocale = localeTag
+            sendStatus("स्थिति: Hindi + English command सुन रहा हूँ", "अब Hindi या English में बोलें। Speech service इंटरनेट माँग सकती है।")
 
             recognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
@@ -308,18 +314,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 override fun onError(error: Int) {
                     Log.w(TAG, "Android speech recognizer error: $error")
                     finishCommandRecognizer()
+                    if (!isFallback && localeTag == "hi-IN" && (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE)) {
+                        englishFallbackAttempted = true
+                        sendStatus("स्थिति: English में दोबारा सुन रहा हूँ", "Hindi recognition में command नहीं मिली। अब English में बोलें।")
+                        startCommandRecognition("en-IN", true)
+                        return
+                    }
                     val message = when (error) {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission नहीं मिली।"
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-                        SpeechRecognizer.ERROR_SERVER,
-                        SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Hindi speech पहचानने के लिए इंटरनेट या उपलब्ध speech service चाहिए।"
-                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
-                        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Hindi भाषा उपलब्ध नहीं है। Google Speech Services में Hindi voice pack जोड़ें।"
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "आवाज़ समझ नहीं आई। दोबारा Jarvis बोलें।"
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service व्यस्त है। दोबारा कोशिश कर रहा हूँ।"
-                        else -> "आवाज़ पहचानने में समस्या हुई। फिर से कोशिश करें।"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER, SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> "Speech service को इंटरनेट या network access चाहिए।"
+                        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> "Hindi/English voice model उपलब्ध नहीं है। Google Speech Services में Hindi और English voice data जोड़ें।"
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "आवाज़ समझ नहीं आई। फिर से Jarvis बोलें।"
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Speech service व्यस्त है। फिर से Jarvis बोलें।"
+                        else -> "आवाज़ पहचानने में समस्या हुई। फिर से Jarvis बोलें।"
                     }
                     sendStatus("स्थिति: Command पहचान नहीं हुई", message)
                     speakThen(message) { restartWakeWordEngine(500) }
@@ -353,9 +360,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+                if (Build.VERSION.SDK_INT >= 34) {
+                    putExtra("android.speech.extra.ENABLE_LANGUAGE_SWITCH", "balanced")
+                    putStringArrayListExtra("android.speech.extra.LANGUAGE_SWITCH_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
+                    putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
+                }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
