@@ -333,6 +333,7 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).edit().putBoolean("visible", true).apply()
         val filter = IntentFilter(JarvisService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -350,6 +351,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        getSharedPreferences("jarvis_ui_state", MODE_PRIVATE).edit().putBoolean("visible", false).apply()
         if (receiverRegistered) {
             unregisterReceiver(statusReceiver)
             receiverRegistered = false
