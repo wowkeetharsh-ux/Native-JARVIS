@@ -21,12 +21,12 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
-import edu.cmu.pocketsphinx.Assets
 import edu.cmu.pocketsphinx.Hypothesis
 import edu.cmu.pocketsphinx.RecognitionListener as PocketRecognitionListener
 import edu.cmu.pocketsphinx.SpeechRecognizer as PocketSpeechRecognizer
 import edu.cmu.pocketsphinx.SpeechRecognizerSetup
 import java.io.File
+import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.ArrayDeque
 import java.util.Date
@@ -162,6 +162,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }, 500)
     }
 
+    // Copy model assets ourselves instead of relying on PocketSphinx Assets.syncAssets(),
+    // which failed on some Android 14/15 devices while resolving sync/cmudict-en-us.dict.
+    private fun copyBundledModelFiles(): File {
+        val root = File(filesDir, "jarvis-model")
+        val files = listOf(
+            "cmudict-en-us.dict",
+            "en-us-ptm/feat.params",
+            "en-us-ptm/mdef",
+            "en-us-ptm/means",
+            "en-us-ptm/noisedict",
+            "en-us-ptm/sendump",
+            "en-us-ptm/transition_matrices",
+            "en-us-ptm/variances"
+        )
+        for (relative in files) {
+            val destination = File(root, relative)
+            if (destination.isFile && destination.length() > 0L) continue
+            destination.parentFile?.mkdirs()
+            val temporary = File(destination.parentFile, destination.name + ".tmp")
+            try {
+                assets.open("sync/$relative").use { input ->
+                    FileOutputStream(temporary).use { output -> input.copyTo(output) }
+                }
+                if (!temporary.isFile || temporary.length() == 0L) {
+                    throw IllegalStateException("Model file खाली है: $relative")
+                }
+                if (destination.exists()) destination.delete()
+                if (!temporary.renameTo(destination)) {
+                    temporary.copyTo(destination, overwrite = true)
+                    temporary.delete()
+                }
+            } catch (e: Exception) {
+                temporary.delete()
+                throw IllegalStateException("Model asset copy failed: sync/$relative — ${e.message}", e)
+            }
+        }
+        return root
+    }
+
     private fun initializePocketSphinx() {
         if (stopped || initializing || handlingWakeWord.get()) return
         initializing = true
@@ -170,7 +209,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         Thread {
             var newRecognizer: PocketSpeechRecognizer? = null
             try {
-                val assetDirectory = Assets(this).syncAssets()
+                val assetDirectory = copyBundledModelFiles()
                 val modelDirectory = File(assetDirectory, "en-us-ptm")
                 val dictionary = File(assetDirectory, "cmudict-en-us.dict")
                 if (!modelDirectory.isDirectory || !dictionary.isFile) {
