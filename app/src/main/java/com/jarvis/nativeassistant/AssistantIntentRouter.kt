@@ -77,7 +77,7 @@ internal object AssistantIntentRouter {
         }
 
         val app = detectApp(q)
-        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "chalao", "चला दो", "चला").any { q.contains(it) }
+        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "kholo", "khol", "khol do", "chalao", "चला दो", "चला").any { q.contains(it) }
         if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
         if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
 
@@ -85,7 +85,7 @@ internal object AssistantIntentRouter {
 
         val actionPhrase = listOf(
             "open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off",
-            "set ", "play ", " खोलो", " खोल ", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
+            "set ", "play ", " खोलो", " खोल ", " kholo", " khol ", "khol do", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
         ).any { q.contains(it) } || q.startsWith("खोल")
         if (actionPhrase) {
             val target = q.replace(Regex("\\b(open|launch|start|set|play)\\b|खोलो?|ओपन"), " ")
@@ -136,6 +136,7 @@ internal object AssistantIntentRouter {
             .replace("वाईफाई", "wifi")
             .replace("ओपन", "open")
             .replace("खोल दो", "खोलो")
+            .replace("khol do", "kholo")
             .replace("लाइट", "light")
             .replace(Regex("[,।!]+"), " ")
             .replace(Regex("\\s+"), " ")
