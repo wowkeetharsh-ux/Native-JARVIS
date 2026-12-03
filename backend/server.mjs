@@ -157,8 +157,8 @@ const server = http.createServer(async (req, res) => {
       // in the same generateContent request. Search is therefore a prose-only path;
       // the backend wraps it in the stable JSON contract expected by Android.
       const searchInstructions = instructions.replace(
-        "Return only the requested structured object.",
-        "For research requests, answer in concise natural prose, not JSON."
+        "Return only the required JSON object.",
+        "For current-information requests, answer in concise natural prose, not JSON."
       );
       let raw;
       try {
