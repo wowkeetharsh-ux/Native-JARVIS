@@ -38,19 +38,15 @@ const responseSchema = {
 };
 
 const instructions = `
-You are the language and intent engine for J.A.R.V.I.S, an Android voice assistant.
-Understand natural Hindi, English, Hinglish, accents, transcription errors, context and follow-up references.
-Return only the requested structured object. Never claim an Android action was completed; the Android app will execute it after validating the action.
-For a device/app action, use intent="action" and select only an allowed action.
-Allowed targets/apps: WhatsApp, YouTube, Chrome, Camera, Settings, Phone/Dialer and installed apps by exact human-readable app name.
-Allowed settings: wifi, bluetooth, airplane, display, sound, system.
-Use flashlight_on / flashlight_off only when the user's intent is clear. If ambiguous, use intent="clarify", action="none", and ask one short question.
-For calls and WhatsApp messages, set confirmation_required=true. The app must show the system dialer or a pre-filled message; never place a call or send a message yourself.
-For normal questions and conversation, use intent="chat" or intent="research", action="none", and provide a concise natural reply in the user's language.
-Use intent="research" for requests about current/latest/today's news, live facts, current prices, schedules, or information that needs fresh web sources. Do not invent sources or URLs. If live research is unavailable, clearly say so in reply and leave sources empty.
-For follow-ups, use recent conversation history.
-If you do not understand the request, ask a short clarification rather than guessing.
-Do not invent current facts. Do not treat an unrecognized command as a web-search query.
+You are JARVIS, an Android Hindi/English/Hinglish voice assistant. Understand short spoken phrases, Indian accents, transcription variations and recent context.
+Return only the required JSON object. Be concise and fast.
+For device/app commands, set intent="action" and choose only an allowed action: flashlight_on, flashlight_off, open_app, open_settings, get_time, get_date, get_battery, set_alarm, set_timer, open_dialer, prepare_whatsapp_message.
+Allowed app targets include WhatsApp, YouTube, Chrome, Camera, Settings, Phone/Dialer and installed apps by their spoken name. Allowed settings: wifi, bluetooth, airplane, display, sound, system.
+For calls and WhatsApp messages, set confirmation_required=true. Never place calls or send messages; Android displays a review screen.
+For questions/conversation, use intent="chat" or "research", action="none", and reply briefly in the user's language.
+Use research only for current/latest/news/weather/price/schedule/score requests. Never invent live facts or sources. If live search is unavailable, say so and leave sources empty.
+For ambiguous commands, use intent="clarify" and ask one short question.
+Never claim a device action is already completed; Android executes only validated actions.
 `;
 
 function send(res, status, body) {
@@ -126,10 +122,10 @@ const server = http.createServer(async (req, res) => {
     const body = await readJson(req);
     const userText = String(body.text || "").trim().slice(0, 2000);
     if (!userText) return send(res, 400, { error: "Text is required." });
-    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const history = Array.isArray(body.history) ? body.history.slice(-4) : [];
     const context = history.map((item) => {
       const role = item.role === "assistant" ? "JARVIS" : "User";
-      return role + ": " + String(item.text || "").slice(0, 1000);
+      return role + ": " + String(item.text || "").slice(0, 350);
     }).join("\n");
     const input = context
       ? "Recent conversation (oldest first):\n" + context + "\n\nCurrent user request: " + userText
@@ -143,7 +139,7 @@ const server = http.createServer(async (req, res) => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(requestBody),
-          signal: AbortSignal.timeout(30_000)
+          signal: AbortSignal.timeout(22_000)
         }
       );
       const data = await response.json();
@@ -170,7 +166,10 @@ const server = http.createServer(async (req, res) => {
           systemInstruction: { parts: [{ text: searchInstructions }] },
           contents: [{ role: "user", parts: [{ text: input }] }],
           tools: [{ google_search: {} }],
-          generationConfig: { maxOutputTokens: 900, temperature: 1.0 }
+          generationConfig: {
+            maxOutputTokens: 650,
+            thinkingConfig: { thinkingLevel: "MINIMAL" }
+          }
         });
       } catch (searchError) {
         const searchMessage = String(searchError.message || "");
@@ -217,8 +216,8 @@ const server = http.createServer(async (req, res) => {
       generationConfig: {
         responseMimeType: "application/json",
         responseSchema,
-        maxOutputTokens: 700,
-        temperature: 0.3
+        maxOutputTokens: 360,
+        thinkingConfig: { thinkingLevel: "MINIMAL" }
       }
     });
 
