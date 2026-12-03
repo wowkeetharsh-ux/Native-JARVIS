@@ -227,7 +227,9 @@ class MainActivity : Activity() {
         box.addView(actionButton("SAVE AI SETTINGS", false) {
             val enteredEndpoint = endpoint.text?.toString().orEmpty()
             val enteredToken = token.text?.toString().orEmpty()
-            if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
+            if (enteredToken.isBlank()) {
+                Toast.makeText(this@MainActivity, "Render से JARVIS_CLIENT_TOKEN डालें।", Toast.LENGTH_LONG).show()
+            } else if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
                 token.text?.clear()
                 Toast.makeText(this@MainActivity, "AI backend settings saved", Toast.LENGTH_LONG).show()
             } else {
