@@ -82,68 +82,62 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.2.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.4.2-source/ HEAD -o release/package/Native-JARVIS-2.4.2-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.3.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.4.3-source/ HEAD -o release/package/Native-JARVIS-2.4.3-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.4.2 — INSTALL & SETUP
+          J.A.R.V.I.S 2.4.3 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.4.2.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.4.3.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
-          3. AI BRAIN section में Backend URL पहले से भरा रहेगा:
-             https://jarvis-ai-backend-cowa.onrender.com
-          4. Render Dashboard > jarvis-ai-backend > Environment में
-             JARVIS_CLIENT_TOKEN की वर्तमान Value कॉपी करें.
-          5. उसे App के BACKEND ACCESS TOKEN field में paste करें.
-          6. SAVE AI SETTINGS दबाएँ. Token Android Keystore से encrypt होकर store होगा.
-          7. GEMINI_API_KEY को कभी App में paste न करें; वह Render पर ही रहेगी.
-          8. START VOICE CORE दबाएँ और "Jarvis" बोलकर test करें.
+          3. Backend URL auto-migrate होकर Oregon service होगा:
+             https://jarvis-ai-backend-us.onrender.com
+          4. Render Dashboard > jarvis-ai-backend-us > Environment में
+             GEMINI_API_KEY जोड़ें. पुराने Singapore service से इसकी value कॉपी करें.
+          5. JARVIS_CLIENT_TOKEN वही रहेगा; App में पहले से saved token इस्तेमाल होगा.
+          6. START VOICE CORE दबाएँ और AI BRAIN में TEST AI CONNECTION करें.
 
-          सुरक्षा: अगर JARVIS_CLIENT_TOKEN सार्वजनिक हो जाए, Render Environment में नया token set करें और App में भी नया token save करें.
-
-          Current/latest/news/weather/price जैसे सवालों पर Gemini Google Search grounding उपयोग कर सकता है; Google की Free tier quota/limits बदल सकती हैं.
-          Android/Xiaomi microphone background behaviour OS permissions और battery settings पर निर्भर है.
-
+          सुरक्षा: GEMINI_API_KEY को App, APK, GitHub या चैट में paste न करें.
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.4.2-Final.zip JARVIS-2.4.2.apk Native-JARVIS-2.4.2-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.4.3-Final.zip JARVIS-2.4.3.apk Native-JARVIS-2.4.3-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.2-APK
-          path: release/package/JARVIS-2.4.2.apk
+          name: JARVIS-2.4.3-APK
+          path: release/package/JARVIS-2.4.3.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.2-Source
-          path: release/package/Native-JARVIS-2.4.2-source.zip
+          name: JARVIS-2.4.3-Source
+          path: release/package/Native-JARVIS-2.4.3-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.2-Final-ZIP
-          path: release/JARVIS-2.4.2-Final.zip
+          name: JARVIS-2.4.3-Final-ZIP
+          path: release/JARVIS-2.4.3-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.4.2
-          name: J.A.R.V.I.S 2.4.2 — Gemini build
+          tag_name: JARVIS-v2.4.3
+          name: J.A.R.V.I.S 2.4.3 — Oregon Gemini backend
           body: |
-            J.A.R.V.I.S 2.4.2 Android APK and source bundle.
-            Backend URL is prefilled in the app. Paste the current JARVIS_CLIENT_TOKEN from Render into the app and save.
-            Use TEST AI CONNECTION to verify the configuration and display a detailed error if it fails.
-            Keep GEMINI_API_KEY only in Render Environment. Google Search grounding is used for current-information prompts when available.
+            J.A.R.V.I.S 2.4.3 Android APK defaults to the Oregon Render backend.
+            The app automatically migrates a saved Singapore backend URL.
+            Add the existing GEMINI_API_KEY to the new Render service jarvis-ai-backend-us.
+            JARVIS_CLIENT_TOKEN remains the same; the app keeps its encrypted copy.
           files: |
-            release/package/JARVIS-2.4.2.apk
-            release/JARVIS-2.4.2-Final.zip
+            release/package/JARVIS-2.4.3.apk
+            release/JARVIS-2.4.3-Final.zip
           fail_on_unmatched_files: true
