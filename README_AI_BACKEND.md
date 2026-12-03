@@ -1,47 +1,44 @@
 # JARVIS Gemini AI backend setup
 
-The Android app keeps wake-word detection, calculations, and approved device actions local. Natural Hindi/Hinglish conversation and flexible command understanding use this server.
+## Active backend migration
 
-## Render service
+The Singapore Render service returned Google's `FAILED_PRECONDITION: User location is not supported for the API use`. A replacement free Render web service was created in Oregon:
 
-- Service: `jarvis-ai-backend`
-- Backend URL: `https://jarvis-ai-backend-cowa.onrender.com`
+- Service: `jarvis-ai-backend-us`
+- URL: `https://jarvis-ai-backend-us.onrender.com`
+- Region: Oregon, USA
 - Model: `gemini-3.5-flash-lite`
-- Health check: `https://jarvis-ai-backend-cowa.onrender.com/health`
+- Health: `https://jarvis-ai-backend-us.onrender.com/health`
+- Render dashboard: https://dashboard.render.com/web/srv-dc8pgb6i0phs739pli70
 
-Render environment variables:
-- `GEMINI_API_KEY` — Google AI Studio provider key; keep it only in Render.
-- `GEMINI_MODEL` — set to `gemini-3.5-flash-lite`.
-- `JARVIS_CLIENT_TOKEN` — private app-to-backend access token. Do not commit it to GitHub or package it inside the APK.
+Render does not support changing the region of an existing service. Keep the original Singapore service until the Oregon endpoint has been tested successfully.
 
-## Set up the Android app
+## One-time secret migration required
 
-1. Install and open J.A.R.V.I.S 2.4.2 or newer.
-2. Scroll to **AI BRAIN • OPTIONAL BACKEND**.
-3. Keep the prefilled backend URL: `https://jarvis-ai-backend-cowa.onrender.com`.
-4. Open Render → `jarvis-ai-backend` → Environment.
-5. Find `JARVIS_CLIENT_TOKEN`. Use the eye icon to show it and the copy icon to copy its current value.
-6. Paste it into **BACKEND ACCESS TOKEN** in the app.
-7. Tap **SAVE AI SETTINGS**. The token is encrypted with Android Keystore on this device.
-8. Tap **TEST AI CONNECTION**. A successful test shows **CONNECTED**. If it fails, the app displays the HTTP status/error detail.
+The replacement service has `GEMINI_MODEL` and the same `JARVIS_CLIENT_TOKEN` configured. The original `GEMINI_API_KEY` is intentionally not copied automatically because Render does not expose existing secret values to the deployment tools.
 
-Never paste `GEMINI_API_KEY` into the Android app. Do not reuse a token shared publicly in chat; use the current value in Render.
+1. Open the old Singapore service: https://dashboard.render.com/web/srv-dc8n2d6i0phs73d82f80
+2. Open Environment. Find `GEMINI_API_KEY`, reveal it with the eye icon, and copy it.
+3. Open the new Oregon service: https://dashboard.render.com/web/srv-dc8pgb6i0phs739pli70
+4. Open Environment → Edit → Add Environment Variable.
+5. Key: `GEMINI_API_KEY`. Value: paste the copied key. Save.
+6. Wait until the new service deploy status is Live.
+7. Open `https://jarvis-ai-backend-us.onrender.com/health`. It must report `aiConfigured: true` and model `gemini-3.5-flash-lite`.
 
-## Model and search limits
+Do not paste the provider key into the Android app, GitHub, or chat.
 
-The backend uses `gemini-3.5-flash-lite`, the successor named by Google's API error for accounts that can no longer use `gemini-2.5-flash`. Google lists Gemini 3.5 Flash-Lite with free input and output token pricing on its current pricing page.
+## Android app
 
-Google Search grounding is not available on this model's Free Tier according to the current pricing table. If a current/latest query receives that restriction, the backend returns a clear message rather than failing the entire AI connection or inventing a live answer. Current-information grounding may require an eligible paid tier; check Google's current pricing and limits before enabling billing.
+J.A.R.V.I.S 2.4.3 pre-fills the Oregon URL and automatically migrates a stored old Singapore URL. The existing encrypted client token is unchanged; do not paste the previous token into chat.
 
-## API and research
+After installing 2.4.3:
+1. Open AI BRAIN.
+2. Confirm URL is `https://jarvis-ai-backend-us.onrender.com`.
+3. Confirm the saved token status remains present.
+4. Tap **TEST AI CONNECTION**.
 
-- `GET /health` — reports service health, whether Gemini is configured, and active model.
-- `POST /api/assistant` — accepts recognized text and up to eight recent conversation turns; returns a constrained intent/action, concise reply, and source URLs when grounding is available.
-- Ordinary conversation uses structured JSON output. Search grounding is attempted only for requests about current/latest/news/weather/prices/schedules/scores.
+Google Search grounding can still be restricted by the Gemini API plan. Ordinary conversational AI should work once the model key is configured and the location issue is resolved.
 
-## Privacy and limitations
+## Privacy
 
-- Speech-to-text runs on Android. The app sends recognized text and recent conversation turns to the configured backend; it does not upload raw microphone audio.
-- The provider API key stays on the server. The app stores only the separate client token using Android Keystore encryption.
-- Render free services can sleep while idle, so the first request after a long idle period may take longer.
-- Android and Xiaomi background-microphone restrictions still apply. A backend does not bypass permissions, notification taps, or screen-lock app-launch restrictions.
+The provider API key stays only in Render. Recognized speech text and recent conversation turns are sent to the backend; raw microphone audio is not uploaded. The app encrypts its client token with Android Keystore.
