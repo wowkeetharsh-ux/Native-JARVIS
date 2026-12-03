@@ -571,7 +571,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 } else {
                     try {
                         val googleUrl = Uri.parse("https://www.google.com/search?q=" + Uri.encode(question))
-                        startActivity(Intent(Intent.ACTION_VIEW, googleUrl).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        launchOrNotify("JARVIS • Google Search", "Tap to view Google search results", Intent(Intent.ACTION_VIEW, googleUrl))
                         val message = "इस प्रश्न का छोटा उत्तर नहीं मिला। Google search results खोल दिए हैं।"
                         sendStatus("स्थिति: Google search खुला", question)
                         speakThen(message) { restartWakeWordEngine(700) }
@@ -623,7 +623,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             query.contains("फोन खोलो") || query.contains("डायलर खोलो") || query.contains("open dialer") -> {
                 try {
-                    startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    launchOrNotify("JARVIS • Phone", "Tap to open the dialer", Intent(Intent.ACTION_DIAL))
                     "Phone dialer खोल रहा हूँ।"
                 } catch (e: Exception) {
                     "इस डिवाइस पर Dialer app उपलब्ध नहीं है।"
@@ -634,7 +634,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 if (number == null) "किस नंबर पर कॉल करनी है? नंबर बोलिए।"
                 else {
                     try {
-                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        launchOrNotify("JARVIS • Call", "Tap to review and call $number", Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")))
                         "Dialer में $number नंबर तैयार है। कॉल करने के लिए Call दबाएँ।"
                     } catch (e: Exception) {
                         "इस डिवाइस पर Phone या Dialer app उपलब्ध नहीं है।"
@@ -677,7 +677,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             putExtra(AlarmClock.EXTRA_SKIP_UI, false)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        startActivity(alarmIntent)
+                        launchOrNotify("JARVIS • Alarm", "Tap to finish setting the alarm", alarmIntent)
                         "Clock app में $finalHour बजकर $minute मिनट का alarm तैयार कर रहा हूँ।"
                     } catch (e: Exception) { "इस टैबलेट पर Clock app नहीं मिली।" }
                 }
@@ -696,7 +696,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             putExtra(AlarmClock.EXTRA_SKIP_UI, false)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
-                        startActivity(timerIntent)
+                        launchOrNotify("JARVIS • Timer", "Tap to start the timer", timerIntent)
                         "$amount का timer Clock app में तैयार है।"
                     } catch (e: Exception) {
                         "इस टैबलेट पर Timer app उपलब्ध नहीं है।"
@@ -705,7 +705,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             query.contains("camera") || query.contains("कैमरा") -> {
                 try {
-                    startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    launchOrNotify("JARVIS • Camera", "Tap to open Camera", Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
                     "Camera खोल रहा हूँ।"
                 } catch (e: Exception) { "Camera app उपलब्ध नहीं है।" }
             }
@@ -736,7 +736,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     else {
                         val link = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
                         try {
-                            startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            launchOrNotify("JARVIS • WhatsApp message", "Tap to review the recipient and send your message", Intent(Intent.ACTION_VIEW, link))
                             "WhatsApp chat खुल गई है। नंबर और message जाँचकर Send दबाएँ।"
                         } catch (e: Exception) { "WhatsApp message screen नहीं खुल सकी।" }
                     }
