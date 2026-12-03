@@ -111,7 +111,7 @@ internal object AssistantIntentRouter {
 
     private fun looksLikeMath(q: String): Boolean {
         val operator = listOf("multiply", "multiplied", "times", "गुने", "गुणा", "गुना", "plus", "add", "जोड़", "जोड़ो", "जमा", "minus", "subtract", "घटा", "divide", "divided", "भाग", "+", "×", "*", "/", "=").any(q::contains)
-        val numbers = Regex("""\\d+(?:\\.\\d+)?""").findAll(q).count()
+        val numbers = Regex("""\d+(?:\.\d+)?""").findAll(q).count()
         return operator && numbers >= 2
     }
 
