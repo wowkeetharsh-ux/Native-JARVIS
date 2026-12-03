@@ -43,7 +43,7 @@ internal object AssistantIntentRouter {
         if (VoiceMathEngine.isMathRequest(q)) return Route(Kind.MATH, normalized = q)
         val casualConversation = listOf("how are you", "how r u", "kaise ho", "tum kaise ho", "kya haal", "good morning", "good evening", "thank you", "thanks").any { q.contains(it) }
         if (casualConversation) return Route(Kind.CONVERSATION, normalized = q)
-        if (questionCue && !explicitLightAction) return Route(Kind.QUESTION, normalized = q)
+        if (questionCue && !explicitLightAction && (englishTorchMention || hindiTorchMention)) return Route(Kind.QUESTION, normalized = q)
         if (englishTorchMention || hindiTorchMention || explicitLightAction || impliesTorch) {
             val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
             val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any { q.contains(it) }
