@@ -10,9 +10,9 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: OPENAI_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
-      - key: OPENAI_MODEL
-        value: gpt-6.2-astra
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
       - key: JARVIS_CLIENT_TOKEN
         generateValue: true
