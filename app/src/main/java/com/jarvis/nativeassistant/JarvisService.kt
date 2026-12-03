@@ -569,6 +569,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace("what's app", "whatsapp")
             .replace("whats app", "whatsapp")
             .replace("what app", "whatsapp")
+            .replace("what is app", "whatsapp")
+            .replace("whatsap", "whatsapp")
             .replace("what sap", "whatsapp")
             .replace("व्हाट्स ऐप", "whatsapp")
             .replace("व्हाट्सएप", "whatsapp")
