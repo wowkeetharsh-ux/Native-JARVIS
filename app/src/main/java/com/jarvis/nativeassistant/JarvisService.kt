@@ -152,6 +152,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, true).apply()
         sendStatus("स्थिति: JARVIS शुरू हो रहा है…", "Microphone foreground service शुरू हो गई है।")
     }
 
@@ -960,6 +961,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tts = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
         sendStatus("स्थिति: JARVIS बंद है", "Listening बंद है। दोबारा शुरू करने के लिए app खोलें।")
         super.onDestroy()
     }
@@ -982,5 +984,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREFS = "jarvis_state"
         const val PREF_STATUS = "status"
         const val PREF_DETAIL = "detail"
+        const val PREF_RUNNING = "running"
     }
 }
