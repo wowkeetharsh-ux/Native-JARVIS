@@ -1,0 +1,143 @@
+package com.jarvis.nativeassistant
+
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * Deterministic first-pass routing for actions that should never fall through to web search.
+ * The AI backend handles natural phrasing and conversation only after these safe local checks.
+ */
+internal object AssistantIntentRouter {
+    enum class Kind {
+        FLASHLIGHT_ON, FLASHLIGHT_OFF, ASK_FLASHLIGHT,
+        OPEN_APP, DEVICE_SETTINGS,
+        TIME, DATE, BATTERY, VOLUME_UP, VOLUME_DOWN,
+        MATH, ALARM, TIMER, DIALER, CAMERA, MESSAGE, STOP_LISTENING,
+        QUESTION, CONVERSATION, UNKNOWN_ACTION, UNKNOWN
+    }
+
+    data class Route(val kind: Kind, val target: String = "", val normalized: String = "")
+
+    fun classify(raw: String): Route {
+        val q = normalize(raw)
+        if (q.isBlank()) return Route(Kind.UNKNOWN, normalized = q)
+
+        if (isStop(q)) return Route(Kind.STOP_LISTENING, normalized = q)
+
+        val torchWords = listOf("torch", "torchlight", "flashlight", "flash light", "light", "roshni", "टॉर्च", "टोर्च", "लाइट", "रोशनी")
+        val mentionsTorch = torchWords.any(q::contains)
+        val impliesTorch = (q.contains("dark") || q.contains("andhera") || q.contains("अंधेरा")) &&
+            (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
+        if (mentionsTorch || impliesTorch) {
+            val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any(q::contains)
+            val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any(q::contains)
+            return when {
+                off -> Route(Kind.FLASHLIGHT_OFF, normalized = q)
+                on || impliesTorch -> Route(Kind.FLASHLIGHT_ON, normalized = q)
+                else -> Route(Kind.ASK_FLASHLIGHT, normalized = q)
+            }
+        }
+
+        if (q.contains("battery") || q.contains("बैटरी") || q.contains("charge kitna") || q.contains("charge कितना")) {
+            return Route(Kind.BATTERY, normalized = q)
+        }
+        if (q.contains("समय") || q.contains("वक्त") || q == "time" || q.contains("what time") || q.contains("time is it") || q.contains("samay")) {
+            return Route(Kind.TIME, normalized = q)
+        }
+        if (q.contains("तारीख") || q.contains("date") || q.contains("आज कौन सा दिन") || q.contains("aaj ki date")) {
+            return Route(Kind.DATE, normalized = q)
+        }
+
+        if (q.contains("volume") || q.contains("वॉल्यूम") || q.contains("आवाज") || q.contains("आवाज़")) {
+            if (listOf("increase", "raise", "louder", "up", "बढ़", "बढ", "तेज", "ज्यादा").any(q::contains)) {
+                return Route(Kind.VOLUME_UP, normalized = q)
+            }
+            if (listOf("decrease", "lower", "quieter", "down", "कम", "घटा", "धीम").any(q::contains)) {
+                return Route(Kind.VOLUME_DOWN, normalized = q)
+            }
+        }
+
+        if (q.contains("timer") || q.contains("टाइमर") || q.contains("countdown")) return Route(Kind.TIMER, normalized = q)
+        if (q.contains("alarm") || q.contains("अलार्म")) return Route(Kind.ALARM, normalized = q)
+        if (q.contains("message") || q.contains("मैसेज") || q.contains("संदेश")) {
+            return Route(Kind.MESSAGE, normalized = q)
+        }
+        if (q.contains("call") || q.contains("कॉल") || q.contains("डायल") || q.contains("फोन लग")) {
+            return Route(Kind.DIALER, normalized = q)
+        }
+
+        if (q.contains("wifi") || q.contains("वाईफाई") || q.contains("वाई फाई")) {
+            return Route(Kind.DEVICE_SETTINGS, "wifi", q)
+        }
+        if (q.contains("bluetooth") || q.contains("ब्लूटूथ")) {
+            return Route(Kind.DEVICE_SETTINGS, "bluetooth", q)
+        }
+        if (q.contains("airplane") || q.contains("एयरप्लेन") || q.contains("हवाई जहाज")) {
+            return Route(Kind.DEVICE_SETTINGS, "airplane", q)
+        }
+
+        val app = detectApp(q)
+        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "chalao", "चला दो", "चला").any(q::contains)
+        if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
+        if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
+
+        if (looksLikeMath(q)) return Route(Kind.MATH, normalized = q)
+
+        val actionStart = listOf(
+            "open ", "launch ", "start ", "turn on", "turn off", "switch on", "switch off",
+            "set ", "play ", "खोलो", "खोल ", "ओपन", "चालू", "बंद करो", "लगाओ", "चला दो"
+        ).any(q::startsWith)
+        if (actionStart) {
+            val target = q.replaceFirst(Regex("^(open|launch|start|set|play|खोलो?|ओपन)\\s*"), "").trim()
+            return Route(Kind.UNKNOWN_ACTION, target, q)
+        }
+
+        val question = q.contains("?") ||
+            listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any(q::contains)
+        return if (question) Route(Kind.QUESTION, normalized = q) else Route(Kind.CONVERSATION, normalized = q)
+    }
+
+    private fun detectApp(q: String): String {
+        val aliases = linkedMapOf(
+            "whatsapp" to listOf("whatsapp", "what's app", "whats app", "what app", "what sap", "व्हाट्सएप", "व्हाट्स ऐप", "वाट्सएप"),
+            "youtube" to listOf("youtube", "you tube", "यूट्यूब"),
+            "chrome" to listOf("chrome", "क्रोम"),
+            "camera" to listOf("camera", "कैमरा"),
+            "settings" to listOf("settings", "setting", "सेटिंग"),
+            "dialer" to listOf("dialer", "phone app", "फोन", "डायलर")
+        )
+        return aliases.entries.firstOrNull { (_, words) -> words.any(q::contains) }?.key ?: ""
+    }
+
+    private fun looksLikeMath(q: String): Boolean {
+        val operator = listOf("multiply", "multiplied", "times", "गुने", "गुणा", "गुना", "plus", "add", "जोड़", "जोड़ो", "जमा", "minus", "subtract", "घटा", "divide", "divided", "भाग", "+", "×", "*", "/", "=").any(q::contains)
+        val numbers = Regex("""\\d+(?:\\.\\d+)?""").findAll(q).count()
+        return operator && numbers >= 2
+    }
+
+    private fun isStop(q: String): Boolean =
+        listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any(q::contains)
+
+    private fun normalize(value: String): String {
+        return Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFC)
+            .replace("what's app", "whatsapp")
+            .replace("whats app", "whatsapp")
+            .replace("what app", "whatsapp")
+            .replace("what sap", "whatsapp")
+            .replace("व्हाट्स ऐप", "whatsapp")
+            .replace("व्हाट्सएप", "whatsapp")
+            .replace("flash light", "flashlight")
+            .replace("you tube", "youtube")
+            .replace("wi-fi", "wifi")
+            .replace("wi fi", "wifi")
+            .replace("वाई-फाई", "wifi")
+            .replace("वाई फाई", "wifi")
+            .replace("वाईफाई", "wifi")
+            .replace("ओपन", "open")
+            .replace("खोल दो", "खोलो")
+            .replace("लाइट", "light")
+            .replace(Regex("[,।!]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+}
