@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.4.1** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
+**J.A.R.V.I.S 2.4.2** is a native Android Hindi/English voice assistant with local wake-word detection, offline device commands, speech output, local maths, and optional Gemini AI conversation.
 
 ## Downloads
 
@@ -9,13 +9,13 @@ https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
 ## Gemini backend setup
 
-The Android app pre-fills the Render backend URL. Copy the current private `JARVIS_CLIENT_TOKEN` from the Render Environment page into the app's **BACKEND ACCESS TOKEN** field and save. Never put the Google `GEMINI_API_KEY` in the app or GitHub.
+The Android app pre-fills the Render backend URL. Copy the current private `JARVIS_CLIENT_TOKEN` from Render Environment into the app's **BACKEND ACCESS TOKEN** field and save. Use **TEST AI CONNECTION** to verify URL, token, and Gemini service connectivity. Never put the Google `GEMINI_API_KEY` in the app or GitHub.
 
 Setup details: [README_AI_BACKEND.md](README_AI_BACKEND.md)
 
 ## Build
 
-GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, runs unit tests, builds the APK, and publishes a final ZIP package containing the APK and source archive. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
+GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, runs unit tests, builds the APK, and publishes a direct APK release asset and source ZIP. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
 
 ## Important limits
 
