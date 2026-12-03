@@ -120,10 +120,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
+        secondary.addView(actionButton("MANUAL MIC", false) { startManualListening() },
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(4) })
         secondary.addView(actionButton("TEST SPEAKER", false) { testSpeaker() },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         secondary.addView(actionButton("BACKGROUND SETUP", false) { requestBackgroundAllowance() },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(6) })
+            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(4) })
         root.addView(secondary, marginParams(top = 8, bottom = 20))
 
         root.addView(sectionTitle("QUICK ACTIONS"))
@@ -167,8 +169,26 @@ class MainActivity : Activity() {
     }
 
 
+    private fun startManualListening() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissionsAndStart()
+            return
+        }
+        val intent = Intent(this, JarvisService::class.java).setAction(JarvisService.ACTION_MANUAL_LISTEN)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            serviceActive = true
+            orb.setListening(true)
+            micButton.text = "STOP VOICE CORE"
+            status.text = "स्थिति: Manual listening…"
+            detail.text = "अब अपना command बोलिए।"
+        } catch (e: Exception) {
+            detail.text = "Manual microphone शुरू नहीं हुआ: ${e.message}"
+            Toast.makeText(this, "Microphone service शुरू नहीं हुई।", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun aiSettingsCard(): View {
-        val prefs = getSharedPreferences(JarvisService.AI_PREFS, MODE_PRIVATE)
         val box = column().apply {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
