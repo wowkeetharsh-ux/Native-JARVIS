@@ -506,6 +506,64 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .replace("खोल दो", "खोलो")
             .trim()
     }
+    private fun researchQuestion(question: String) {
+        sendStatus("स्थिति: Online research चल रही है…", "Online source खोज रहा हूँ: $question")
+        Thread {
+            var answer: String? = null
+            var source: String? = null
+            try {
+                val isHindi = question.any { it.code in 0x0900..0x097F }
+                val host = if (isHindi) "hi.wikipedia.org" else "en.wikipedia.org"
+                val encodedQuery = URLEncoder.encode(question, "UTF-8")
+                val searchUrl = URL("https://$host/w/api.php?action=query&list=search&format=json&utf8=1&srsearch=$encodedQuery")
+                val search = searchUrl.openConnection() as HttpURLConnection
+                search.connectTimeout = 8000
+                search.readTimeout = 10000
+                search.setRequestProperty("User-Agent", "JARVISVoiceAssistant/1.6 (Android)")
+                val searchJson = search.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                search.disconnect()
+                val hits = searchJson.optJSONObject("query")?.optJSONArray("search")
+                if (hits != null && hits.length() > 0) {
+                    val title = hits.getJSONObject(0).optString("title")
+                    val page = Uri.encode(title.replace(" ", "_"))
+                    val summaryUrl = URL("https://$host/api/rest_v1/page/summary/$page")
+                    val summary = summaryUrl.openConnection() as HttpURLConnection
+                    summary.connectTimeout = 8000
+                    summary.readTimeout = 10000
+                    summary.setRequestProperty("User-Agent", "JARVISVoiceAssistant/1.6 (Android)")
+                    val json = summary.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+                    summary.disconnect()
+                    val extract = json.optString("extract").trim()
+                    if (extract.isNotBlank()) {
+                        answer = if (extract.length > 500) extract.take(500).substringBeforeLast(" ") + "…" else extract
+                        source = json.optJSONObject("content_urls")?.optJSONObject("desktop")?.optString("page")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Online research failed", e)
+            }
+            handler.post {
+                val found = answer
+                if (!found.isNullOrBlank()) {
+                    val sourceLine = if (source.isNullOrBlank()) "" else "\nSource: " + source
+                    sendStatus("स्थिति: Research answer मिला", found + sourceLine)
+                    speakThen(found) { restartWakeWordEngine(700) }
+                } else {
+                    try {
+                        val googleUrl = Uri.parse("https://www.google.com/search?q=" + Uri.encode(question))
+                        startActivity(Intent(Intent.ACTION_VIEW, googleUrl).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        val message = "इस प्रश्न का छोटा उत्तर नहीं मिला। Google search results खोल दिए हैं।"
+                        sendStatus("स्थिति: Google search खुला", question)
+                        speakThen(message) { restartWakeWordEngine(700) }
+                    } catch (e: Exception) {
+                        sendStatus("स्थिति: Online research असफल", "Internet connection या browser उपलब्ध नहीं है।")
+                        speakThen("Internet research नहीं हो सकी। Internet connection जाँचें।") { restartWakeWordEngine(700) }
+                    }
+                }
+            }
+        }.start()
+    }
+
     private fun answerCommand(text: String) {
         val query = canonicalizeCommand(text)
         val mathAnswer = calculateVoiceMath(text)
@@ -670,7 +728,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 "मैं JARVIS हूँ, आपका voice assistant."
             query.contains("बंद हो जाओ") || query.contains("stop listening") || query.contains("stop jarvis") || query.contains("shutdown jarvis") ->
                 "ठीक है सर। JARVIS बंद किया जा रहा है।"
-            else -> "मैंने सुना: $text"
+            else -> {
+                researchQuestion(text)
+                return
+            }
         }
 
         val stopRequested = query.contains("बंद हो जाओ") ||
