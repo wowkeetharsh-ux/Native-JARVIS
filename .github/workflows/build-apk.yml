@@ -125,6 +125,6 @@ jobs:
           body: |
             J.A.R.V.I.S 2.4 Android APK and source bundle.
             Backend URL is prefilled in the app. Paste the current JARVIS_CLIENT_TOKEN from Render into the app's Backend Access Token field.
-            Keep GEMINI_API_KEY only in Render Environment. Live web search is not enabled in this build.
+            Keep GEMINI_API_KEY only in Render Environment. Google Search grounding is available for current-information prompts within Google's quotas.
           files: release/JARVIS-2.4-Final.zip
           fail_on_unmatched_files: true
