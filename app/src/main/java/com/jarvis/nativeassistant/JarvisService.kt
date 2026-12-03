@@ -501,6 +501,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun canonicalizeCommand(spoken: String): String {
+        return spoken.lowercase(Locale.ROOT)
+            .replace("you tube", "youtube")
+            .replace("what sap", "whatsapp")
+            .replace("flash light", "flashlight")
+            .replace("ओपन", "open")
+            .replace("खोल दो", "खोलो")
+            .trim()
+    }
     private fun answerCommand(text: String) {
         val query = canonicalizeCommand(text)
         val mathAnswer = calculateVoiceMath(text)
