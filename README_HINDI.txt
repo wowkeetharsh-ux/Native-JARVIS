@@ -1,5 +1,5 @@
 J.A.R.V.I.S Native Android Voice Assistant
-Version 1.3 — PocketSphinx wake word + Android Hindi speech recognition + basic app actions
+Version 1.4 — wake-word, Hindi speech recognition, assistant commands and detailed TTS diagnostics
 
 Version 1.2 fixes:
 - Declares Android package-visibility queries for Speech Recognition and Text-to-Speech services.
@@ -15,6 +15,10 @@ Version 1.2 fixes:
 - Adds Android Clock alarm handoff for clearly stated 24-hour times.
 - Adds WhatsApp click-to-chat with recipient/message preview; the user must press Send.
 - Adds CI checks that required model assets exist and are packaged into the final APK.
+- Routes TTS speech to the media stream and queues utterances so prompts are not cancelled by later replies.
+- Displays explicit TTS initialization, speech start, completion, and error states.
+- Reports muted media volume and missing Hindi/English TTS voice data.
+- Adds visible speaker-test diagnostics in the app.
 
 Install and test:
 1. Uninstall older J.A.R.V.I.S versions first.
@@ -36,7 +40,7 @@ Important Android limitations:
 - Xiaomi battery/Autostart controls vary by MIUI/HyperOS version. No app can guarantee continuous microphone access if the OS, user, or battery manager force-stops it. The foreground notification must remain while listening.
 - The partial wake lock improves screen-off reliability but increases battery usage while listening.
 
-Additional commands (version 1.3):
+Voice output troubleshooting (version 1.4):\n- Tap TEST SPEAKER and read the detail line. It shows whether TTS initialized, which language is active, and Media volume.\n- Set tablet Media volume above zero.\n- In Android Settings > Text-to-speech output, select a working engine and install Hindi or English voice data.\n- During a response, the app status should move to “JARVIS बोल रहा है” and then “JARVIS ने जवाब बोल दिया”.\n\nAdditional commands (version 1.3):
 - “YouTube खोलो”
 - “WhatsApp खोलो”
 - “07:30 पर अलार्म लगाओ” — opens Android Clock with a prefilled alarm; confirm/save in Clock.
