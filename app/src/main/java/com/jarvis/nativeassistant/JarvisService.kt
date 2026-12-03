@@ -575,9 +575,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val response = when {
-            query.contains("टॉर्च") || query.contains("torch") || query.contains("flashlight") -> {
-                val turnOff = query.contains("बंद") || query.contains("off") || query.contains("बुझा")
-                val turnOn = query.contains("चालू") || query.contains("जलाओ") || query.contains("on") || query.contains("खोल")
+            query.contains("टॉर्च") || query.contains("torch") || query.contains("torchlight") || query.contains("flashlight") || query.contains("flash light") -> {
+                val turnOff = query.contains("बंद") || query.contains("off") || query.contains("बुझा") || query.contains("switch off") || query.contains("turn off")
+                val turnOn = query.contains("चालू") || query.contains("जलाओ") || query.contains("on") || query.contains("switch on") || query.contains("turn on") || query.contains("खोल")
                 when {
                     !turnOff && !turnOn -> "टॉर्च चालू करनी है या बंद?"
                     else -> setFlashlight(!turnOff) ?: if (turnOff) "टॉर्च बंद कर दी।" else "टॉर्च चालू कर दी।"
