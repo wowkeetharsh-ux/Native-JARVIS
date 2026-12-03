@@ -469,8 +469,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         commandRecognizer = null
     }
 
+
+    private fun calculateVoiceMath(spoken: String): String? {
+        val query = normalizeSpokenDigits(spoken.lowercase(Locale.ROOT))
+        val hasMath = listOf("गुने", "गुणा", "multiply", "times", "जोड़", "plus", "add", "घटा", "minus", "भाग", "divide", "बराबर", "+", "-", "*", "×", "/").any { query.contains(it) }
+        if (!hasMath) return null
+        val tokens = query.replace("+", " + ").replace("-", " - ").replace("*", " * ").replace("/", " / ").replace("×", " × ").split(" ")
+        val values = tokens.mapNotNull { it.trim().toBigDecimalOrNull() }
+        if (values.size < 2) return null
+        return try {
+            val a = values[0]
+            val b = values[1]
+            val multiply = query.contains("गुने") || query.contains("गुणा") || query.contains("multiply") || query.contains("times") || query.contains("×") || query.contains("*")
+            val divide = query.contains("भाग") || query.contains("divide") || query.contains("/")
+            val subtract = query.contains("घटा") || query.contains("minus") || query.contains("-")
+            val symbol: String
+            val result: BigDecimal
+            when {
+                multiply -> { symbol = "×"; result = a.multiply(b) }
+                divide -> {
+                    if (b.compareTo(BigDecimal.ZERO) == 0) return "शून्य से भाग नहीं किया जा सकता।"
+                    symbol = "÷"; result = a.divide(b, MathContext.DECIMAL64)
+                }
+                subtract -> { symbol = "−"; result = a.subtract(b) }
+                else -> { symbol = "+"; result = a.add(b) }
+            }
+            a.stripTrailingZeros().toPlainString() + " " + symbol + " " + b.stripTrailingZeros().toPlainString() + " = " + result.stripTrailingZeros().toPlainString()
+        } catch (e: Exception) {
+            Log.w(TAG, "Math parsing failed", e)
+            null
+        }
+    }
+
     private fun answerCommand(text: String) {
-        val query = text.lowercase(Locale.ROOT)
+        val query = canonicalizeCommand(text)
+        val mathAnswer = calculateVoiceMath(text)
+        if (mathAnswer != null) {
+            speakThen(mathAnswer) { restartWakeWordEngine(500) }
+            return
+        }
         val response = when {
             query.contains("टॉर्च") || query.contains("torch") || query.contains("flashlight") -> {
                 val turnOff = query.contains("बंद") || query.contains("off") || query.contains("बुझा")
