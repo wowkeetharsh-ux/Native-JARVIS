@@ -21,6 +21,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Download PocketSphinx library and offline model
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/cmusphinx/pocketsphinx-android-demo/8f5ccb88eb24eb5155f52a7366911e5c615e254e"
+          mkdir -p app/libs app/src/main/assets/sync/en-us-ptm
+          curl -fL --retry 3 "$BASE/aars/pocketsphinx-android-5prealpha-release.aar" -o app/libs/pocketsphinx-android-5prealpha-release.aar
+          curl -fL --retry 3 "$BASE/models/src/main/assets/sync/cmudict-en-us.dict" -o app/src/main/assets/sync/cmudict-en-us.dict
+          for file in feat.params mdef means noisedict sendump transition_matrices variances; do
+            curl -fL --retry 3 "$BASE/models/src/main/assets/sync/en-us-ptm/$file" -o "app/src/main/assets/sync/en-us-ptm/$file"
+          done
       - name: Build debug APK
         run: gradle assembleDebug
       - uses: actions/upload-artifact@v4

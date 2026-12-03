@@ -1,0 +1,18 @@
+Third-party notices
+
+PocketSphinx Android library
+Copyright (c) 2013-2015, Alpha Cephei Inc.
+Source: https://github.com/cmusphinx/pocketsphinx-android
+License: BSD 2-Clause. The source and binary distributions require preservation of the copyright notice, conditions, and disclaimer. See the upstream LICENSE file.
+
+PocketSphinx US English PTM acoustic model
+Copyright (c) 2015 Alpha Cephei Inc.
+Source: https://github.com/cmusphinx/pocketsphinx-android-demo/tree/master/models/src/main/assets/sync/en-us-ptm
+The model README states BSD-style redistribution terms. See the upstream model README for the complete notice.
+
+CMU Pronouncing Dictionary (cmudict-en-us.dict)
+Copyright (C) 1993-2015 Carnegie Mellon University.
+Source: https://github.com/cmusphinx/cmudict
+The dictionary is provided under BSD-style redistribution terms. The copyright notice, conditions, and disclaimer are reproduced in the upstream LICENSE.
+
+These third-party components are provided by their respective authors and are not endorsed by them.
