@@ -9,14 +9,14 @@ https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
 ## Gemini backend setup
 
-The Android app pre-fills the Render backend URL. Copy the private `JARVIS_CLIENT_TOKEN` from the Render Environment page into the app's **BACKEND ACCESS TOKEN** field and save. Never put the Google `GEMINI_API_KEY` in the app or GitHub.
+The Android app pre-fills the Render backend URL. Copy the current private `JARVIS_CLIENT_TOKEN` from the Render Environment page into the app's **BACKEND ACCESS TOKEN** field and save. Never put the Google `GEMINI_API_KEY` in the app or GitHub.
 
 Setup details: [README_AI_BACKEND.md](README_AI_BACKEND.md)
 
 ## Build
 
-GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, runs unit tests, and builds the APK. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
+GitHub Actions downloads the PocketSphinx runtime and acoustic-model assets, runs unit tests, builds the APK, and publishes a final ZIP package containing the APK and source archive. See [.github/workflows/build-apk.yml](.github/workflows/build-apk.yml).
 
 ## Important limits
 
-Live web search is not enabled in this Gemini backend build. Microphone background behaviour remains subject to Android/Xiaomi permissions and battery-management rules. Real-device testing is required.
+Gemini Google Search grounding is used for current-information requests and is subject to Google's free-tier limits. Microphone background behaviour remains subject to Android/Xiaomi permissions and battery-management rules. Real-device testing is required.
