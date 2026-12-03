@@ -30,7 +30,7 @@ internal object AssistantIntentRouter {
             (q.contains("room") || q.contains("kamra") || q.contains("कमरा") || q.contains("यहाँ") || q.contains("here"))
         if (mentionsTorch || impliesTorch) {
             val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
-            val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any(q::contains)
+            val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any { q.contains(it) }
             return when {
                 off -> Route(Kind.FLASHLIGHT_OFF, normalized = q)
                 on || impliesTorch -> Route(Kind.FLASHLIGHT_ON, normalized = q)
@@ -49,10 +49,10 @@ internal object AssistantIntentRouter {
         }
 
         if (q.contains("volume") || q.contains("वॉल्यूम") || q.contains("आवाज") || q.contains("आवाज़")) {
-            if (listOf("increase", "raise", "louder", "up", "बढ़", "बढ", "तेज", "ज्यादा").any(q::contains)) {
+            if (listOf("increase", "raise", "louder", "up", "बढ़", "बढ", "तेज", "ज्यादा").any { q.contains(it) }) {
                 return Route(Kind.VOLUME_UP, normalized = q)
             }
-            if (listOf("decrease", "lower", "quieter", "down", "कम", "घटा", "धीम").any(q::contains)) {
+            if (listOf("decrease", "lower", "quieter", "down", "कम", "घटा", "धीम").any { q.contains(it) }) {
                 return Route(Kind.VOLUME_DOWN, normalized = q)
             }
         }
@@ -77,7 +77,7 @@ internal object AssistantIntentRouter {
         }
 
         val app = detectApp(q)
-        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "chalao", "चला दो", "चला").any(q::contains)
+        val hasOpenVerb = listOf("open", "launch", "start", "खोल", "ओपन", "chalao", "चला दो", "चला").any { q.contains(it) }
         if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
         if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
 
@@ -94,7 +94,7 @@ internal object AssistantIntentRouter {
         }
 
         val question = q.contains("?") ||
-            listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any(q::contains)
+            listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any { q.contains(it) }
         return if (question) Route(Kind.QUESTION, normalized = q) else Route(Kind.CONVERSATION, normalized = q)
     }
 
@@ -111,13 +111,13 @@ internal object AssistantIntentRouter {
     }
 
     private fun looksLikeMath(q: String): Boolean {
-        val operator = listOf("multiply", "multiplied", "times", "गुने", "गुणा", "गुना", "plus", "add", "जोड़", "जोड़ो", "जमा", "minus", "subtract", "घटा", "divide", "divided", "भाग", "+", "×", "*", "/", "=").any(q::contains)
+        val operator = listOf("multiply", "multiplied", "times", "गुने", "गुणा", "गुना", "plus", "add", "जोड़", "जोड़ो", "जमा", "minus", "subtract", "घटा", "divide", "divided", "भाग", "+", "×", "*", "/", "=").any { q.contains(it) }
         val numbers = Regex("""\d+(?:\.\d+)?""").findAll(q).count()
         return operator && numbers >= 2
     }
 
     private fun isStop(q: String): Boolean =
-        listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any(q::contains)
+        listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any { q.contains(it) }
 
     private fun normalize(value: String): String {
         return Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFC)
