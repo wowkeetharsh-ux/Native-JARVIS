@@ -151,7 +151,7 @@ class MainActivity : Activity() {
 
         root.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
-            "Wake-word detection runs locally. Hindi speech recognition uses the Android speech service and may need internet. Keep the ongoing JARVIS microphone notification visible. Android may stop microphone access after force-stop, reboot, or an OS restriction. Calls and messages open a review screen; you confirm before sending. Airplane mode and some connectivity controls are restricted by Android.",
+            "Wake-word detection runs locally. Hindi and English commands use Android Speech Services; language switching needs compatible downloaded models or network access. Online questions are answered from Wikipedia summaries, with Google search fallback. When screen-locked/backgrounded, tap the JARVIS action notification to open another app; Android restricts silent background launches. Force-stop, reboot or Xiaomi battery policy can stop listening. Calls and WhatsApp messages require your confirmation.",
             11f, Color.rgb(125, 145, 170), false
         )
         foot.setPadding(dp(2), dp(8), dp(2), dp(8))
