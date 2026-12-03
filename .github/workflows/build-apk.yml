@@ -5,6 +5,11 @@ on:
     branches: [ main ]
 permissions:
   contents: read
+
+# Only one release build can create/restore the persistent debug signing key at a time.
+concurrency:
+  group: jarvis-apk-release-build
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
