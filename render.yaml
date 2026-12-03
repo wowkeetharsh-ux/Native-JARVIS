@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: jarvis-ai-backend
+    runtime: node
+    plan: free
+    region: singapore
+    rootDir: backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6.2-astra
+      - key: JARVIS_CLIENT_TOKEN
+        generateValue: true
