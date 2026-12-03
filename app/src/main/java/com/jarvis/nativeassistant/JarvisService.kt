@@ -503,6 +503,26 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     } catch (e: Exception) { "इस टैबलेट पर Clock app नहीं मिली।" }
                 }
             }
+            query.contains("timer") || query.contains("टाइमर") -> {
+                val amount = Regex("""\\b(\\d{1,3})\\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
+                if (amount == null || amount !in 1..1440) {
+                    "Timer का समय बताइए, जैसे 10 मिनट का timer।"
+                } else {
+                    val seconds = if (query.contains("सेकंड") || query.contains("second")) amount else amount * 60
+                    try {
+                        val timerIntent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                            putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                            putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS timer")
+                            putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(timerIntent)
+                        "$amount का timer Clock app में तैयार है।"
+                    } catch (e: Exception) {
+                        "इस टैबलेट पर Timer app उपलब्ध नहीं है।"
+                    }
+                }
+            }
             query.contains("youtube") || query.contains("यूट्यूब") -> {
                 openPackageOrUrl("com.google.android.youtube", "https://www.youtube.com")
                 "YouTube खोल रहा हूँ।"
@@ -537,7 +557,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             else -> "मैंने सुना: $text"
         }
 
-        if (query.contains("बंद") || query.contains("stop listening")) {
+        val stopRequested = query.contains("बंद हो जाओ") ||
+            query.contains("jarvis बंद") ||
+            query.contains("stop listening") ||
+            query.contains("stop jarvis")
+        if (stopRequested) {
             speakThen(response) { stopSelf() }
         } else {
             speakThen(response) { restartWakeWordEngine(500) }
