@@ -9,6 +9,8 @@ import android.app.Service
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.provider.AlarmClock
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -480,16 +482,32 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun speakNow(text: String, after: (() -> Unit)?) {
         val engine = tts
         if (engine == null || !ttsReady) {
+            sendStatus("स्थिति: आवाज़ सेवा तैयार नहीं", "Android Text-to-Speech अभी उपलब्ध नहीं है।")
             after?.invoke()
             return
         }
+
         val speech = if (hindiTtsAvailable) text else fallbackSpeech(text)
+        val audioManager = getSystemService(AudioManager::class.java)
+        val musicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
+        if (musicVolume == 0) {
+            sendStatus("स्थिति: Media volume बंद है", "टैबलेट का Media volume बढ़ाएँ; JARVIS की आवाज़ उसी से निकलती है।")
+        } else {
+            sendStatus("स्थिति: JARVIS बोल रहा है", "आवाज़: $speech")
+        }
+
         val utteranceId = "jarvis-${System.nanoTime()}"
         if (after != null) speechCallbacks[utteranceId] = after
-        val result = engine.speak(speech, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val result = try {
+            // QUEUE_ADD prevents a later queued response from cancelling the prompt already speaking.
+            engine.speak(speech, TextToSpeech.QUEUE_ADD, null, utteranceId)
+        } catch (e: Exception) {
+            TextToSpeech.ERROR
+        }
         if (result == TextToSpeech.ERROR) {
             speechCallbacks.remove(utteranceId)
-            handler.postDelayed({ after?.invoke() }, 300)
+            sendStatus("स्थिति: Text-to-Speech ने आवाज़ शुरू नहीं की", "TTS speak() ने ERROR लौटाया। Default Text-to-Speech engine और voice data जाँचें।")
+            handler.postDelayed({ after?.invoke() }, 500)
         }
     }
 
@@ -511,23 +529,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val languageResult = tts?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
                 hindiTtsAvailable = languageResult >= TextToSpeech.LANG_AVAILABLE
                 if (!hindiTtsAvailable) {
-                    tts?.setLanguage(Locale.US)
-                    sendStatus("स्थिति: JARVIS सक्रिय है", "Hindi TTS voice नहीं मिली; speaker test English में होगा। Google TTS में Hindi voice data install करें।")
+                    val englishResult = tts?.setLanguage(Locale.US) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                    if (englishResult < TextToSpeech.LANG_AVAILABLE) {
+                        sendStatus("स्थिति: कोई बोलने वाली voice उपलब्ध नहीं", "Android Settings > Text-to-speech output में Google Speech Services/Text-to-Speech engine enable करके English या Hindi voice data install करें।")
+                    } else {
+                        sendStatus("स्थिति: English voice तैयार है", "Hindi voice data नहीं मिली; JARVIS अभी English में बोलेगा।")
+                    }
+                } else {
+                    sendStatus("स्थिति: Hindi voice तैयार है", "JARVIS Hindi में जवाब दे सकता है।")
                 }
+                tts?.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
+                    override fun onStart(utteranceId: String?) {
+                        handler.post {
+                            sendStatus("स्थिति: JARVIS बोल रहा है", "Text-to-Speech ने आवाज़ शुरू कर दी है।")
+                        }
+                    }
 
                     override fun onDone(utteranceId: String?) {
-                        if (utteranceId != null) {
-                            val callback = speechCallbacks.remove(utteranceId)
-                            if (callback != null) handler.post(callback)
+                        handler.post {
+                            sendStatus("स्थिति: JARVIS ने जवाब बोल दिया", "अगला आदेश देने के लिए “Jarvis” बोलें।")
+                            if (utteranceId != null) {
+                                val callback = speechCallbacks.remove(utteranceId)
+                                if (callback != null) callback.invoke()
+                            }
                         }
                     }
 
                     override fun onError(utteranceId: String?) {
-                        if (utteranceId != null) {
-                            val callback = speechCallbacks.remove(utteranceId)
-                            if (callback != null) handler.post(callback)
+                        handler.post {
+                            sendStatus("स्थिति: आवाज़ निकालने में त्रुटि", "Android TTS ने इस वाक्य को बोलने से मना किया। Hindi/English voice data और Media volume जाँचें।")
+                            if (utteranceId != null) {
+                                val callback = speechCallbacks.remove(utteranceId)
+                                if (callback != null) callback.invoke()
+                            }
                         }
                     }
                 })
@@ -538,7 +578,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
             } else {
                 ttsReady = false
-                sendStatus("स्थिति: Voice output उपलब्ध नहीं", "Android Text-to-Speech engine install/enable करें।")
+                sendStatus("स्थिति: Voice output उपलब्ध नहीं", "TextToSpeech.onInit FAILED. Android Settings > System > Languages & input > Text-to-speech output में engine चुनें और voice data install करें।")
                 while (speechQueue.isNotEmpty()) {
                     speechQueue.removeFirst().after?.invoke()
                 }
