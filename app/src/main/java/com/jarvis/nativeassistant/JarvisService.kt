@@ -813,7 +813,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             "set_alarm" -> {
                 val time = args.optString("time")
-                val match = Regex("""^(\\d{1,2}):(\\d{2})$""").find(time)
+                val match = Regex("""^(\d{1,2}):(\d{2})$""").find(time)
                 val hour = match?.groupValues?.get(1)?.toIntOrNull()
                 val minute = match?.groupValues?.get(2)?.toIntOrNull()
                 if (hour == null || minute == null || hour !in 0..23 || minute !in 0..59) {
