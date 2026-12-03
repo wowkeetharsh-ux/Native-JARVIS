@@ -396,12 +396,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val manager = getSystemService(CameraManager::class.java)
             val cameraId = manager.cameraIdList.firstOrNull { id ->
                 manager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            } ?: return "इस Xiaomi Pad में LED flash hardware उपलब्ध नहीं है।"
+            } ?: return "इस टैबलेट में CameraManager ने LED flash नहीं बताया।"
             manager.setTorchMode(cameraId, enabled)
+            torchEnabled = enabled
+            Log.i(TAG, "Torch set to " + enabled + " on " + cameraId)
             null
         } catch (e: Exception) {
             Log.e(TAG, "Torch command failed", e)
-            "टॉर्च चालू नहीं हुई। Camera व्यस्त है या flash उपलब्ध नहीं है।"
+            if (enabled) "टॉर्च चालू नहीं हुई। Camera व्यस्त हो सकता है या flash नहीं है।"
+            else "टॉर्च बंद नहीं हुई। Camera service ने command अस्वीकार की।"
         }
     }
 
