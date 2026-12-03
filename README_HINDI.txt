@@ -4,7 +4,7 @@ Version 1.6 — redesigned voice console, voice controls, assistant commands and
 Version 1.6 changes:
 - Replaces the plain screen with a dark cyan sci-fi voice console, active/standby core display, quick actions, and custom launcher icon.
 - Adds quick actions for voice-core start/stop, YouTube, WhatsApp, torch, alarm and airplane settings.
-- Adds voice commands for torch on/off (only if the tablet has an LED flash), dialing a number, timer, media volume, Wi-Fi, Bluetooth and airplane settings.
+- Adds voice commands for torch on/off (only if the tablet has an LED flash), dialer/number dialing, Camera, Chrome, timer, media volume, Wi-Fi, Bluetooth and airplane settings.
 - Fixes timer vs current-time phrase matching and makes torch-off independent from stopping JARVIS.
 - Uses a new package ID for a clean side-by-side install.
 
@@ -51,7 +51,7 @@ Voice output troubleshooting:
 - Tap TEST SPEAKER first. Check the app detail line for TTS INIT, language, Media volume and utterance status.
 - During voice command use, check the status sequence: wake word detected → बोलिए… → command received → JARVIS speaking → wake-word model reloaded.\n- Tap TEST SPEAKER and read the detail line. It shows whether TTS initialized, which language is active, and Media volume.\n- Set tablet Media volume above zero.\n- In Android Settings > Text-to-speech output, select a working engine and install Hindi or English voice data.\n- During a response, the app status should move to “JARVIS बोल रहा है” and then “JARVIS ने जवाब बोल दिया”.\n\nAdditional commands (version 1.6):
 - “टॉर्च चालू करो” / “टॉर्च बंद करो” — requires a camera LED flash; some tablets have no flash.
-- “कॉल 9876543210” — opens the dialer with that number; the user must press Call.
+- “फोन खोलो” — opens the dialer.\n- “कॉल 9876543210” — opens the dialer with that number; the user must press Call.
 - “10 मिनट का timer” — opens Clock with a timer request.
 - “आवाज़ बढ़ाओ” / “आवाज़ कम करो” — adjusts media volume.
 - “Airplane mode चालू करो” — opens Android airplane-mode settings; the user must toggle the switch.
