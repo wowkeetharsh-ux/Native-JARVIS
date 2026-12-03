@@ -68,6 +68,7 @@ jobs:
           set -euo pipefail
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/en-us-ptm/mdef'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.jarvis.nativeassistant.v16'"
       - uses: actions/upload-artifact@v4
         with:
           name: JARVIS-debug-APK
