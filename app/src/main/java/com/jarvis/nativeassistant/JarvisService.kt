@@ -773,7 +773,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         addConversationMessage("user", userText)
         addConversationMessage("assistant", reply)
-        sendStatus("स्थिति: JARVIS जवाब दे रहा है", reply)
+        val sourceArray = result.optJSONArray("sources")
+        val sourceDetails = if (sourceArray == null || sourceArray.length() == 0) "" else {
+            (0 until sourceArray.length()).mapNotNull { index ->
+                sourceArray.optString(index).takeIf { it.startsWith("https://") }
+            }.take(5).joinToString("\n")
+        }
+        val details = if (sourceDetails.isBlank()) reply else "$reply\n\nSources:\n$sourceDetails"
+        sendStatus("स्थिति: JARVIS जवाब दे रहा है", details)
         speakThen(reply) { restartWakeWordEngine(500) }
     }
 
