@@ -11,6 +11,9 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.provider.Settings
 import android.provider.AlarmClock
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -358,6 +361,50 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun setFlashlight(enabled: Boolean): String? {
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            return "टॉर्च के लिए Camera permission दें। JARVIS app settings में Camera Allow करें।"
+        }
+        return try {
+            val manager = getSystemService(CameraManager::class.java)
+            val cameraId = manager.cameraIdList.firstOrNull { id ->
+                manager.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return "इस Xiaomi Pad में LED flash hardware उपलब्ध नहीं है।"
+            manager.setTorchMode(cameraId, enabled)
+            null
+        } catch (e: Exception) {
+            Log.e(TAG, "Torch command failed", e)
+            "टॉर्च चालू नहीं हुई। Camera व्यस्त है या flash उपलब्ध नहीं है।"
+        }
+    }
+
+    private fun openSystemSettings(primary: String, fallback: String) {
+        try {
+            startActivity(Intent(primary).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            startActivity(Intent(fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    private fun normalizeSpokenDigits(spoken: String): String {
+        val words = mapOf("शून्य" to "0", "जीरो" to "0", "zero" to "0",
+            "एक" to "1", "one" to "1", "दो" to "2", "two" to "2",
+            "तीन" to "3", "three" to "3", "चार" to "4", "four" to "4",
+            "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6",
+            "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8",
+            "नौ" to "9", "nine" to "9")
+        var normalized = spoken.lowercase(Locale.ROOT)
+        words.forEach { (word, digit) -> normalized = normalized.replace(word, digit) }
+        return normalized
+    }
+
+    private fun parsePhoneNumber(spoken: String): String? {
+        val normalized = normalizeSpokenDigits(spoken)
+        val match = Regex("""(?:\\+?\\d[\\d\\s-]{8,16}\\d)""").find(normalized) ?: return null
+        val digits = match.value.filter { it.isDigit() }
+        return digits.takeIf { it.length in 10..15 }
+    }
+
     private fun openPackageOrUrl(packageName: String, fallbackUrl: String) {
         val intent = packageManager.getLaunchIntentForPackage(packageName)
             ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
@@ -367,8 +414,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun parseMessageCommand(spoken: String): Pair<String, String>? {
         val digitWords = mapOf("शून्य" to "0", "जीरो" to "0", "zero" to "0", "एक" to "1", "one" to "1", "दो" to "2", "two" to "2", "तीन" to "3", "three" to "3", "चार" to "4", "four" to "4", "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6", "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8", "नौ" to "9", "nine" to "9")
-        var normalized = spoken.lowercase(Locale.ROOT)
-        digitWords.forEach { (word, digit) -> normalized = normalized.replace(word, digit) }
+        var normalized = normalizeSpokenDigits(spoken)
         val match = Regex("""(?:\+?\d[\d\s-]{8,16}\d)""").find(normalized) ?: return null
         val phone = match.value
         var message = normalized.substring(match.range.last + 1).trim()
@@ -386,6 +432,47 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun answerCommand(text: String) {
         val query = text.lowercase(Locale.ROOT)
         val response = when {
+            query.contains("टॉर्च") || query.contains("torch") || query.contains("flashlight") -> {
+                val turnOff = query.contains("बंद") || query.contains("off") || query.contains("बुझा")
+                val turnOn = query.contains("चालू") || query.contains("जलाओ") || query.contains("on") || query.contains("खोल")
+                when {
+                    !turnOff && !turnOn -> "टॉर्च चालू करनी है या बंद?"
+                    else -> setFlashlight(!turnOff) ?: if (turnOff) "टॉर्च बंद कर दी।" else "टॉर्च चालू कर दी।"
+                }
+            }
+            query.contains("airplane") || query.contains("एयरप्लेन") || query.contains("हवाई जहाज") -> {
+                openSystemSettings(Settings.ACTION_AIRPLANE_MODE_SETTINGS, Settings.ACTION_SETTINGS)
+                "Airplane mode settings खोल दी हैं। Android में mode बदलने के लिए वहाँ switch दबाएँ।"
+            }
+            query.contains("wifi") || query.contains("वाई फाई") || query.contains("वाईफाई") || query.contains("internet settings") -> {
+                val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
+                openSystemSettings(action, Settings.ACTION_WIFI_SETTINGS)
+                "Internet और Wi-Fi settings खोल दी हैं।"
+            }
+            query.contains("bluetooth") || query.contains("ब्लूटूथ") -> {
+                openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+                "Bluetooth settings खोल दी हैं। Android वहाँ आपको इसे चालू या बंद करने देगा।"
+            }
+            query.contains("आवाज़ बढ़ा") || query.contains("volume up") -> {
+                getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                "Media volume बढ़ा दिया।"
+            }
+            query.contains("आवाज़ कम") || query.contains("volume down") -> {
+                getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                "Media volume कम कर दिया।"
+            }
+            query.contains("कॉल") || query.contains("call") || query.contains("फोन लग") || query.contains("डायल") -> {
+                val number = parsePhoneNumber(text)
+                if (number == null) "किस नंबर पर कॉल करनी है? नंबर बोलिए।"
+                else {
+                    try {
+                        startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        "Dialer में $number नंबर तैयार है। कॉल करने के लिए Call दबाएँ।"
+                    } catch (e: Exception) {
+                        "इस डिवाइस पर Phone या Dialer app उपलब्ध नहीं है।"
+                    }
+                }
+            }
             query.contains("समय") || query.contains("टाइम") || query.contains("time") ->
                 "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
             query.contains("तारीख") || query.contains("date") ->
@@ -616,7 +703,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        if (intent?.action == ACTION_QUICK_COMMAND) {
+            val command = intent.getStringExtra(EXTRA_COMMAND).orEmpty()
+            handler.post {
+                try {
+                    releasePocketRecognizer()
+                    handlingWakeWord.set(true)
+                    answerCommand(command)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Quick action failed", e)
+                    sendStatus("स्थिति: Command नहीं चली", e.message ?: "Action failed")
+                    speakThen("यह command पूरी नहीं हो सकी।") { restartWakeWordEngine(500) }
+                }
+            }
+        }
+        return START_STICKY
     }
 
     override fun onDestroy() {
@@ -647,6 +748,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
         const val ACTION_STATUS = "com.jarvis.nativeassistant.ACTION_STATUS"
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
+        const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
+        const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
         const val PREFS = "jarvis_state"
