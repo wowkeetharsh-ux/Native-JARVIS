@@ -102,7 +102,7 @@ async function readJson(req) {
 function extractText(data) {
   return (data.candidates?.[0]?.content?.parts || [])
     .map((part) => typeof part.text === "string" ? part.text : "")
-    .join("\\n").trim();
+    .join("\n").trim();
 }
 
 const server = http.createServer(async (req, res) => {
@@ -130,9 +130,9 @@ const server = http.createServer(async (req, res) => {
     const context = history.map((item) => {
       const role = item.role === "assistant" ? "JARVIS" : "User";
       return role + ": " + String(item.text || "").slice(0, 1000);
-    }).join("\\n");
+    }).join("\n");
     const input = context
-      ? "Recent conversation (oldest first):\\n" + context + "\\n\\nCurrent user request: " + userText
+      ? "Recent conversation (oldest first):\n" + context + "\\n\\nCurrent user request: " + userText
       : userText;
 
     const upstream = await fetch(
