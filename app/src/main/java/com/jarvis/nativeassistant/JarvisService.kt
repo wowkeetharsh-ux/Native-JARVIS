@@ -335,7 +335,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         speakThen("आपकी आवाज़ समझ नहीं आई।") { restartWakeWordEngine(500) }
                     } else {
                         sendStatus("स्थिति: Command मिल गई", "आपने कहा: $spoken")
-                        answerCommand(spoken)
+                        try {
+                            answerCommand(spoken)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Voice command execution failed", e)
+                            val message = e.message ?: "कमांड पूरी नहीं हो सकी।"
+                            sendStatus("स्थिति: Command चलाने में त्रुटि", message)
+                            speakThen(message) { restartWakeWordEngine(700) }
+                        }
                     }
                 }
 
@@ -392,7 +399,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "तीन" to "3", "three" to "3", "चार" to "4", "four" to "4",
             "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6",
             "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8",
-            "नौ" to "9", "nine" to "9")
+            "नौ" to "9", "nine" to "9", "दस" to "10", "ग्यारह" to "11", "बारह" to "12")
         var normalized = spoken.lowercase(Locale.ROOT)
         words.forEach { (word, digit) -> normalized = normalized.replace(word, digit) }
         return normalized
@@ -400,16 +407,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun parsePhoneNumber(spoken: String): String? {
         val normalized = normalizeSpokenDigits(spoken)
-        val match = Regex("""(?:\\+?\\d[\\d\\s-]{8,16}\\d)""").find(normalized) ?: return null
+        val match = Regex("""(?:\+?\d[\d\s-]{8,16}\d)""").find(normalized) ?: return null
         val digits = match.value.filter { it.isDigit() }
         return digits.takeIf { it.length in 10..15 }
     }
 
     private fun openPackageOrUrl(packageName: String, fallbackUrl: String) {
-        val intent = packageManager.getLaunchIntentForPackage(packageName)
-            ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(intent)
+        try {
+            val intent = packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not open $packageName", e)
+            throw IllegalStateException("$packageName app open नहीं हो सकी।", e)
+        }
     }
 
     private fun parseMessageCommand(spoken: String): Pair<String, String>? {
@@ -483,10 +495,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 "बैटरी $battery प्रतिशत है।"
             }
             query.contains("alarm") || query.contains("अलार्म") -> {
-                val match = Regex("""(\d{1,2})[:.](\d{2})""").find(query)
-                val hour = match?.groupValues?.get(1)?.toIntOrNull()
-                    ?: Regex("""\b(\d{1,2})\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
-                val minute = match?.groupValues?.get(2)?.toIntOrNull() ?: if (query.contains("साढ़े")) 30 else 0
+                val normalizedTime = normalizeSpokenDigits(query)
+                val match = Regex("""(\d{1,2})[:.](\d{2})""").find(normalizedTime)
+                var hour = match?.groupValues?.get(1)?.toIntOrNull()
+                    ?: Regex("""\b(\d{1,2})\b""").find(normalizedTime)?.groupValues?.get(1)?.toIntOrNull()
+                val minute = match?.groupValues?.get(2)?.toIntOrNull() ?: when {
+                    query.contains("साढ़े") || query.contains("half") -> 30
+                    query.contains("सवा") || query.contains("quarter past") -> 15
+                    query.contains("पौने") || query.contains("quarter to") -> 45
+                    else -> 0
+                }
+                if (hour != null && query.contains("पौने")) hour = (hour + 11) % 12
+                if (hour != null && hour in 1..11 && (query.contains("शाम") || query.contains("रात") || query.contains("pm") || query.contains("दोपहर"))) hour += 12
                 if (hour == null || hour !in 0..23 || minute !in 0..59) {
                     "अलार्म का समय स्पष्ट नहीं हुआ। उदाहरण: 07:30 पर अलार्म लगाओ।"
                 } else {
@@ -504,7 +524,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
             }
             query.contains("timer") || query.contains("टाइमर") -> {
-                val amount = Regex("""\\b(\\d{1,3})\\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
+                val amount = Regex("""\b(\d{1,3})\b""").find(query)?.groupValues?.get(1)?.toIntOrNull()
                 if (amount == null || amount !in 1..1440) {
                     "Timer का समय बताइए, जैसे 10 मिनट का timer।"
                 } else {
