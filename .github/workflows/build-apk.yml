@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
 permissions:
-  contents: read
+  contents: write
 
 # Only one release build can create/restore the persistent debug signing key at a time.
 concurrency:
@@ -15,6 +15,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Apply submitted JARVIS source bundle
+        shell: bash
+        run: |
+          set -euo pipefail
+          BUNDLE=".github/source-update/jarvis-source-update.tar.gz"
+          test -s "$BUNDLE"
+          mkdir -p "$RUNNER_TEMP/jarvis-source"
+          tar -xzf "$BUNDLE" -C "$RUNNER_TEMP/jarvis-source"
+          cp "$RUNNER_TEMP/jarvis-source/updates/app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt" app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt
+          cp "$RUNNER_TEMP/jarvis-source/updates/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt" app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt
+          cp "$RUNNER_TEMP/jarvis-source/updates/app/build.gradle.kts" app/build.gradle.kts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/jarvis/nativeassistant/JarvisService.kt app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt app/build.gradle.kts
+          git rm -f "$BUNDLE"
+          git commit -m "Apply JARVIS 2.0 source update [skip ci]"
+          git push origin HEAD:main
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -37,7 +54,6 @@ jobs:
           for file in feat.params mdef means noisedict sendump transition_matrices variances; do
             curl -fL --retry 3 "$BASE/models/src/main/assets/sync/en-us-ptm/$file" -o "app/src/main/assets/sync/en-us-ptm/$file"
           done
-      # Reuse the same CI debug signing key so future APKs can update this install.
       - name: Restore stable debug signing key
         uses: actions/cache@v4
         with:
@@ -68,8 +84,8 @@ jobs:
           set -euo pipefail
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep 'assets/sync/en-us-ptm/mdef'
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.jarvis.nativeassistant.v17'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging app/build/outputs/apk/debug/app-debug.apk | grep "package: name='com.jarvis.nativeassistant.v20'"
       - uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-debug-APK
+          name: JARVIS-2.0-APK
           path: app/build/outputs/apk/debug/app-debug.apk
