@@ -63,7 +63,7 @@ function send(res, status, body) {
 }
 
 function authorized(req) {
-  if (!CLIENT_TOKEN) return true;
+  if (!CLIENT_TOKEN) return false;
   const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   const a = Buffer.from(supplied);
   const b = Buffer.from(CLIENT_TOKEN);
@@ -109,6 +109,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/api/assistant") {
     return send(res, 404, { error: "Route not found." });
   }
+  if (!CLIENT_TOKEN) return send(res, 503, { error: "JARVIS_CLIENT_TOKEN is not configured on the backend." });
   if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
   if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
   if (!OPENAI_API_KEY) return send(res, 503, { error: "OPENAI_API_KEY is not configured on the backend." });
