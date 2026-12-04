@@ -4,6 +4,8 @@ import { timingSafeEqual } from "node:crypto";
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const ELEVENLABS_API_KEY = process.env.ELEVENLABS_API_KEY || "";
+const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multilingual_v2";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
 const MAX_BODY = 16 * 1024;
 const requestsByIp = new Map();
@@ -108,9 +110,111 @@ const server = http.createServer(async (req, res) => {
       service: "jarvis-ai-backend",
       aiConfigured: Boolean(GEMINI_API_KEY),
       model: GEMINI_MODEL,
-      provider: "google-gemini"
+      provider: "google-gemini",
+      voiceConfigured: Boolean(ELEVENLABS_API_KEY)
     });
   }
+  const isVoiceList = req.method === "GET" && req.url.startsWith("/api/voices");
+  const isVoiceSynthesis = req.method === "POST" && req.url === "/api/voice/synthesize";
+  if (isVoiceList || isVoiceSynthesis) {
+    if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    if (!ELEVENLABS_API_KEY) return send(res, 503, { error: "ELEVENLABS_API_KEY is not configured on the backend." });
+    if (!rateAllowed(req)) return send(res, 429, { error: "Voice request limit reached. Try again shortly." });
+    try {
+      if (isVoiceList) {
+        const parsedUrl = new URL(req.url, "http://localhost");
+        const requestedGender = (parsedUrl.searchParams.get("gender") || "all").toLowerCase();
+        if (!["all", "male", "female"].includes(requestedGender)) {
+          return send(res, 400, { error: "gender must be all, male, or female." });
+        }
+        const upstreamUrl = new URL("https://api.elevenlabs.io/v2/voices");
+        upstreamUrl.searchParams.set("page_size", "100");
+        upstreamUrl.searchParams.set("include_total_count", "true");
+        if (requestedGender !== "all") upstreamUrl.searchParams.set("gender", requestedGender);
+        const upstream = await fetch(upstreamUrl, {
+          headers: { "xi-api-key": ELEVENLABS_API_KEY, "Accept": "application/json" },
+          signal: AbortSignal.timeout(15000)
+        });
+        const payload = await upstream.json();
+        if (!upstream.ok) {
+          const error = payload?.detail?.message || payload?.detail || payload?.message || "ElevenLabs voice list request failed.";
+          return send(res, upstream.status, { error: String(error).slice(0, 300) });
+        }
+        const voices = (Array.isArray(payload.voices) ? payload.voices : []).map((voice) => ({
+          voiceId: String(voice.voice_id || ""),
+          name: String(voice.name || "Unnamed voice"),
+          gender: String(voice.labels?.gender || "unknown").toLowerCase(),
+          accent: String(voice.labels?.accent || ""),
+          age: String(voice.labels?.age || ""),
+          description: String(voice.description || voice.labels?.description || ""),
+          previewUrl: String(voice.preview_url || ""),
+          languages: Array.isArray(voice.verified_languages)
+            ? voice.verified_languages.map((entry) => ({
+                language: String(entry.language || ""),
+                accent: String(entry.accent || ""),
+                locale: String(entry.locale || "")
+              }))
+            : []
+        })).filter((voice) => voice.voiceId);
+        return send(res, 200, {
+          provider: "elevenlabs",
+          gender: requestedGender,
+          voices,
+          count: voices.length,
+          nextPageToken: payload.next_page_token || null,
+          hasMore: Boolean(payload.has_more)
+        });
+      }
+
+      const body = await readJson(req);
+      const text = String(body.text || "").trim().slice(0, 3000);
+      const voiceId = String(body.voiceId || "").trim();
+      if (!text) return send(res, 400, { error: "Speech text is required." });
+      if (!/^[A-Za-z0-9_-]{8,80}$/.test(voiceId)) return send(res, 400, { error: "Invalid ElevenLabs voice ID." });
+      const upstream = await fetch(
+        "https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voiceId) + "/stream?output_format=mp3_44100_128",
+        {
+          method: "POST",
+          headers: {
+            "xi-api-key": ELEVENLABS_API_KEY,
+            "Content-Type": "application/json",
+            "Accept": "audio/mpeg"
+          },
+          body: JSON.stringify({
+            text,
+            model_id: ELEVENLABS_MODEL_ID,
+            voice_settings: {
+              stability: 0.48,
+              similarity_boost: 0.82,
+              style: 0.28,
+              use_speaker_boost: true,
+              speed: 0.96
+            }
+          }),
+          signal: AbortSignal.timeout(45000)
+        }
+      );
+      if (!upstream.ok) {
+        const errorText = await upstream.text();
+        return send(res, upstream.status, { error: "ElevenLabs speech failed: " + errorText.slice(0, 350) });
+      }
+      const audio = Buffer.from(await upstream.arrayBuffer());
+      if (audio.length < 100 || audio.length > 20 * 1024 * 1024) {
+        return send(res, 502, { error: "ElevenLabs returned an empty or oversized audio file." });
+      }
+      res.writeHead(200, {
+        "Content-Type": "audio/mpeg",
+        "Content-Length": String(audio.length),
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      });
+      return res.end(audio);
+    } catch (error) {
+      console.error("ElevenLabs voice request failed:", error);
+      return send(res, 502, { error: error.message || "ElevenLabs voice service unavailable." });
+    }
+  }
+
   if (req.method !== "POST" || req.url !== "/api/assistant") {
     return send(res, 404, { error: "Route not found." });
   }
