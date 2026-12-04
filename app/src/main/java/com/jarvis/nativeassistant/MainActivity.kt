@@ -112,6 +112,17 @@ class MainActivity : Activity() {
         setContentView(shell)
         setupBottomNavigation()
         showPage(0)
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, false) == true) {
+            window.decorView.post { requestPermissionsAndStart() }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, false) == true) {
+            window.decorView.post { requestPermissionsAndStart() }
+        }
     }
 
     private fun setupBottomNavigation() {
@@ -1271,6 +1282,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        const val EXTRA_AUTO_START_VOICE_FROM_ALARM = "start_voice_core_from_alarm"
         private const val REQUEST_PERMISSIONS = 44
         private const val REQUEST_PHONE_PERMISSIONS = 45
     }
