@@ -11,6 +11,8 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -26,6 +28,7 @@ class JarvisAlarmPlaybackService : Service() {
     private var deleteAudioWhenDone = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,7 +76,21 @@ class JarvisAlarmPlaybackService : Service() {
 
         if (pendingAudioPath.isNotBlank()) {
             playAttachedAudio()
-        } else if (ready) {
+        } else {
+            val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+            val voiceMode = profile.getString(JarvisService.PREF_TTS_MODE, "device").orEmpty()
+            val voiceId = profile.getString(JarvisService.PREF_ELEVEN_VOICE_ID, "").orEmpty()
+            if (voiceMode == "elevenlabs" && voiceId.isNotBlank()) {
+                prepareElevenLabsAlarm(voiceId)
+            } else {
+                startLocalSpeech()
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startLocalSpeech() {
+        if (ready) {
             speakPending()
         } else if (engine == null) {
             engine = TextToSpeech(this) { status ->
@@ -84,7 +101,34 @@ class JarvisAlarmPlaybackService : Service() {
                 } else stopSelf()
             }
         }
-        return START_NOT_STICKY
+    }
+
+    private fun prepareElevenLabsAlarm(voiceId: String) {
+        val audioFile = File(cacheDir, "jarvis_alarm_voice_" + System.nanoTime() + ".mp3")
+        Thread({
+            try {
+                AssistantBackendClient.synthesizeElevenLabs(
+                    JarvisAiSettings.endpoint(this),
+                    JarvisAiSettings.token(this),
+                    pendingMessage.ifBlank { "आपका अलार्म बज रहा है।" },
+                    voiceId,
+                    audioFile
+                )
+                mainHandler.post {
+                    pendingAudioPath = audioFile.absolutePath
+                    deleteAudioWhenDone = true
+                    playAttachedAudio()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "ElevenLabs alarm voice failed; falling back to device TTS", e)
+                audioFile.delete()
+                mainHandler.post {
+                    pendingAudioPath = ""
+                    deleteAudioWhenDone = false
+                    startLocalSpeech()
+                }
+            }
+        }, "Jarvis-Alarm-ElevenLabs").start()
     }
 
     private fun ensureChannel() {
