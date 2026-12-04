@@ -239,6 +239,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }.getOrDefault(emptyList())
     }
 
+    private fun enabledWakePhrases(): Set<String> {
+        val prefs = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        val enabled = linkedSetOf<String>()
+        if (prefs.getBoolean("wake_phrase_jarvis", true)) enabled.add("jarvis")
+        if (prefs.getBoolean("wake_phrase_hello_jarvis", true)) enabled.add("hello jarvis")
+        if (prefs.getBoolean("wake_phrase_hi_jarvis", true)) enabled.add("hi jarvis")
+        if (prefs.getBoolean("wake_phrase_hey_jarvis", true)) enabled.add("hey jarvis")
+        if (prefs.getBoolean("wake_phrase_wake_up_jarvis", true)) {
+            enabled.add("wake up jarvis")
+            enabled.add("wake jarvis")
+        }
+        customWakeNames().forEach { enabled.add(normalizeWakePhrase(it)) }
+        return enabled
+    }
+
     private fun isAlarmStopPhrase(value: String): Boolean {
         val phrase = normalizeWakePhrase(value)
         return phrase in setOf(
@@ -251,10 +266,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val words = hypothesis?.hypstr?.trim().orEmpty()
         if (words.isBlank()) return
         val phrase = normalizeWakePhrase(words)
-        val normalWakePhrases = setOf(
-            "jarvis", "hello jarvis", "hi jarvis", "hey jarvis",
-            "wake up jarvis", "wake jarvis"
-        )
+        val normalWakePhrases = enabledWakePhrases()
         val alarmStopPhrases = if (alarmSessionActive ||
             getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE)
                 .getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
