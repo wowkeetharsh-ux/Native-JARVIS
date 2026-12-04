@@ -757,7 +757,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "तीन" to "3", "three" to "3", "चार" to "4", "four" to "4",
             "पांच" to "5", "पाँच" to "5", "five" to "5", "छह" to "6", "six" to "6",
             "सात" to "7", "seven" to "7", "आठ" to "8", "eight" to "8",
-            "नौ" to "9", "nine" to "9", "दस" to "10", "ग्यारह" to "11", "बारह" to "12")
+            "नौ" to "9", "nine" to "9", "दस" to "10", "ten" to "10",
+            "ग्यारह" to "11", "eleven" to "11", "बारह" to "12", "twelve" to "12",
+            "पंद्रह" to "15", "fifteen" to "15", "बीस" to "20", "twenty" to "20",
+            "तीस" to "30", "thirty" to "30", "चालीस" to "40", "forty" to "40",
+            "पचास" to "50", "fifty" to "50", "साठ" to "60", "sixty" to "60")
         return spoken.lowercase(Locale.ROOT).split(Regex("\\s+"))
             .joinToString(" ") { token -> words[token] ?: token }
     }
@@ -1364,9 +1368,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val q = canonicalizeCommand(spoken)
         val mentionsYoutube = q.contains("youtube") || q.contains("यूट्यूब")
         val filmRequest = listOf("film", "movie", "फिल्म", "मूवी").any { q.contains(it) } &&
-            listOf("dekh", "देख", "play", "चलाओ", "चला", "open", "खोल").any { q.contains(it) }
+            listOf("dekh", "देख", "play", "watch", "चलाओ", "चला", "open", "खोल").any { q.contains(it) }
         val episodeRequest = listOf("episode", "cartoon", "show", "एपिसोड", "कार्टून", "शो").any { q.contains(it) } &&
-            listOf("dekh", "देख", "play", "चलाओ", "चला", "open", "खोल", "search", "ढूंढ").any { q.contains(it) }
+            listOf("dekh", "देख", "play", "watch", "चलाओ", "चला", "open", "खोल", "search", "ढूंढ").any { q.contains(it) }
         val explicitVideoPlay = listOf("play ", "watch ", "देखना", "देखनी", "चलाओ", "चला दो", "दिखाओ").any { q.contains(it) }
         if (!mentionsYoutube && !filmRequest && !episodeRequest && !explicitVideoPlay) return null
 
@@ -1374,7 +1378,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val wantsEpisode = episodeRequest
         val cleaned = q
             .replace(Regex("(?i)\\b(jarvis|youtube|you tube|search|play|watch|open|launch|start|please|and|for|me|i|want|to|see|a|an|any|one|movie|film|episode|cartoon|show|video)\\b"), " ")
-            .replace(Regex("(यूट्यूब|सर्च|खोजो|खोज|ढूंढो|ढूँढो|करो|पे|पर|खोलो|खोलकर|खोल के|में|मुझे|मेरे लिए|कोई सा भी|कोई भी|किसी भी|कोई|एक|की|का|की|फिल्म|मूवी|एपिसोड|कार्टून|वीडियो|शो|देखना है|देखनी है|देखना|देखनी|दिखाओ|चलाओ|चला दो|चालू करो|ओपन करो|शुरू करो)"), " ")
+            .replace(Regex("(यूट्यूब|सर्च|खोजो|खोज|ढूंढो|ढूँढो|करो|पे|पर|खोलो|खोलकर|खोल के|में|मुझे|मेरे लिए|और|कोई सा भी|कोई भी|किसी भी|कोई|एक|की|का|की|फिल्म|मूवी|एपिसोड|कार्टून|वीडियो|शो|देखना है|देखनी है|देखना|देखनी|दिखाओ|चलाओ|चला दो|चालू करो|ओपन करो|शुरू करो)"), " ")
             .replace(Regex("\\s+"), " ").trim()
         if (cleaned.isBlank()) return ""
         val suffix = when {
@@ -1443,7 +1447,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (!timerRequest) return null
 
         val normalized = normalizeSpokenDigits(q)
-        val match = Regex("""\\b(\\d{1,4})\\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|hr|सेकंड|सेकण्ड|सेकेंड|मिनट|मिन|घंटे|घंटा|घंटों)\\b""")
+        val match = Regex("""\b(\d{1,4})\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|hr|सेकंड|सेकण्ड|सेकेंड|मिनट|मिन|घंटे|घंटा|घंटों)\b""")
             .find(normalized)
         if (match == null) {
             return "बॉस, कितने मिनट या सेकंड का timer लगाना है? उदाहरण: 10 मिनट का timer।"
