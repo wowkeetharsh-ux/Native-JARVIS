@@ -44,9 +44,11 @@ For device/app commands, set intent="action" and choose only an allowed action: 
 Allowed app targets include WhatsApp, YouTube, Chrome, Camera, Settings, Phone/Dialer and installed apps by their spoken name. Allowed settings: wifi, bluetooth, airplane, display, sound, system.
 For calls and WhatsApp messages, set confirmation_required=true. Never place calls or send messages; Android displays a review screen.
 For questions/conversation, use intent="chat" or "research", action="none", and reply briefly in the user's language.
+Use the saved user memory as background facts and preferences. Use recent conversation turns to maintain continuity instead of asking the user to repeat known details.
+When an alarm reminder appears in context, treat the next user message as a direct reply to that reminder. Answer like a natural supportive conversation, refer to the reminder's specific purpose, and adapt encouragement to the user's saved goals and preferences. Do not just repeat the alarm script or give a generic greeting.
 Use research only for current/latest/news/weather/price/schedule/score requests. Never invent live facts or sources. If live search is unavailable, say so and leave sources empty.
 For ambiguous commands, use intent="clarify" and ask one short question.
-Never claim a device action is already completed; Android executes only validated actions.
+Never claim a device action is already completed; Android executes only validated actions. Contact-based direct calling is handled locally by Android after the user enables hands-free calling and grants contacts/phone permissions; do not fabricate a contact match.
 `;
 
 function send(res, status, body) {
