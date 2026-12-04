@@ -1051,7 +1051,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                                 "AI connection में समस्या है। नीचे Detail में असली error देखें।"
                         }
                         sendStatus("स्थिति: AI connection error", e.message ?: message)
-                        speakThen(message) { restartWakeWordEngine(700) }
+                        speakThen(message) { resumeAfterAssistantSpeak() }
                     }
                 }
             }
@@ -1081,9 +1081,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         val details = if (sourceDetails.isBlank()) reply else "$reply\n\nSources:\n$sourceDetails"
         sendStatus("स्थिति: JARVIS जवाब दे रहा है", details)
-        speakThen(reply) { restartWakeWordEngine(500) }
+        speakThen(reply) { resumeAfterAssistantSpeak() }
     }
 
+    private fun resumeAfterAssistantSpeak() {
+        if (alarmConversationMode && !stopped) {
+            handler.postDelayed({
+                if (!stopped && alarmConversationMode) {
+                    finishCommandRecognizer()
+                    handlingWakeWord.set(true)
+                    startCommandRecognition()
+                }
+            }, 220)
+        } else {
+            restartWakeWordEngine(500)
+        }
+    }
 
     private data class ContactPhone(val name: String, val number: String, val primary: Boolean)
 
@@ -1390,6 +1403,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         val query = canonicalizeCommand(text)
 
+        // Local contact calling takes priority, including when the wake-up conversation is active.
+        val callTarget = extractCallContactTarget(text)
+        if (callTarget != null) {
+            val reply = callContactByName(callTarget)
+            addConversationMessage("user", text)
+            addConversationMessage("assistant", reply)
+            speakThen(reply) {
+                if (alarmConversationMode) resumeAfterAssistantSpeak() else restartWakeWordEngine(650)
+            }
+            return
+        }
+
         // After an alarm interrupt, the first reply is routed straight to Gemini with the
         // saved alarm message and recent history, so it responds as a continuation.
         if (alarmConversationPending) {
@@ -1400,15 +1425,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             addConversationMessage("user", text)
             addConversationMessage("assistant", reply)
             speakThen(reply) { restartWakeWordEngine(500) }
-            return
-        }
-
-        val callTarget = extractCallContactTarget(text)
-        if (callTarget != null) {
-            val reply = callContactByName(callTarget)
-            addConversationMessage("user", text)
-            addConversationMessage("assistant", reply)
-            speakThen(reply) { restartWakeWordEngine(650) }
             return
         }
 
