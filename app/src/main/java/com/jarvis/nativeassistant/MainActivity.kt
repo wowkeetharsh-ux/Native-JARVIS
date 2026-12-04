@@ -15,7 +15,6 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +29,7 @@ import android.widget.Button
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.Spinner
+import android.widget.SeekBar
 import android.widget.EditText
 import android.text.InputType
 import android.widget.LinearLayout
@@ -40,7 +40,6 @@ import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
-import java.io.File
 import org.json.JSONArray
 
 class MainActivity : Activity() {
@@ -50,7 +49,6 @@ class MainActivity : Activity() {
     private lateinit var micButton: TextView
     private var testTts: TextToSpeech? = null
     private var voiceSettingsTts: TextToSpeech? = null
-    private var voicePreviewPlayer: MediaPlayer? = null
     private var alarmListContainer: LinearLayout? = null
     private var receiverRegistered = false
     private var serviceActive = false
@@ -373,274 +371,286 @@ class MainActivity : Activity() {
         val box = column()
         val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
         box.addView(text(
-            "सिर्फ आवाज़ का नाम नहीं: Male/Female character चुनें, sample सुनें, फिर उसे JARVIS की हर spoken reply पर लागू करें।",
+            "सिर्फ आपके फोन में installed TTS engines और voice data इस्तेमाल होंगे। कोई cloud API या paid voice service नहीं।",
             12f, Color.rgb(158, 177, 200), false
         ))
 
-        val modeSpinner = Spinner(this)
-        modeSpinner.adapter = ArrayAdapter(
+        val engineSpinner = Spinner(this)
+        val engineOptions = mutableListOf<TextToSpeech.EngineInfo?>()
+        val engineLabels = mutableListOf("System default engine")
+        engineOptions.add(null)
+        engineSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, engineLabels)
+        box.addView(text("PHONE TTS ENGINE", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(engineSpinner, LinearLayout.LayoutParams(-1, dp(50)))
+
+        val languageSpinner = Spinner(this)
+        languageSpinner.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Android device voice • Offline", "ElevenLabs natural character voice • Internet")
+            listOf("Hindi voices", "English voices", "All languages")
         )
-        box.addView(text("VOICE ENGINE", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
-        box.addView(modeSpinner, LinearLayout.LayoutParams(-1, dp(50)))
-        modeSpinner.setSelection(if (prefs.getString(JarvisService.PREF_TTS_MODE, "device") == "elevenlabs") 1 else 0)
+        box.addView(text("LANGUAGE", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 8, bottom = 4))
+        box.addView(languageSpinner, LinearLayout.LayoutParams(-1, dp(46)))
 
         val genderSpinner = Spinner(this)
         genderSpinner.adapter = ArrayAdapter(
             this, android.R.layout.simple_spinner_dropdown_item,
-            listOf("Male characters", "Female characters", "All voices")
+            listOf("All system voices", "Male (only if engine labels it)", "Female (only if engine labels it)")
         )
-        box.addView(text("CHARACTER TYPE", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 8, bottom = 4))
-        box.addView(genderSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(text("VOICE CHARACTER FILTER", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 8, bottom = 4))
+        box.addView(genderSpinner, LinearLayout.LayoutParams(-1, dp(46)))
 
         val voiceSpinner = Spinner(this)
         voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("Load voices first"))
-        box.addView(text("AVAILABLE VOICES", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 8, bottom = 4))
+        box.addView(text("INSTALLED VOICES", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 8, bottom = 4))
         box.addView(voiceSpinner, LinearLayout.LayoutParams(-1, dp(50)))
-        val state = text("ElevenLabs API key server पर configure होने के बाद असली male/female voice catalogue दिखेगा।", 11f, Color.rgb(158, 177, 200), false)
+        val state = text("फोन के TTS engines की सूची पढ़ी जा रही है…", 11f, Color.rgb(158, 177, 200), false)
         box.addView(state, marginParams(top = 7))
 
-        val localVoices = mutableListOf<Voice>()
-        val cloudVoices = mutableListOf<AssistantBackendClient.CloudVoice>()
-        var loadedMode = -1
-        var loading = false
+        val pitchLabel = text("", 11f, Color.WHITE, true)
+        box.addView(pitchLabel, marginParams(top = 10))
+        val pitchSeek = SeekBar(this).apply {
+            max = 18
+            progress = (((prefs.getFloat(JarvisService.PREF_TTS_PITCH, 1.0f) - 0.6f) / 0.05f).toInt()).coerceIn(0, 18)
+        }
+        box.addView(pitchSeek, LinearLayout.LayoutParams(-1, dp(40)))
+        val rateLabel = text("", 11f, Color.WHITE, true)
+        box.addView(rateLabel, marginParams(top = 4))
+        val rateSeek = SeekBar(this).apply {
+            max = 12
+            progress = (((prefs.getFloat(JarvisService.PREF_TTS_RATE, 1.0f) - 0.7f) / 0.05f).toInt()).coerceIn(0, 12)
+        }
+        box.addView(rateSeek, LinearLayout.LayoutParams(-1, dp(40)))
+        fun pitchValue() = 0.6f + pitchSeek.progress * 0.05f
+        fun rateValue() = 0.7f + rateSeek.progress * 0.05f
+        fun updateSliders() {
+            pitchLabel.text = "VOICE PITCH: " + String.format(Locale.US, "%.2f", pitchValue()) +
+                if (pitchValue() < 0.95f) " • lower/deeper tone (not a new male character)" else " • normal / higher"
+            rateLabel.text = "SPEAKING SPEED: " + String.format(Locale.US, "%.2f", rateValue())
+        }
+        pitchSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = updateSliders()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        rateSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = updateSliders()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        updateSliders()
 
-        lateinit var loadButton: TextView
-        loadButton = actionButton("LOAD AVAILABLE VOICES", false) {
-            if (loading) return@actionButton
-            val isCloud = modeSpinner.selectedItemPosition == 1
-            if (isCloud) {
-                loading = true
-                state.text = "ElevenLabs voice library लोड हो रही है…"
-                loadButton.isEnabled = false
-                val endpoint = JarvisAiSettings.endpoint(this)
-                val token = JarvisAiSettings.token(this)
-                val gender = when (genderSpinner.selectedItemPosition) {
-                    0 -> "male"
-                    1 -> "female"
-                    else -> "all"
-                }
-                Thread({
-                    try {
-                        val voices = AssistantBackendClient.getElevenLabsVoices(endpoint, token, gender)
-                        runOnUiThread {
-                            cloudVoices.clear()
-                            cloudVoices.addAll(voices)
-                            val labels = voices.map { voice ->
-                                val genderLabel = when (voice.gender) {
-                                    "male" -> "MALE"
-                                    "female" -> "FEMALE"
-                                    else -> "VOICE"
-                                }
-                                val details = listOf(voice.accent, voice.age, voice.description.take(72))
-                                    .filter { it.isNotBlank() }.joinToString(" • ")
-                                val langs = if (voice.languages.isEmpty()) "" else voice.languages.take(4).joinToString(", ")
-                                voice.name + "  •  " + genderLabel +
-                                    (if (details.isBlank()) "" else " • " + details) +
-                                    (if (langs.isBlank()) "" else " • Languages: " + langs)
-                            }.ifEmpty { listOf("इस filter में कोई voice नहीं मिली") }
-                            voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-                            loadedMode = 1
-                            loading = false
-                            loadButton.isEnabled = true
-                            state.text = if (voices.isEmpty()) {
-                                "कोई voice नहीं मिली। Gender filter बदलकर फिर load करें।"
-                            } else {
-                                voices.size.toString() + " ElevenLabs " + gender + " voices मिलीं। हर voice का preview सुनकर चुनें।"
-                            }
-                        }
-                    } catch (e: Exception) {
-                        runOnUiThread {
-                            loading = false
-                            loadButton.isEnabled = true
-                            state.text = "Voice library error: " + (e.message ?: "Unknown error") +
-                                "\nRender Environment में ELEVENLABS_API_KEY जोड़ना होगा।"
-                        }
-                    }
-                }, "Jarvis-Load-Cloud-Voices").start()
-            } else {
-                val engine = voiceSettingsTts
-                if (engine == null) {
-                    state.text = "Android TTS engine अभी शुरू हो रहा है। थोड़ी देर बाद Load दबाएँ।"
-                    return@actionButton
-                }
-                val all = engine.voices.orEmpty()
-                    .filter { it.locale.language == "hi" || it.locale.language == "en" }
-                    .sortedWith(compareBy<Voice>({ it.locale.language }, { it.name }))
-                localVoices.clear()
-                localVoices.addAll(all)
-                val labels = all.map { voice ->
-                    val lang = voice.locale.getDisplayName(Locale.getDefault())
-                    val rawName = voice.name.lowercase(Locale.ROOT)
-                    val gender = when {
-                        rawName.contains("female") -> "FEMALE"
-                        rawName.contains("male") -> "MALE"
-                        else -> "DEVICE VOICE"
-                    }
-                    lang + " • " + gender + " • " + voice.quality.let { if (it >= Voice.QUALITY_HIGH) "High quality" else "Standard" }
-                }.ifEmpty { listOf("No Hindi/English voices installed") }
-                voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
-                loadedMode = 0
-                state.text = if (all.isEmpty()) "Android में Hindi/English voice data install करें।" else
-                    all.size.toString() + " device voices मिलीं। Device TTS का gender metadata सीमित हो सकता है।"
+        val availableVoices = mutableListOf<Voice>()
+        var activeEnginePackage = ""
+        var loadedEnginePackage = ""
+        var shownVoices = mutableListOf<Voice>()
+        var engineListLoaded = false
+
+        fun voiceGender(voice: Voice): String {
+            val metadata = (voice.name + " " + voice.features.joinToString(" ")).lowercase(Locale.ROOT)
+            return when {
+                Regex("""(^|[^a-z])female([^a-z]|$)""").containsMatchIn(metadata) -> "female"
+                Regex("""(^|[^a-z])male([^a-z]|$)""").containsMatchIn(metadata) -> "male"
+                else -> "unknown"
             }
         }
-        box.addView(loadButton, marginParams(top = 9))
 
-        modeSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+        fun renderVoiceList() {
+            val langMode = languageSpinner.selectedItemPosition
+            val genderMode = genderSpinner.selectedItemPosition
+            val filtered = availableVoices.filter { voice ->
+                val languageOk = when (langMode) {
+                    0 -> voice.locale.language == "hi"
+                    1 -> voice.locale.language == "en"
+                    else -> true
+                }
+                val gender = voiceGender(voice)
+                val genderOk = when (genderMode) {
+                    1 -> gender == "male"
+                    2 -> gender == "female"
+                    else -> true
+                }
+                languageOk && genderOk
+            }.sortedWith(compareBy<Voice>({ it.locale.displayName }, { it.name }))
+            shownVoices = filtered.toMutableList()
+            val labels = filtered.map { voice ->
+                val gender = when (voiceGender(voice)) {
+                    "male" -> "MALE"
+                    "female" -> "FEMALE"
+                    else -> "GENDER NOT PROVIDED"
+                }
+                val quality = if (voice.quality >= Voice.QUALITY_HIGH) "High quality" else "Standard"
+                voice.locale.displayName + " • " + gender + " • " + voice.name + " • " + quality
+            }.ifEmpty {
+                listOf(if (genderMode == 1 || genderMode == 2)
+                    "इस engine ने gender label वाली voice नहीं दी। All system voices चुनें और sample सुनें।"
+                else "इस भाषा के लिए कोई installed voice नहीं मिली। Voice data install करें।")
+            }
+            voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+            val savedHi = prefs.getString(JarvisService.PREF_TTS_VOICE_HI, "").orEmpty()
+            val savedEn = prefs.getString(JarvisService.PREF_TTS_VOICE_EN, "").orEmpty()
+            val saved = if (langMode == 1) savedEn else savedHi
+            val savedIndex = filtered.indexOfFirst { it.name == saved }
+            if (savedIndex >= 0) voiceSpinner.setSelection(savedIndex)
+            state.text = if (filtered.isEmpty()) {
+                "इस filter में matching voice नहीं मिली। Android सभी engines के लिए gender label देना अनिवार्य नहीं करता।"
+            } else {
+                filtered.size.toString() + " installed voice(s) मिलीं। हर आवाज़ का sample सुनें, फिर Save करें।"
+            }
+        }
+
+        fun loadEngine(enginePackage: String) {
+            if (activeEnginePackage == enginePackage && voiceSettingsTts != null && loadedEnginePackage == enginePackage) {
+                renderVoiceList()
+                return
+            }
+            voiceSettingsTts?.stop()
+            voiceSettingsTts?.shutdown()
+            voiceSettingsTts = null
+            activeEnginePackage = enginePackage
+            loadedEnginePackage = ""
+            state.text = "Selected phone TTS engine load हो रहा है…"
+            val listener = TextToSpeech.OnInitListener { result ->
+                window.decorView.post {
+                    val tts = voiceSettingsTts
+                    if (activeEnginePackage != enginePackage || tts == null) return@post
+                    if (result != TextToSpeech.SUCCESS) {
+                        state.text = "यह TTS engine शुरू नहीं हुआ। System default engine चुनें।"
+                        loadedEnginePackage = ""
+                        return@post
+                    }
+                    loadedEnginePackage = enginePackage
+                    availableVoices.clear()
+                    availableVoices.addAll(tts.voices.orEmpty())
+                    renderVoiceList()
+                    if (availableVoices.isEmpty()) {
+                        state.text = "इस engine ने voice data नहीं दी। Android TTS settings में voice data install करें।"
+                    }
+                }
+            }
+            voiceSettingsTts = if (enginePackage.isBlank()) TextToSpeech(this, listener)
+            else TextToSpeech(this, listener, enginePackage)
+        }
+
+        fun loadInstalledEngines(tts: TextToSpeech) {
+            engineOptions.clear()
+            engineOptions.add(null)
+            engineOptions.addAll(tts.engines.orEmpty().sortedBy { it.label.toString() })
+            engineLabels.clear()
+            engineLabels.add("System default engine")
+            engineOptions.drop(1).forEach { info ->
+                if (info != null) engineLabels.add(info.label.toString() + " • " + info.name)
+            }
+            engineSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, engineLabels.toList())
+            val savedPackage = prefs.getString(JarvisService.PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
+            val savedIndex = engineOptions.indexOfFirst { it?.name == savedPackage }.let { if (it < 0) 0 else it }
+            engineSpinner.setSelection(savedIndex)
+            engineListLoaded = true
+            state.text = engineLabels.size.toString() + " installed TTS engine option(s) found. Select an engine and load its voices."
+        }
+
+        voiceSettingsTts = TextToSpeech(this) { result ->
+            window.decorView.post {
+                val tts = voiceSettingsTts
+                if (result == TextToSpeech.SUCCESS && tts != null && !engineListLoaded) {
+                    loadInstalledEngines(tts)
+                } else if (result != TextToSpeech.SUCCESS) {
+                    state.text = "Android TTS initialize नहीं हुआ। Voice data install करके फिर खोलें।"
+                }
+            }
+        }
+
+        engineSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                loadedMode = -1
-                voiceSpinner.adapter = ArrayAdapter(
-                    this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                    listOf(if (position == 1) "Load ElevenLabs characters" else "Load device voices")
-                )
-                state.text = if (position == 1) {
-                    "Online natural voice mode: internet और Render में ELEVENLABS_API_KEY जरूरी है।"
-                } else {
-                    "Offline device voice mode: आपके Android TTS में installed आवाज़ें ही उपलब्ध होंगी।"
-                }
+                loadedEnginePackage = ""
+                val engine = engineOptions.getOrNull(position)
+                state.text = "Selected engine: " + (engine?.label?.toString() ?: "System default")
             }
         }
-
+        languageSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (loadedEnginePackage == activeEnginePackage) renderVoiceList()
+            }
+        }
         genderSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                if (modeSpinner.selectedItemPosition == 1) loadedMode = -1
+                if (loadedEnginePackage == activeEnginePackage) renderVoiceList()
             }
         }
+
+        box.addView(actionButton("LOAD SELECTED ENGINE VOICES", false) {
+            if (!engineListLoaded) {
+                state.text = "Installed engine list अभी लोड हो रही है।"
+                return@actionButton
+            }
+            val packageName = engineOptions.getOrNull(engineSpinner.selectedItemPosition)?.name.orEmpty()
+            loadEngine(packageName)
+        }, marginParams(top = 8))
 
         box.addView(actionButton("PREVIEW SELECTED VOICE", false) {
-            if (loadedMode != modeSpinner.selectedItemPosition) {
-                Toast.makeText(this, "पहले LOAD AVAILABLE VOICES दबाएँ।", Toast.LENGTH_LONG).show()
+            if (loadedEnginePackage != activeEnginePackage || voiceSettingsTts == null) {
+                Toast.makeText(this, "पहले LOAD SELECTED ENGINE VOICES दबाएँ।", Toast.LENGTH_LONG).show()
                 return@actionButton
             }
-            if (modeSpinner.selectedItemPosition == 1) {
-                val choice = cloudVoices.getOrNull(voiceSpinner.selectedItemPosition)
-                if (choice == null) {
-                    state.text = "पहले Male/Female list से एक voice चुनें।"
-                    return@actionButton
-                }
-                state.text = choice.name + " का preview तैयार हो रहा है…"
-                val preview = choice.previewUrl
-                if (preview.isNotBlank()) {
-                    try {
-                        voicePreviewPlayer?.release()
-                        voicePreviewPlayer = MediaPlayer().apply {
-                            setDataSource(preview)
-                            setOnPreparedListener {
-                                it.start()
-                                state.text = "अब सुनें: " + choice.name + " • " + choice.gender
-                            }
-                            setOnCompletionListener { it.release(); voicePreviewPlayer = null }
-                            setOnErrorListener { mp, what, extra ->
-                                mp.release()
-                                voicePreviewPlayer = null
-                                state.text = "Preview URL नहीं चला। Sample generation try करें।"
-                                true
-                            }
-                            prepareAsync()
-                        }
-                    } catch (e: Exception) {
-                        state.text = "Preview error: " + (e.message ?: "Audio error")
-                    }
-                } else {
-                    Thread({
-                        val file = File(cacheDir, "voice_preview_" + System.nanoTime() + ".mp3")
-                        try {
-                            AssistantBackendClient.synthesizeElevenLabs(
-                                JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
-                                "नमस्ते बॉस। मैं आपका JARVIS हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?",
-                                choice.voiceId, file
-                            )
-                            runOnUiThread {
-                                try {
-                                    voicePreviewPlayer?.release()
-                                    voicePreviewPlayer = MediaPlayer().apply {
-                                        setDataSource(file.absolutePath)
-                                        setOnPreparedListener { player ->
-                                            player.start()
-                                            state.text = "अब सुनें: " + choice.name
-                                        }
-                                        setOnCompletionListener { it.release(); voicePreviewPlayer = null; file.delete() }
-                                        prepareAsync()
-                                    }
-                                } catch (e: Exception) {
-                                    file.delete()
-                                    state.text = "Preview playback error: " + (e.message ?: "Audio error")
-                                }
-                            }
-                        } catch (e: Exception) {
-                            file.delete()
-                            runOnUiThread { state.text = "Preview error: " + (e.message ?: "ElevenLabs error") }
-                        }
-                    }, "Jarvis-Voice-Preview").start()
-                }
-            } else {
-                val choice = localVoices.getOrNull(voiceSpinner.selectedItemPosition)
-                val engine = voiceSettingsTts
-                if (choice == null || engine == null) {
-                    state.text = "पहले device voice load करें।"
-                    return@actionButton
-                }
-                try {
-                    engine.stop()
-                    engine.setVoice(choice)
-                    engine.setLanguage(choice.locale)
-                    val sample = if (choice.locale.language == "hi") "नमस्ते बॉस। मैं आपका जार्विस हूँ।" else "Hello Boss. I am your JARVIS assistant."
-                    engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "jarvis-device-voice-preview")
-                    state.text = "अब सुनें: " + choice.locale.displayName + " • " + choice.name
-                } catch (e: Exception) {
-                    state.text = "Device voice preview error: " + (e.message ?: "TTS error")
-                }
+            val voice = shownVoices.getOrNull(voiceSpinner.selectedItemPosition)
+            if (voice == null) {
+                Toast.makeText(this, "पहले सूची में से voice चुनें।", Toast.LENGTH_LONG).show()
+                return@actionButton
             }
-        }, marginParams(top = 9))
+            try {
+                val tts = voiceSettingsTts ?: return@actionButton
+                tts.stop()
+                tts.setLanguage(voice.locale)
+                tts.setVoice(voice)
+                tts.setPitch(pitchValue())
+                tts.setSpeechRate(rateValue())
+                val sample = if (voice.locale.language == "hi")
+                    "नमस्ते बॉस। मैं आपका जार्विस हूँ। बताइए, मैं आपकी क्या मदद कर सकता हूँ?"
+                else "Hello Boss. I am your JARVIS assistant. How can I help you?"
+                tts.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "jarvis-native-voice-preview")
+                state.text = "अब सुनें: " + voice.locale.displayName + " • " + voice.name
+            } catch (e: Exception) {
+                state.text = "Voice preview नहीं चल सकी: " + (e.message ?: "TTS error")
+            }
+        }, marginParams(top = 8))
 
         box.addView(actionButton("SAVE AS JARVIS DEFAULT VOICE", true) {
-            if (loadedMode != modeSpinner.selectedItemPosition) {
-                Toast.makeText(this, "पहले voice list load करें।", Toast.LENGTH_LONG).show()
+            if (loadedEnginePackage != activeEnginePackage || voiceSettingsTts == null) {
+                Toast.makeText(this, "पहले engine की voices load करें।", Toast.LENGTH_LONG).show()
                 return@actionButton
             }
-            if (modeSpinner.selectedItemPosition == 1) {
-                val choice = cloudVoices.getOrNull(voiceSpinner.selectedItemPosition)
-                if (choice == null) {
-                    Toast.makeText(this, "पहले ElevenLabs voice चुनें।", Toast.LENGTH_LONG).show()
-                    return@actionButton
-                }
-                prefs.edit()
-                    .putString(JarvisService.PREF_TTS_MODE, "elevenlabs")
-                    .putString(JarvisService.PREF_ELEVEN_VOICE_ID, choice.voiceId)
-                    .putString("elevenlabs_voice_name", choice.name)
-                    .apply()
-                state.text = "Saved: " + choice.name + " • " + choice.gender + ". अब JARVIS replies इसी voice में बोलेंगी।"
-            } else {
-                val choice = localVoices.getOrNull(voiceSpinner.selectedItemPosition)
-                if (choice == null) {
-                    Toast.makeText(this, "पहले device voice चुनें।", Toast.LENGTH_LONG).show()
-                    return@actionButton
-                }
-                prefs.edit()
-                    .putString(JarvisService.PREF_TTS_MODE, "device")
-                    .putString(JarvisService.PREF_TTS_VOICE, choice.name)
-                    .remove(JarvisService.PREF_ELEVEN_VOICE_ID)
-                    .apply()
-                state.text = "Saved: " + choice.locale.displayName + ". JARVIS अब device voice इस्तेमाल करेगा।"
+            val voice = shownVoices.getOrNull(voiceSpinner.selectedItemPosition)
+            if (voice == null) {
+                Toast.makeText(this, "पहले installed voice चुनें।", Toast.LENGTH_LONG).show()
+                return@actionButton
             }
-            Toast.makeText(this, "JARVIS की नई default voice सेव हो गई।", Toast.LENGTH_LONG).show()
-        }, marginParams(top = 9))
+            val selectedPackage = voiceSettingsTts?.defaultEngine ?: activeEnginePackage
+            val editor = prefs.edit()
+                .putString(JarvisService.PREF_TTS_ENGINE_PACKAGE, selectedPackage)
+                .putFloat(JarvisService.PREF_TTS_PITCH, pitchValue())
+                .putFloat(JarvisService.PREF_TTS_RATE, rateValue())
+            if (voice.locale.language == "hi") editor.putString(JarvisService.PREF_TTS_VOICE_HI, voice.name)
+            if (voice.locale.language == "en") editor.putString(JarvisService.PREF_TTS_VOICE_EN, voice.name)
+            editor.apply()
+            Toast.makeText(this, "Phone की selected voice सेव हो गई। JARVIS Voice Core restart करें।", Toast.LENGTH_LONG).show()
+            state.text = "Saved: " + voice.locale.displayName + " • " + voice.name +
+                ". Voice Core restart करने के बाद यह JARVIS replies और spoken alarms में लगेगी।"
+        }, marginParams(top = 8))
 
-        voiceSettingsTts = TextToSpeech(this) { result ->
-            runOnUiThread {
-                if (result == TextToSpeech.SUCCESS) {
-                    state.text = "Voice settings ready. पहले Voice Engine और Character Type चुनें।"
-                } else {
-                    state.text = "Android TTS initialize नहीं हुआ। ElevenLabs cloud voice फिर भी अलग से काम कर सकती है।"
+        box.addView(actionButton("INSTALL / UPDATE PHONE VOICE DATA", false) {
+            try {
+                startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+            } catch (e: Exception) {
+                state.text = "Voice data installer उपलब्ध नहीं। Android Settings में Text-to-speech output खोलें।"
+                try { startActivity(Intent("com.android.settings.TTS_SETTINGS")) } catch (_: Exception) {
+                    startActivity(Intent(Settings.ACTION_SETTINGS))
                 }
             }
-        }
+        }, marginParams(top = 8))
         box.addView(text(
-            "ElevenLabs mode में JARVIS की spoken replies internet के जरिए चुने हुए character voice से बनेंगी। इससे API usage/credits खर्च होंगे। Internet न हो तो JARVIS device voice पर fallback करेगा।",
+            "महत्वपूर्ण: Android का standard Voice API हर voice का male/female gender field नहीं देता। इसलिए Male/Female filter तभी result दिखाएगा जब installed engine अपने voice name/features में gender बताए। All voices में sample सुनकर सही character चुनें। Pitch कम करने से आवाज़ भारी लगेगी, लेकिन वह नया male character नहीं बनती।",
             10f, Color.rgb(132, 154, 180), false
         ), marginParams(top = 10))
         return box
@@ -992,9 +1002,6 @@ class MainActivity : Activity() {
         voiceSettingsTts?.stop()
         voiceSettingsTts?.shutdown()
         voiceSettingsTts = null
-        try { voicePreviewPlayer?.stop() } catch (_: Exception) {}
-        try { voicePreviewPlayer?.release() } catch (_: Exception) {}
-        voicePreviewPlayer = null
         super.onDestroy()
     }
 
