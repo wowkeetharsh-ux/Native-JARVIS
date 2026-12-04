@@ -57,7 +57,8 @@ internal object AssistantBackendClient {
         val accent: String,
         val age: String,
         val description: String,
-        val previewUrl: String
+        val previewUrl: String,
+        val languages: List<String>
     )
 
     fun getElevenLabsVoices(endpoint: String, clientToken: String, gender: String): List<CloudVoice> {
@@ -92,7 +93,12 @@ internal object AssistantBackendClient {
                     accent = item.optString("accent", ""),
                     age = item.optString("age", ""),
                     description = item.optString("description", ""),
-                    previewUrl = item.optString("previewUrl", "")
+                    previewUrl = item.optString("previewUrl", ""),
+                    languages = item.optJSONArray("languages")?.let { array ->
+                        (0 until array.length()).mapNotNull { i ->
+                            array.optJSONObject(i)?.optString("language")?.takeIf { it.isNotBlank() }
+                        }
+                    }.orEmpty()
                 )
             }
         } finally {
