@@ -459,6 +459,50 @@ class MainActivity : Activity() {
         return box
     }
 
+    private fun wakeWordsCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "सिर्फ चुने हुए exact wake phrases सुनने की कोशिश होगी। “Stop Jarvis” alarm के समय playback रोकने के लिए हमेशा उपलब्ध रहेगा।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val options = listOf(
+            "Jarvis" to "wake_phrase_jarvis",
+            "Hello Jarvis" to "wake_phrase_hello_jarvis",
+            "Hi Jarvis" to "wake_phrase_hi_jarvis",
+            "Wake up Jarvis" to "wake_phrase_wake_up_jarvis"
+        )
+        val checks = options.map { (label, key) ->
+            CheckBox(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+                isChecked = prefs.getBoolean(key, true)
+            }.also { box.addView(it, marginParams(top = 4)) }
+        }
+        box.addView(actionButton("SAVE WAKE PHRASES", true) {
+            if (checks.none { it.isChecked }) {
+                Toast.makeText(this, "कम से कम एक wake phrase चुनें।", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            val editor = prefs.edit()
+            options.forEachIndexed { index, pair ->
+                editor.putBoolean(pair.second, checks[index].isChecked)
+            }
+            editor.apply()
+            Toast.makeText(this, "Wake phrases सेव हो गए। बदलाव लागू करने के लिए Voice Core restart करें।", Toast.LENGTH_LONG).show()
+        }, marginParams(top = 10))
+        box.addView(text(
+            "False activation कम करने के लिए अब arbitrary transcript में “jarvis” शब्द ढूँढने के बजाय whitelist phrases match होंगे।",
+            10f, Color.rgb(125, 145, 170), false
+        ), marginParams(top = 8))
+        return box
+    }
+
     private fun voiceSettingsCard(): View {
         val box = column()
         val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
