@@ -2207,7 +2207,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
         const val PREF_WAKE_SENSITIVITY = "wake_sensitivity"
         const val PREF_CUSTOM_WAKE_NAMES = "custom_wake_phrases"
-        const val PREF_CUSTOM_WAKE_NAMES = "custom_wake_phrases"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
