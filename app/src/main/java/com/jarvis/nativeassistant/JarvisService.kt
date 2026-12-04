@@ -1011,6 +1011,142 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         speakThen(reply) { restartWakeWordEngine(500) }
     }
 
+
+    private data class ContactPhone(val name: String, val number: String, val primary: Boolean)
+
+    private fun normalizeContactName(value: String): String =
+        stripNukta(value.lowercase(Locale.ROOT))
+            .replace(Regex("[^a-z0-9\\u0900-\\u097f]"), "")
+
+    private fun extractCallContactTarget(spoken: String): String? {
+        val value = canonicalizeCommand(spoken).trim()
+        if (value.isBlank()) return null
+        val patterns = listOf(
+            Regex("""^(?:please\\s+)?(?:call|phone|dial)\\s+(.+)$""", RegexOption.IGNORE_CASE),
+            Regex("""^(.+?)\\s+(?:ko\\s+)?(?:call|phone)\\s*(?:karo|kar|lagao|milao).*$""", RegexOption.IGNORE_CASE),
+            Regex("""^(.+?)\\s+को\\s+(?:कॉल|फोन)\\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल).*$"""),
+            Regex("""^(?:कॉल|फोन)\\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल)\\s+(.+)$"""),
+            Regex("""^(?:कॉल|फोन)\\s+(.+)$""")
+        )
+        val target = patterns.firstNotNullOfOrNull { pattern ->
+            pattern.find(value)?.groupValues?.getOrNull(1)?.trim()
+        } ?: return null
+        val cleaned = target
+            .replace(Regex("""(?i)\\s+(please|now|ko|se|par|पर|को|से|कृपया|अभी|करो|लगाओ)$"""), "")
+            .trim(' ', ',', '.', '!', '?', '।')
+        if (cleaned.isBlank() || cleaned.length > 80 || cleaned.any { it.isDigit() }) return null
+        return cleaned
+    }
+
+    private fun callContactByName(requestedName: String): String {
+        val prefs = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(PREF_DIRECT_CALLS_ENABLED, false)) {
+            return "Hands-free calling चालू नहीं है। Settings में इसे enable करके Contacts और Phone permissions दें।"
+        }
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            return "Contacts permission नहीं मिली। JARVIS Settings में Contacts permission Allow करें।"
+        }
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            return "Phone permission नहीं मिली। JARVIS Settings में Phone permission Allow करें।"
+        }
+
+        val requestedKey = normalizeContactName(requestedName)
+        if (requestedKey.length < 2) return "किस contact को call करना है? पूरा नाम बोलिए।"
+        val contacts = mutableListOf<ContactPhone>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ContactsContract.CommonDataKinds.Phone.IS_PRIMARY
+        )
+        try {
+            contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC"
+            )?.use { cursor ->
+                val nameIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val primaryIndex = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.IS_PRIMARY)
+                while (cursor.moveToNext()) {
+                    val name = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else ""
+                    val number = if (numberIndex >= 0) cursor.getString(numberIndex).orEmpty() else ""
+                    val primary = primaryIndex >= 0 && cursor.getInt(primaryIndex) == 1
+                    if (name.isNotBlank() && number.isNotBlank()) contacts.add(ContactPhone(name, number, primary))
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to read phone contacts", e)
+            return "फोन की contact list पढ़ने में समस्या हुई। Contacts permission जाँचें।"
+        }
+        if (contacts.isEmpty()) return "फोन की contact list खाली है या उसमें कोई phone number सेव नहीं है।"
+
+        val exact = contacts.filter { normalizeContactName(it.name) == requestedKey }
+        val candidates = if (exact.isNotEmpty()) exact else {
+            if (requestedKey.length < 4) emptyList() else contacts.filter {
+                val key = normalizeContactName(it.name)
+                key.startsWith(requestedKey) ||
+                    (requestedKey.length >= 5 && key.length >= 5 && levenshteinDistance(key, requestedKey) <= 1)
+            }
+        }
+        if (candidates.isEmpty()) return "$requestedName नाम का contact नहीं मिला। नाम फिर से बोलिए।"
+
+        val byContact = candidates.distinctBy { normalizeContactName(it.name) }
+        if (byContact.size > 1) {
+            val names = byContact.take(3).joinToString(", ") { it.name }
+            return "$requestedName से मिलते-जुलते कई contacts मिले: $names। पूरा नाम बोलिए।"
+        }
+        val contactName = byContact.first().name
+        val phoneOptions = candidates.filter { normalizeContactName(it.name) == normalizeContactName(contactName) }
+            .distinctBy { it.number.filter(Char::isDigit) }
+        val selected = when {
+            phoneOptions.size == 1 -> phoneOptions.first()
+            phoneOptions.count { it.primary } == 1 -> phoneOptions.first { it.primary }
+            else -> return "$contactName के कई phone numbers सेव हैं। पहले contact में एक primary number चुनें या number स्पष्ट करें।"
+        }
+        val digits = selected.number.filter(Char::isDigit)
+        if (digits.length !in 7..15 || PhoneNumberUtils.isEmergencyNumber(digits)) {
+            return "$contactName का नंबर सुरक्षित रूप से call करने योग्य नहीं है।"
+        }
+        return try {
+            val telecom = getSystemService(TelecomManager::class.java)
+                ?: return "इस डिवाइस पर Phone calling service उपलब्ध नहीं है।"
+            telecom.placeCall(Uri.fromParts("tel", selected.number.trim(), null), Bundle())
+            val response = "जी, $contactName को कॉल लगा रहा हूँ।"
+            addConversationMessage("user", "Call contact: $contactName")
+            addConversationMessage("assistant", response)
+            response
+        } catch (e: SecurityException) {
+            Log.e(TAG, "Direct call permission was rejected", e)
+            "सीधे call करने की Phone permission Android ने नहीं दी। Settings में Phone permission Allow करें।"
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not place contact call", e)
+            "$contactName को call नहीं लग सकी। Phone app और SIM जाँचें।"
+        }
+    }
+
+    private fun levenshteinDistance(left: String, right: String): Int {
+        if (left == right) return 0
+        if (left.isEmpty()) return right.length
+        if (right.isEmpty()) return left.length
+        var previous = IntArray(right.length + 1) { it }
+        for (i in left.indices) {
+            val current = IntArray(right.length + 1)
+            current[0] = i + 1
+            for (j in right.indices) {
+                val cost = if (left[i] == right[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    previous[j] + cost
+                )
+            }
+            previous = current
+        }
+        return previous[right.length]
+    }
+
     /**
      * Execute only a strict local allow-list. The model can suggest an intent, but it never
      * receives Android permissions and cannot launch arbitrary URLs or perform hidden sends/calls.
