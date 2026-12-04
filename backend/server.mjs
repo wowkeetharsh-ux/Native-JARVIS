@@ -9,6 +9,10 @@ const ELEVENLABS_MODEL_ID = process.env.ELEVENLABS_MODEL_ID || "eleven_multiling
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
 const MAX_BODY = 16 * 1024;
 const requestsByIp = new Map();
+const voiceRequestsByIp = new Map();
+let voiceDailyWindow = new Date().toISOString().slice(0, 10);
+let voiceDailyRequestCount = 0;
+const VOICE_DAILY_REQUEST_LIMIT = Math.max(1, Number(process.env.JARVIS_VOICE_DAILY_REQUEST_LIMIT || 300));
 let dailyWindow = new Date().toISOString().slice(0, 10);
 let dailyRequestCount = 0;
 const DAILY_REQUEST_LIMIT = Math.max(1, Number(process.env.JARVIS_DAILY_REQUEST_LIMIT || 100));
@@ -86,6 +90,24 @@ function rateAllowed(req) {
   return true;
 }
 
+function voiceRateAllowed(req) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (today !== voiceDailyWindow) {
+    voiceDailyWindow = today;
+    voiceDailyRequestCount = 0;
+    voiceRequestsByIp.clear();
+  }
+  if (voiceDailyRequestCount >= VOICE_DAILY_REQUEST_LIMIT) return false;
+  const ip = req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const recent = (voiceRequestsByIp.get(ip) || []).filter((t) => now - t < 60_000);
+  if (recent.length >= 15) return false;
+  recent.push(now);
+  voiceRequestsByIp.set(ip, recent);
+  voiceDailyRequestCount++;
+  return true;
+}
+
 async function readJson(req) {
   let size = 0;
   const chunks = [];
@@ -119,7 +141,7 @@ const server = http.createServer(async (req, res) => {
   if (isVoiceList || isVoiceSynthesis) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
     if (!ELEVENLABS_API_KEY) return send(res, 503, { error: "ELEVENLABS_API_KEY is not configured on the backend." });
-    if (!rateAllowed(req)) return send(res, 429, { error: "Voice request limit reached. Try again shortly." });
+    if (!voiceRateAllowed(req)) return send(res, 429, { error: "Voice request limit reached. Try again shortly." });
     try {
       if (isVoiceList) {
         const parsedUrl = new URL(req.url, "http://localhost");
