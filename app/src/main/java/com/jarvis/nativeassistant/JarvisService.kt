@@ -329,7 +329,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             !Regex("(?m)^" + Regex.escape(word) + "\\s").containsMatchIn(existing)
         }
         if (additions.isNotEmpty()) {
-            dictionary.appendText("\\n" + additions.joinToString("\\n") + "\\n")
+            dictionary.appendText("\n" + additions.joinToString("\n") + "\n")
         }
     }
 
@@ -369,7 +369,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         if (phrases.isEmpty()) phrases.add("jarvis /1e-27/")
         val file = File(filesDir, "jarvis-wake-keywords.list")
-        file.writeText(phrases.distinct().joinToString("\\n", postfix = "\\n"))
+        file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
         return file
     }
 
