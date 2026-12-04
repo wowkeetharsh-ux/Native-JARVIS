@@ -125,7 +125,14 @@ class JarvisAlarmPlaybackService : Service() {
                 mainHandler.post {
                     pendingAudioPath = ""
                     deleteAudioWhenDone = false
-                    startLocalSpeech()
+                    val alert = Notification.Builder(this, CHANNEL_ID)
+                        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                        .setContentTitle("JARVIS • ElevenLabs voice unavailable")
+                        .setContentText("Alarm voice बनाने में समस्या हुई। चुनी हुई voice नहीं चली।")
+                        .setAutoCancel(true)
+                        .build()
+                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID + 1, alert)
+                    stopSelf()
                 }
             }
         }, "Jarvis-Alarm-ElevenLabs").start()
