@@ -93,7 +93,9 @@ internal object AssistantIntentRouter {
             return Route(Kind.DEVICE_SETTINGS, "wifi", q)
         }
         if (q.contains("bluetooth") || q.contains("ब्लूटूथ")) {
-            return Route(Kind.DEVICE_SETTINGS, "bluetooth", q)
+            val turnOn = listOf("on", "enable", "चालू", "ऑन", "कर दो").any { q.contains(it) }
+            val turnOff = listOf("off", "disable", "बंद", "ऑफ").any { q.contains(it) }
+            return Route(Kind.DEVICE_SETTINGS, if (turnOn) "bluetooth_on" else if (turnOff) "bluetooth_off" else "bluetooth", q)
         }
         if (q.contains("airplane") || q.contains("एयरप्लेन") || q.contains("हवाई जहाज")) {
             return Route(Kind.DEVICE_SETTINGS, "airplane", q)
