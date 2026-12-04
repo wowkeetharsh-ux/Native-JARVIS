@@ -290,7 +290,7 @@ class MainActivity : Activity() {
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
-            "Wake-word detection फोन पर local चलता है। Hindi और English commands Android Speech Services पहचानता है। AI backend configured होने पर voice transcripts और recent conversation turns समझने के लिए server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Calls और WhatsApp messages भेजने से पहले confirmation माँगी जाती है।",
+            "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Hands-free contact calling केवल Settings में enable करने और Contacts + Phone permissions देने के बाद चालू होगी; WhatsApp message भेजने से पहले user को Send दबाना होगा।",
             11f, Color.rgb(125, 145, 170), false
         )
         foot.setPadding(dp(2), dp(8), dp(2), dp(8))
