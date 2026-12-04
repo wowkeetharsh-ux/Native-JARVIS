@@ -8,11 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Build
 import android.os.IBinder
-import android.os.Handler
-import android.os.Looper
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -28,7 +25,6 @@ class JarvisAlarmPlaybackService : Service() {
     private var deleteAudioWhenDone = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -74,18 +70,7 @@ class JarvisAlarmPlaybackService : Service() {
             Log.w(TAG, "Alarm wake lock unavailable", e)
         }
 
-        if (pendingAudioPath.isNotBlank()) {
-            playAttachedAudio()
-        } else {
-            val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
-            val voiceMode = profile.getString(JarvisService.PREF_TTS_MODE, "device").orEmpty()
-            val voiceId = profile.getString(JarvisService.PREF_ELEVEN_VOICE_ID, "").orEmpty()
-            if (voiceMode == "elevenlabs" && voiceId.isNotBlank()) {
-                prepareElevenLabsAlarm(voiceId)
-            } else {
-                startLocalSpeech()
-            }
-        }
+        if (pendingAudioPath.isNotBlank()) playAttachedAudio() else startLocalSpeech()
         return START_NOT_STICKY
     }
 
@@ -93,49 +78,21 @@ class JarvisAlarmPlaybackService : Service() {
         if (ready) {
             speakPending()
         } else if (engine == null) {
-            engine = TextToSpeech(this) { status ->
+            val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+            val enginePackage = profile.getString(JarvisService.PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
+            val listener = TextToSpeech.OnInitListener { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     ready = true
                     configureVoice()
                     speakPending()
-                } else stopSelf()
-            }
-        }
-    }
-
-    private fun prepareElevenLabsAlarm(voiceId: String) {
-        val audioFile = File(cacheDir, "jarvis_alarm_voice_" + System.nanoTime() + ".mp3")
-        Thread({
-            try {
-                AssistantBackendClient.synthesizeElevenLabs(
-                    JarvisAiSettings.endpoint(this),
-                    JarvisAiSettings.token(this),
-                    pendingMessage.ifBlank { "आपका अलार्म बज रहा है।" },
-                    voiceId,
-                    audioFile
-                )
-                mainHandler.post {
-                    pendingAudioPath = audioFile.absolutePath
-                    deleteAudioWhenDone = true
-                    playAttachedAudio()
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ElevenLabs alarm voice failed; falling back to device TTS", e)
-                audioFile.delete()
-                mainHandler.post {
-                    pendingAudioPath = ""
-                    deleteAudioWhenDone = false
-                    val alert = Notification.Builder(this, CHANNEL_ID)
-                        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                        .setContentTitle("JARVIS • ElevenLabs voice unavailable")
-                        .setContentText("Alarm voice बनाने में समस्या हुई। चुनी हुई voice नहीं चली।")
-                        .setAutoCancel(true)
-                        .build()
-                    getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID + 1, alert)
+                } else {
+                    Log.e(TAG, "Selected Android TTS engine could not initialize")
                     stopSelf()
                 }
             }
-        }, "Jarvis-Alarm-ElevenLabs").start()
+            engine = if (enginePackage.isBlank()) TextToSpeech(this, listener)
+            else TextToSpeech(this, listener, enginePackage)
+        }
     }
 
     private fun ensureChannel() {
@@ -192,10 +149,21 @@ class JarvisAlarmPlaybackService : Service() {
         tts.setLanguage(locale)
         val savedName = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
             .getString(JarvisService.PREF_TTS_VOICE, "").orEmpty()
+        val expectedLanguage = if (pendingMessage.any { it.code in 0x0900..0x097F }) "hi" else "en"
+        val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val savedVoice = if (expectedLanguage == "hi") {
+            profile.getString(JarvisService.PREF_TTS_VOICE_HI, "").orEmpty()
+                .ifBlank { savedName }
+        } else {
+            profile.getString(JarvisService.PREF_TTS_VOICE_EN, "").orEmpty()
+                .ifBlank { savedName }
+        }
         val selected = tts.voices?.firstOrNull {
-            it.name == savedName && it.locale.language == locale.language
+            it.name == savedVoice && it.locale.language == expectedLanguage
         }
         if (selected != null) tts.setVoice(selected)
+        tts.setPitch(profile.getFloat(JarvisService.PREF_TTS_PITCH, 1.0f).coerceIn(0.5f, 1.5f))
+        tts.setSpeechRate(profile.getFloat(JarvisService.PREF_TTS_RATE, 1.0f).coerceIn(0.5f, 2.0f))
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) { stopSelf() }
