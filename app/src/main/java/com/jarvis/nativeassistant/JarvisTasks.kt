@@ -65,7 +65,7 @@ internal object JarvisTaskScheduler {
     fun cancel(context: Context, id: Int): TaskItem? {
         val item = load(context).firstOrNull { it.id == id && !it.completed } ?: return null
         cancelPending(context, id)
-        save(context, load(context).map { if (it.id == id) it.copy(completed = true) else it })
+        save(context, load(context).filterNot { it.id == id })
         return item
     }
 
