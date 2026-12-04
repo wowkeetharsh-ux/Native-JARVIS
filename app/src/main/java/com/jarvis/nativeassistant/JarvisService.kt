@@ -11,7 +11,6 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.media.AudioAttributes
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.provider.Settings
@@ -65,7 +64,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var requestedCommandLocale = "hi-IN"
     @Volatile private var torchEnabled = false
     private var tts: TextToSpeech? = null
-    private var cloudSpeechPlayer: MediaPlayer? = null
     private var ttsReady = false
     private var hindiTtsAvailable = false
     private var englishTtsAvailable = false
@@ -137,7 +135,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         startForegroundCompat()
         acquireWakeLock()
 
-        tts = TextToSpeech(this, this)
+        val voicePreferences = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        val selectedEnginePackage = voicePreferences.getString(PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
+        tts = if (selectedEnginePackage.isBlank()) {
+            TextToSpeech(this, this)
+        } else {
+            TextToSpeech(this, this, selectedEnginePackage)
+        }
         initializePocketSphinx()
     }
 
@@ -1367,101 +1371,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         handler.post {
             if (stopped) {
                 after?.invoke()
-                return@post
-            }
-            val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
-            val voiceMode = profile.getString(PREF_TTS_MODE, "device").orEmpty()
-            if (voiceMode == "elevenlabs") {
-                speakWithElevenLabs(personalizedText, after)
             } else if (!ttsReady) {
                 speechQueue.addLast(SpeechRequest(personalizedText, after))
             } else {
                 speakNow(personalizedText, after)
             }
         }
-    }
-
-    private fun speakWithElevenLabs(text: String, after: (() -> Unit)?) {
-        val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
-        val voiceId = profile.getString(PREF_ELEVEN_VOICE_ID, "").orEmpty()
-        val endpoint = JarvisAiSettings.endpoint(this)
-        val token = JarvisAiSettings.token(this)
-        if (voiceId.isBlank()) {
-            sendStatus("स्थिति: ElevenLabs voice नहीं चुनी", "Voice Settings में Male/Female voice चुनकर SAVE करें।")
-            after?.invoke()
-            return
-        }
-        sendStatus("स्थिति: JARVIS natural voice बना रहा है…", "ElevenLabs voice से जवाब तैयार हो रहा है।")
-        Thread({
-            val audioFile = File(cacheDir, "jarvis_voice_" + System.nanoTime() + ".mp3")
-            try {
-                AssistantBackendClient.synthesizeElevenLabs(endpoint, token, text, voiceId, audioFile)
-                handler.post {
-                    if (stopped) {
-                        audioFile.delete()
-                        after?.invoke()
-                        return@post
-                    }
-                    try {
-                        try { cloudSpeechPlayer?.stop() } catch (_: Exception) {}
-                        cloudSpeechPlayer?.release()
-                        val player = MediaPlayer()
-                        cloudSpeechPlayer = player
-                        player.setAudioAttributes(
-                            AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                                .build()
-                        )
-                        player.setDataSource(audioFile.absolutePath)
-                        player.setOnPreparedListener {
-                            if (!stopped) {
-                                sendStatus("स्थिति: JARVIS बोल रहा है", "ElevenLabs natural voice")
-                                it.start()
-                            } else {
-                                it.release()
-                                audioFile.delete()
-                                after?.invoke()
-                            }
-                        }
-                        player.setOnCompletionListener {
-                            it.release()
-                            if (cloudSpeechPlayer === it) cloudSpeechPlayer = null
-                            audioFile.delete()
-                            after?.invoke()
-                        }
-                        player.setOnErrorListener { mp, what, extra ->
-                            Log.e(TAG, "ElevenLabs playback error: " + what + "/" + extra)
-                            mp.release()
-                            if (cloudSpeechPlayer === mp) cloudSpeechPlayer = null
-                            audioFile.delete()
-                            sendStatus("स्थिति: ElevenLabs playback error", "चुनी हुई voice नहीं चल सकी। Device की दूसरी voice नहीं चलाई गई। Voice preview और internet जाँचें।")
-                            after?.invoke()
-                            true
-                        }
-                        player.prepareAsync()
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Could not play ElevenLabs speech", e)
-                        try { cloudSpeechPlayer?.release() } catch (_: Exception) {}
-                        cloudSpeechPlayer = null
-                        audioFile.delete()
-                        sendStatus("स्थिति: ElevenLabs audio playback शुरू नहीं हुआ", e.message ?: "चुनी हुई voice नहीं चल सकी।")
-                        after?.invoke()
-                    }
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "ElevenLabs speech request failed", e)
-                handler.post {
-                    if (!stopped) {
-                        sendStatus("स्थिति: ElevenLabs voice उपलब्ध नहीं", e.message ?: "Cloud voice service error. चुनी हुई character voice नहीं चल सकी।")
-                        after?.invoke()
-                    } else {
-                        audioFile.delete()
-                        after?.invoke()
-                    }
-                }
-            }
-        }, "Jarvis-ElevenLabs-TTS").start()
     }
 
     private fun speakNow(text: String, after: (() -> Unit)?) {
@@ -1493,11 +1408,25 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
         }
         val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
-        val savedVoiceName = profile.getString(PREF_TTS_VOICE, "").orEmpty()
         val expectedLanguage = if (hasHindiText) "hi" else "en"
-        engine.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language == expectedLanguage }?.let {
-            try { engine.setVoice(it) } catch (e: Exception) { Log.w(TAG, "Saved TTS voice could not be selected", e) }
+        val savedVoiceName = if (expectedLanguage == "hi") {
+            profile.getString(PREF_TTS_VOICE_HI, "").orEmpty()
+                .ifBlank { profile.getString(PREF_TTS_VOICE, "").orEmpty() }
+        } else {
+            profile.getString(PREF_TTS_VOICE_EN, "").orEmpty()
+                .ifBlank { profile.getString(PREF_TTS_VOICE, "").orEmpty() }
         }
+        val matchingVoice = engine.voices?.firstOrNull {
+            it.name == savedVoiceName && it.locale.language == expectedLanguage
+        }
+        if (matchingVoice != null) {
+            try { engine.setVoice(matchingVoice) }
+            catch (e: Exception) { Log.w(TAG, "Saved Android TTS voice could not be selected", e) }
+        }
+        val pitch = profile.getFloat(PREF_TTS_PITCH, 1.0f).coerceIn(0.5f, 1.5f)
+        val rate = profile.getFloat(PREF_TTS_RATE, 1.0f).coerceIn(0.5f, 2.0f)
+        engine.setPitch(pitch)
+        engine.setSpeechRate(rate)
         val audioManager = getSystemService(AudioManager::class.java)
         val musicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
         if (musicVolume == 0) {
@@ -1685,9 +1614,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         try { tts?.stop() } catch (_: Exception) {}
         try { tts?.shutdown() } catch (_: Exception) {}
         tts = null
-        try { cloudSpeechPlayer?.stop() } catch (_: Exception) {}
-        try { cloudSpeechPlayer?.release() } catch (_: Exception) {}
-        cloudSpeechPlayer = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
@@ -1720,7 +1646,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_USER_NAME = "user_name"
         const val PREF_USER_TITLE = "preferred_title"
         const val PREF_TTS_VOICE = "tts_voice_name"
-        const val PREF_TTS_MODE = "tts_mode"
-        const val PREF_ELEVEN_VOICE_ID = "elevenlabs_voice_id"
+        const val PREF_TTS_ENGINE_PACKAGE = "tts_engine_package"
+        const val PREF_TTS_VOICE_HI = "tts_voice_hindi"
+        const val PREF_TTS_VOICE_EN = "tts_voice_english"
+        const val PREF_TTS_PITCH = "tts_pitch"
+        const val PREF_TTS_RATE = "tts_speech_rate"
     }
 }
