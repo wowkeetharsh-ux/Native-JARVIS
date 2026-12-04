@@ -559,7 +559,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "सिर्फ चुने हुए exact wake phrases सुनने की कोशिश होगी। “Stop Jarvis” alarm के समय playback रोकने के लिए हमेशा उपलब्ध रहेगा।",
+            "Wake phrases में pronunciation variants और sensitivity दोनों काम करेंगे। Normal default है; ज्यादा sensitive पर गलती से activate होने की संभावना भी बढ़ सकती है।",
             12f, Color.rgb(158, 177, 200), false
         ))
         val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
@@ -567,7 +567,8 @@ class MainActivity : Activity() {
             "Jarvis" to "wake_phrase_jarvis",
             "Hello Jarvis" to "wake_phrase_hello_jarvis",
             "Hi Jarvis" to "wake_phrase_hi_jarvis",
-            "Wake up Jarvis" to "wake_phrase_wake_up_jarvis"
+            "Wake up Jarvis" to "wake_phrase_wake_up_jarvis",
+            "Hey Jarvis" to "wake_phrase_hey_jarvis"
         )
         val checks = options.map { (label, key) ->
             CheckBox(this).apply {
@@ -578,7 +579,36 @@ class MainActivity : Activity() {
                 isChecked = prefs.getBoolean(key, true)
             }.also { box.addView(it, marginParams(top = 4)) }
         }
-        box.addView(actionButton("SAVE WAKE PHRASES", true) {
+        val aliases = CheckBox(this).apply {
+            text = "Jervis / Charvis जैसे pronunciation variants भी पहचानें"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+            isChecked = prefs.getBoolean("wake_phrase_phonetic_aliases", true)
+        }
+        box.addView(aliases, marginParams(top = 8))
+
+        val sensitivityLabel = text("", 11f, Color.WHITE, true)
+        val sensitivity = SeekBar(this).apply {
+            max = 2
+            progress = prefs.getInt(JarvisService.PREF_WAKE_SENSITIVITY, 1).coerceIn(0, 2)
+        }
+        fun updateSensitivityLabel() {
+            sensitivityLabel.text = when (sensitivity.progress) {
+                0 -> "WAKE SENSITIVITY: CONSERVATIVE • कम false triggers, wake phrase थोड़ा साफ़ बोलें"
+                2 -> "WAKE SENSITIVITY: SENSITIVE • जल्दी पकड़ेगा, false activation बढ़ सकती है"
+                else -> "WAKE SENSITIVITY: NORMAL • संतुलित detection"
+            }
+        }
+        sensitivity.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = updateSensitivityLabel()
+            override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+        })
+        updateSensitivityLabel()
+        box.addView(sensitivityLabel, marginParams(top = 12, bottom = 4))
+        box.addView(sensitivity, LinearLayout.LayoutParams(-1, dp(42)))
+        box.addView(actionButton("SAVE WAKE SETTINGS", true) {
             if (checks.none { it.isChecked }) {
                 Toast.makeText(this, "कम से कम एक wake phrase चुनें।", Toast.LENGTH_LONG).show()
                 return@actionButton
@@ -587,12 +617,14 @@ class MainActivity : Activity() {
             options.forEachIndexed { index, pair ->
                 editor.putBoolean(pair.second, checks[index].isChecked)
             }
+            editor.putBoolean("wake_phrase_phonetic_aliases", aliases.isChecked)
+            editor.putInt(JarvisService.PREF_WAKE_SENSITIVITY, sensitivity.progress)
             editor.apply()
-            Toast.makeText(this, "Wake phrases सेव हो गए। बदलाव लागू करने के लिए Voice Core restart करें।", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Wake settings सेव हो गईं। Voice Core restart करें।", Toast.LENGTH_LONG).show()
         }, marginParams(top = 10))
         box.addView(text(
-            "False activation कम करने के लिए अब arbitrary transcript में “jarvis” शब्द ढूँढने के बजाय whitelist phrases match होंगे।",
-            10f, Color.rgb(125, 145, 170), false
+            "Alarm के दौरान “Stop Jarvis”, “Stop alarm” और “Jarvis stop” अलग interrupt phrases रहेंगे।",
+            10f, Color.rgb(125, 190, 170), false
         ), marginParams(top = 8))
         return box
     }
