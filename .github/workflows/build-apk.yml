@@ -82,13 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.8.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.4.8-source/ HEAD -o release/package/Native-JARVIS-2.4.8-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.9.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.4.9-source/ HEAD -o release/package/Native-JARVIS-2.4.9-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.4.8 — INSTALL & SETUP
+          J.A.R.V.I.S 2.4.9 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.4.8.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.4.9.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
           3. Backend URL auto-migrate होकर Oregon service होगा:
              https://jarvis-ai-backend-us.onrender.com
@@ -105,41 +105,41 @@ jobs:
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.4.8-Final.zip JARVIS-2.4.8.apk Native-JARVIS-2.4.8-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.4.9-Final.zip JARVIS-2.4.9.apk Native-JARVIS-2.4.9-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.8-APK
-          path: release/package/JARVIS-2.4.8.apk
+          name: JARVIS-2.4.9-APK
+          path: release/package/JARVIS-2.4.9.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.8-Source
-          path: release/package/Native-JARVIS-2.4.8-source.zip
+          name: JARVIS-2.4.9-Source
+          path: release/package/Native-JARVIS-2.4.9-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.8-Final-ZIP
-          path: release/JARVIS-2.4.8-Final.zip
+          name: JARVIS-2.4.9-Final-ZIP
+          path: release/JARVIS-2.4.9-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.4.8
-          name: J.A.R.V.I.S 2.4.8 — Native Android voice selection
+          tag_name: JARVIS-v2.4.9
+          name: J.A.R.V.I.S 2.4.9 — Native Android voice selection
           body: |
-            J.A.R.V.I.S 2.4.8 adds native Android TTS engine selection, installed voice selection, voice preview, separate Hindi/English voice preferences, pitch and speed controls. No third-party voice API or paid cloud voice service is used.
+            J.A.R.V.I.S 2.4.9 adds native Android TTS engine selection, installed voice selection, voice preview, separate Hindi/English voice preferences, pitch and speed controls. No third-party voice API or paid cloud voice service is used.
             The app continues to use the Oregon Render backend for Gemini assistant replies and retains the saved JARVIS_CLIENT_TOKEN.
           files: |
-            release/package/JARVIS-2.4.8.apk
-            release/JARVIS-2.4.8-Final.zip
+            release/package/JARVIS-2.4.9.apk
+            release/JARVIS-2.4.9-Final.zip
           fail_on_unmatched_files: true
