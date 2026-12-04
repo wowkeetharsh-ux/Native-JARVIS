@@ -95,9 +95,11 @@ jobs:
           4. Render Dashboard > jarvis-ai-backend-us > Environment में
              GEMINI_API_KEY जोड़ें. पुराने Singapore service से इसकी value कॉपी करें.
           5. JARVIS_CLIENT_TOKEN वही रहेगा; App में पहले से saved token इस्तेमाल होगा.
-          6. Render Environment में ELEVENLABS_API_KEY add करें और deploy पूरा होने दें.
-          7. Voice Output में ElevenLabs engine चुनें, Male/Female filter करें, LOAD, PREVIEW और SAVE करें.
-          8. START VOICE CORE दबाएँ और AI BRAIN में TEST AI CONNECTION करें.
+          6. Voice Output में PHONE TTS ENGINE चुनें.
+          7. LOAD SELECTED ENGINE VOICES दबाएँ; Hindi/English और उपलब्ध Male/Female labels filter करें.
+          8. PREVIEW SELECTED VOICE सुनें, फिर SAVE AS JARVIS DEFAULT VOICE दबाएँ.
+          9. Male Hindi voice नहीं दिखे तो INSTALL / UPDATE PHONE VOICE DATA दबाकर उपलब्ध voice data install करें.
+          10. START VOICE CORE दबाएँ और AI BRAIN में TEST AI CONNECTION करें.
 
           सुरक्षा: GEMINI_API_KEY को App, APK, GitHub या चैट में paste न करें.
           ZIP में APK और source bundle दोनों शामिल हैं.
@@ -133,11 +135,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: JARVIS-v2.4.8
-          name: J.A.R.V.I.S 2.4.8 — Real male/female voice characters
+          name: J.A.R.V.I.S 2.4.8 — Native Android voice selection
           body: |
-            J.A.R.V.I.S 2.4.8 adds real ElevenLabs male/female character voice selection, preview, and saved voice playback for normal replies and spoken alarms.
-            Voice API credentials must be added as ELEVENLABS_API_KEY in Render Environment; never place them in the APK or chat.
-            The app continues to use the Oregon Render backend and retains the saved JARVIS_CLIENT_TOKEN.
+            J.A.R.V.I.S 2.4.8 adds native Android TTS engine selection, installed voice selection, voice preview, separate Hindi/English voice preferences, pitch and speed controls. No third-party voice API or paid cloud voice service is used.
+            The app continues to use the Oregon Render backend for Gemini assistant replies and retains the saved JARVIS_CLIENT_TOKEN.
           files: |
             release/package/JARVIS-2.4.8.apk
             release/JARVIS-2.4.8-Final.zip
