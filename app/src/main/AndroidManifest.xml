@@ -50,6 +50,11 @@
             android:configChanges="keyboardHidden|orientation|screenSize" />
 
         <activity
+            android:name=".TaskCenterActivity"
+            android:exported="false"
+            android:configChanges="keyboardHidden|orientation|screenSize" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="keyboardHidden|orientation|screenSize">
@@ -60,6 +65,18 @@
         </activity>
 
         <service android:name=".JarvisAlarmPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".JarvisTaskTimerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
+        <receiver android:name=".JarvisTaskReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".JarvisTaskBootReceiver" android:enabled="true" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".JarvisAlarmReceiver" android:enabled="true" android:exported="false" />
 
