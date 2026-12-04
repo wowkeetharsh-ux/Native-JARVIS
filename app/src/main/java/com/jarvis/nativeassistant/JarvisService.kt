@@ -824,7 +824,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     // "Jarvis time batao" -> "time batao"; a lone "Jarvis" -> "" (so it is not searched on Wikipedia).
     private fun stripWakeWord(text: String): String =
-        text.replace(Regex("(?i)^\\s*(jarvis|जार्विस|जारविस|जार्वीस|जारवीस)[,।!.?]*\\s*"), "").trim()
+        text.replace(
+            Regex("(?i)^\\s*(?:(?:hello|hi|hey|wake\\s+up)\\s+)?(jarvis|jervis|charvis|jarviss|जार्विस|जारविस|जार्वीस|जारवीस|चार्विस)[,।!.?]*\\s*"),
+            ""
+        ).trim()
 
     private fun isStopCommand(query: String): Boolean {
         val q = query.replace(Regex("[,।!?]"), " ").replace(Regex("\\s+"), " ")
