@@ -338,36 +338,46 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val alarmActive = alarmSessionActive ||
             getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE)
                 .getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
+        val sensitivity = prefs.getInt(PREF_WAKE_SENSITIVITY, 1).coerceIn(0, 2)
+        // PocketSphinx: smaller KWS threshold = more sensitive and more false positives.
+        val singleWordThreshold = listOf("1e-24", "1e-27", "1e-30")[sensitivity]
+        val phraseThreshold = listOf("1e-27", "1e-30", "1e-33")[sensitivity]
+        val aliasesEnabled = prefs.getBoolean("wake_phrase_phonetic_aliases", true)
         val phrases = mutableListOf<String>()
+
         if (prefs.getBoolean("wake_phrase_jarvis", true)) {
-            phrases.add("jarvis /1e-27/")
-            phrases.add("jervis /1e-27/")
-            phrases.add("charvis /1e-27/")
-            phrases.add("jarviss /1e-27/")
+            phrases.add("jarvis /$singleWordThreshold/")
+            if (aliasesEnabled) {
+                phrases.add("jervis /$singleWordThreshold/")
+                phrases.add("charvis /$singleWordThreshold/")
+                phrases.add("jarviss /$singleWordThreshold/")
+            }
         }
         if (prefs.getBoolean("wake_phrase_hello_jarvis", true)) {
-            phrases.add("hello jarvis /1e-31/")
-            phrases.add("hello charvis /1e-31/")
+            phrases.add("hello jarvis /$phraseThreshold/")
+            if (aliasesEnabled) phrases.add("hello charvis /$phraseThreshold/")
         }
         if (prefs.getBoolean("wake_phrase_hi_jarvis", true)) {
-            phrases.add("hi jarvis /1e-29/")
-            phrases.add("hi charvis /1e-29/")
+            phrases.add("hi jarvis /$phraseThreshold/")
+            if (aliasesEnabled) phrases.add("hi charvis /$phraseThreshold/")
         }
         if (prefs.getBoolean("wake_phrase_wake_up_jarvis", true)) {
-            phrases.add("wake up jarvis /1e-32/")
-            phrases.add("wake up charvis /1e-32/")
-            phrases.add("wake jarvis /1e-30/")
+            phrases.add("wake up jarvis /$phraseThreshold/")
+            if (aliasesEnabled) phrases.add("wake up charvis /$phraseThreshold/")
+            phrases.add("wake jarvis /$phraseThreshold/")
         }
-        phrases.add("hey jarvis /1e-29/")
-        phrases.add("hey charvis /1e-29/")
+        if (prefs.getBoolean("wake_phrase_hey_jarvis", true)) {
+            phrases.add("hey jarvis /$phraseThreshold/")
+            if (aliasesEnabled) phrases.add("hey charvis /$phraseThreshold/")
+        }
         if (alarmActive) {
-            phrases.add("stop jarvis /1e-29/")
-            phrases.add("jarvis stop /1e-29/")
-            phrases.add("stop alarm /1e-29/")
-            phrases.add("stop the alarm /1e-31/")
-            phrases.add("alarm stop /1e-29/")
+            phrases.add("stop jarvis /$phraseThreshold/")
+            phrases.add("jarvis stop /$phraseThreshold/")
+            phrases.add("stop alarm /$phraseThreshold/")
+            phrases.add("stop the alarm /$phraseThreshold/")
+            phrases.add("alarm stop /$phraseThreshold/")
         }
-        if (phrases.isEmpty()) phrases.add("jarvis /1e-27/")
+        if (phrases.isEmpty()) phrases.add("jarvis /$singleWordThreshold/")
         val file = File(filesDir, "jarvis-wake-keywords.list")
         file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
         return file
@@ -2010,6 +2020,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_ALARM_CONTEXT = "alarm_context"
         const val PREF_AI_MEMORY = "ai_memory_notes"
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
+        const val PREF_WAKE_SENSITIVITY = "wake_sensitivity"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
