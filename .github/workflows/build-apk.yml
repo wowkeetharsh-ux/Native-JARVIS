@@ -144,7 +144,7 @@ jobs:
           tag_name: JARVIS-v2.5.0
           name: J.A.R.V.I.S 2.5.0 — Clean icon navigation, strict wake words & smart alarms
           body: |
-              J.A.R.V.I.S 2.5.0 includes five icon navigation tabs, wake phrase aliases, configurable Conservative/Normal/Sensitive wake detection, and a persistent local conversation history.
+            J.A.R.V.I.S 2.5.0 includes five icon navigation tabs, wake phrase aliases, configurable Conservative/Normal/Sensitive wake detection, and a persistent local conversation history.
             Audio and spoken alarms can auto-enable the wake listener when Android permits. "Stop Jarvis" / "Stop alarm" interrupts playback and passes the saved alarm prompt plus recent conversation and user memory to Gemini for a continuing multi-turn conversation. A Voice Reply notification action is available when Android blocks background microphone startup.
             Settings includes editable AI memory/behavior notes. Hands-free contact calling can be enabled separately after READ_CONTACTS and CALL_PHONE permissions; direct calls happen only on a unique contact match with one safe number, while ambiguous names require clarification and emergency numbers are blocked.
             Native Android TTS engine/voice selection, separate Hindi/English voices, preview, pitch and speed controls remain. No third-party voice API or paid cloud voice service is used.
