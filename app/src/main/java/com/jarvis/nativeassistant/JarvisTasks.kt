@@ -96,12 +96,17 @@ internal object JarvisTaskScheduler {
         )
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                } else {
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                }
             } else {
                 alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
             }
         } catch (_: SecurityException) {
-            // The task remains saved. The Task Center can request exact-alarm access.
+            try { alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending) }
+            catch (_: Exception) { /* Task remains saved for the next schedule restore. */ }
         }
     }
 
