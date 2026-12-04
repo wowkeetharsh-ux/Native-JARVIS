@@ -31,6 +31,7 @@ import android.widget.CheckBox
 import android.widget.Spinner
 import android.widget.SeekBar
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -52,6 +53,11 @@ class MainActivity : Activity() {
     private var alarmListContainer: LinearLayout? = null
     private var receiverRegistered = false
     private var serviceActive = false
+    private lateinit var pageHost: FrameLayout
+    private lateinit var bottomNav: LinearLayout
+    private val navItems = mutableListOf<View>()
+    private val pageViews = mutableMapOf<Int, View>()
+    private var activePage = 0
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -69,129 +75,215 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(7, 13, 27)
         window.navigationBarColor = Color.rgb(7, 13, 27)
-        if (Build.VERSION.SDK_INT >= 23) {
-            window.decorView.systemUiVisibility = 0
-        }
+        if (Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = 0
 
-        val root = LinearLayout(this).apply {
+        val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(7, 13, 27))
         }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(root)
-        }
-        root.setPadding(dp(20), dp(18), dp(20), dp(30))
-
-        val top = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(18), dp(10))
         }
-        top.addView(TextView(this).apply {
+        header.addView(TextView(this).apply {
             text = "◈"
-            textSize = 30f
+            textSize = 29f
             setTextColor(Color.rgb(57, 224, 255))
             typeface = Typeface.DEFAULT_BOLD
         })
         val brand = column()
-        brand.addView(text("J.A.R.V.I.S", 21f, Color.WHITE, true))
+        brand.addView(text("J.A.R.V.I.S", 20f, Color.WHITE, true))
         brand.addView(text("PERSONAL VOICE INTELLIGENCE", 9f, Color.rgb(104, 185, 207), true))
-        top.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(pill("NATIVE • OFFLINE WAKE"))
-        root.addView(top)
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
+        header.addView(pill("NATIVE • LOCAL WAKE"))
+        shell.addView(header)
 
-        root.addView(text("Your voice.\nYour command.", 31f, Color.WHITE, true).apply {
-            setPadding(0, dp(28), 0, dp(6))
-        })
-        root.addView(text("Say “Jarvis” to activate your assistant", 14f, Color.rgb(150, 169, 194), false))
+        pageHost = FrameLayout(this)
+        shell.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+        bottomNav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(15, 27, 49), dp(26), Color.rgb(31, 75, 105), dp(1))
-            setPadding(dp(16), dp(18), dp(16), dp(20))
+            setPadding(dp(8), dp(5), dp(8), dp(7))
+            setBackgroundColor(Color.rgb(10, 20, 36))
+        }
+        shell.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(72)))
+        setContentView(shell)
+        setupBottomNavigation()
+        showPage(0)
+    }
+
+    private fun setupBottomNavigation() {
+        bottomNav.removeAllViews()
+        navItems.clear()
+        val items = listOf(
+            Triple("⌂", "होम", 0),
+            Triple("⏰", "अलार्म", 1),
+            Triple("🎙", "आवाज़", 2),
+            Triple("🔗", "AI / URL", 3),
+            Triple("⚙", "सेटिंग", 4)
+        )
+        items.forEach { (icon, label, index) ->
+            val item = column().apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(3), dp(5), dp(3), dp(5))
+                background = rounded(Color.TRANSPARENT, dp(13), Color.TRANSPARENT, 0)
+                setOnClickListener { showPage(index) }
+                isClickable = true
+            }
+            item.addView(text(icon, 21f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            item.addView(text(label, 10f, Color.rgb(158, 177, 200), true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(2), 0, 0)
+            })
+            navItems.add(item)
+            bottomNav.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
+        }
+    }
+
+    private fun showPage(index: Int) {
+        activePage = index.coerceIn(0, 4)
+        pageHost.removeAllViews()
+        val page = pageViews.getOrPut(activePage) {
+            when (activePage) {
+                0 -> homePage()
+                1 -> alarmPage()
+                2 -> voicePage()
+                3 -> aiPage()
+                else -> settingsPage()
+            }
+        }
+        pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
+        navItems.forEachIndexed { i, view ->
+            view.background = rounded(
+                if (i == activePage) Color.rgb(17, 54, 76) else Color.TRANSPARENT,
+                dp(13),
+                if (i == activePage) Color.rgb(42, 151, 180) else Color.TRANSPARENT,
+                if (i == activePage) dp(1) else 0
+            )
+            val item = view as LinearLayout
+            (item.getChildAt(0) as? TextView)?.setTextColor(if (i == activePage) Color.rgb(73, 224, 243) else Color.WHITE)
+            (item.getChildAt(1) as? TextView)?.setTextColor(if (i == activePage) Color.WHITE else Color.rgb(158, 177, 200))
+        }
+    }
+
+    private fun page(title: String, subtitle: String, build: (LinearLayout) -> Unit): View {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+        }
+        val body = column().apply {
+            setPadding(dp(18), dp(14), dp(18), dp(24))
+        }
+        body.addView(text(title, 23f, Color.WHITE, true))
+        body.addView(text(subtitle, 12f, Color.rgb(158, 177, 200), false), marginParams(top = 4, bottom = 14))
+        build(body)
+        scroll.addView(body)
+        return scroll
+    }
+
+    private fun homePage(): View = page(
+        "COMMAND CENTER",
+        "Voice Core और रोज़ के quick commands एक ही जगह।"
+    ) { body ->
+        val hero = column().apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.rgb(15, 27, 49), dp(24), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(15), dp(14), dp(17))
         }
         orb = VoiceOrbView(this)
-        hero.addView(orb, LinearLayout.LayoutParams(dp(190), dp(190)))
+        hero.addView(orb, LinearLayout.LayoutParams(dp(174), dp(174)))
         hero.addView(pill("VOICE CORE"))
-        status = text("स्थिति: बंद", 17f, Color.WHITE, true).apply {
+        status = text("स्थिति: बंद", 16f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(6))
+            setPadding(0, dp(10), 0, dp(5))
         }
         hero.addView(status)
         detail = text("Microphone permission दें और Voice Core शुरू करें।", 12f, Color.rgb(158, 177, 200), false).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(10), dp(4))
+            setPadding(dp(8), 0, dp(8), dp(3))
         }
         hero.addView(detail)
-        root.addView(hero, marginParams(top = 22, bottom = 16))
+        body.addView(hero)
+        micButton = actionButton("START VOICE CORE", true) {
+            if (serviceActive) stopJarvisService() else requestPermissionsAndStart()
+        }
+        body.addView(micButton, matchParams().apply { topMargin = dp(10) })
 
-        micButton = actionButton("START VOICE CORE", true) { if (serviceActive) stopJarvisService() else requestPermissionsAndStart() }
-        root.addView(micButton, matchParams())
-        val secondary = LinearLayout(this).apply {
+        val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        secondary.addView(actionButton("MANUAL MIC", false) { startManualListening() },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(4) })
-        secondary.addView(actionButton("TEST SPEAKER", false) { testSpeaker() },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        secondary.addView(actionButton("BACKGROUND SETUP", false) { requestBackgroundAllowance() },
-            LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginStart = dp(4) })
-        root.addView(secondary, marginParams(top = 8, bottom = 20))
+        quick.addView(actionButton("🎙 MANUAL MIC", false) { startManualListening() },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
+        quick.addView(actionButton("🔊 SPEAKER", false) { testSpeaker() },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        quick.addView(actionButton("🔋 BACKGROUND", false) { requestBackgroundAllowance() },
+            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4) })
+        body.addView(quick, marginParams(top = 8, bottom = 10))
+        body.addView(sectionTitle("QUICK ACTIONS"))
+        body.addView(actionGrid())
+        body.addView(text("Wake phrase: Jarvis • Hello Jarvis • Hi Jarvis • Wake up Jarvis", 11f, Color.rgb(125, 190, 174), false),
+            marginParams(top = 12))
+    }
 
-        root.addView(sectionTitle("QUICK ACTIONS"))
-        root.addView(actionGrid())
-
-        root.addView(sectionTitle("VOICE COMMAND LIBRARY"))
-        val examples = listOf(
-            "“टॉर्च चालू करो”  •  “टॉर्च बंद करो”",
-            "“समय बताओ”  •  “तारीख बताओ”  •  “बैटरी बताओ”",
-            "“YouTube खोलो”  •  “WhatsApp खोलो”  •  “Chrome खोलो”",
-            "“07:30 पर अलार्म लगाओ”  •  “10 मिनट का timer”",
-            "“फोन खोलो”  •  “9876543210 पर कॉल लगाओ”",
-            "“इस नंबर पर WhatsApp मैसेज भेजो…”",
-            "“Airplane mode settings खोलो”  •  “Wi-Fi settings खोलो”",
-            "“Camera खोलो”  •  “सेटिंग खोलो”",
-            "“आवाज़ बढ़ाओ”  •  “आवाज़ कम करो”",
-            "“Open YouTube”  •  “Turn flashlight off”  •  “Open WhatsApp”",
-            "“What is the Prime Minister of India?”  •  “भारत का प्रधानमंत्री कौन है?”",
-            "“2016 times 2015”  •  “2016 गुने 2015 बराबर”",
-            "“Jarvis light on”  •  “लाइट बंद करो”",
-            "“Open WhatsApp”  •  “WhatsApp खोलो”"
-        )
-        examples.forEach { line ->
-            val row = text(line, 12f, Color.rgb(194, 208, 226), false)
-            row.background = rounded(Color.rgb(13, 24, 43), dp(12), Color.rgb(31, 49, 72), dp(1))
-            row.setPadding(dp(13), dp(12), dp(13), dp(12))
-            root.addView(row, marginParams(top = 5))
+    private fun alarmPage(): View = page(
+        "ALARM CENTER",
+        "अलार्म, attached audio और बोलकर जगाने वाले संदेश अलग से सेट करें।"
+    ) { body ->
+        val card = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(17), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
         }
-
-        root.addView(sectionTitle("PERSONAL PROFILE"))
-        root.addView(profileCard(), marginParams(top = 8, bottom = 10))
-
-        root.addView(sectionTitle("VOICE OUTPUT • MALE / FEMALE"))
-        root.addView(voiceSettingsCard(), marginParams(top = 8, bottom = 10))
-
-        root.addView(sectionTitle("ALARM CENTER"))
-        root.addView(text("System Clock alarm, JARVIS voice note और attached audio alarms — सबके लिए अलग-अलग सेक्शन।", 12f, Color.rgb(158, 177, 200), false))
-        root.addView(actionButton("OPEN ALARM CENTER", true) {
+        card.addView(text("⏰  YOUR ALARMS", 16f, Color.WHITE, true))
+        card.addView(text(
+            "System Clock, JARVIS Voice Note और Audio + Text alarms अलग-अलग सेट करें। Alarm के दौरान बोलकर रोकने के लिए Voice Core पहले से चालू रखें।",
+            12f, Color.rgb(158, 177, 200), false
+        ), marginParams(top = 7, bottom = 12))
+        card.addView(actionButton("OPEN ALARM CENTER  →", true) {
             startActivity(Intent(this, AlarmCenterActivity::class.java))
-        }, marginParams(top = 8, bottom = 16))
+        })
+        body.addView(card)
+        body.addView(text("ध्यान दें", 11f, Color.rgb(74, 199, 224), true), marginParams(top = 16, bottom = 5))
+        body.addView(text(
+            "Alarm की आवाज़ के बीच “Stop Jarvis” बोलने पर playback रुकेगा और JARVIS अगली बात सुनने के लिए command listening खोलेगा। यह सुविधा तभी काम करेगी जब Voice Core चालू हो।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+    }
 
-        root.addView(sectionTitle("AI BRAIN • OPTIONAL BACKEND"))
-        root.addView(aiSettingsCard(), marginParams(top = 8, bottom = 16))
+    private fun voicePage(): View = page(
+        "VOICE STUDIO",
+        "फोन में installed आवाज़ें चुनें, sample सुनें और Hindi / English अलग सेव करें।"
+    ) { body ->
+        body.addView(voiceSettingsCard())
+    }
 
-        root.addView(sectionTitle("DEVICE & PRIVACY"))
+    private fun aiPage(): View = page(
+        "AI BRAIN  •  BACKEND URL",
+        "Gemini connection और backend HTTPS URL यहाँ अलग रखे गए हैं।"
+    ) { body ->
+        body.addView(aiSettingsCard())
+    }
+
+    private fun settingsPage(): View = page(
+        "SETTINGS",
+        "Personal profile, wake phrases और device permissions।"
+    ) { body ->
+        body.addView(profileCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("WAKE WORDS"))
+        body.addView(wakeWordsCard())
+        body.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
-            "Wake word runs locally. Hindi and English speech recognition uses Android Speech Services. When an AI backend is configured, voice transcripts and recent conversation turns are sent to that server for understanding; the provider API key stays on the server. Clear the backend URL to disable AI requests. Android may require tapping a notification to open apps from the background. Force-stop, reboot or Xiaomi battery policy can stop listening. Calls and WhatsApp messages always require your confirmation.",
+            "Wake-word detection फोन पर local चलता है। Hindi और English commands Android Speech Services पहचानता है। AI backend configured होने पर voice transcripts और recent conversation turns समझने के लिए server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Calls और WhatsApp messages भेजने से पहले confirmation माँगी जाती है।",
             11f, Color.rgb(125, 145, 170), false
         )
         foot.setPadding(dp(2), dp(8), dp(2), dp(8))
-        root.addView(foot)
-        setContentView(scroll)
+        body.addView(foot)
+        body.addView(actionButton("OPEN ANDROID APP SETTINGS", false) {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }, marginParams(top = 8))
     }
-
 
     private fun startManualListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
