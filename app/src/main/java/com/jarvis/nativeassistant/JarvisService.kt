@@ -143,7 +143,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         alarmSessionActive = alarmPrefs.getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
         alarmSessionContext = alarmPrefs.getString(JarvisAlarmPlaybackService.PREF_MESSAGE, "").orEmpty()
         if (alarmSessionActive && alarmSessionContext.isNotBlank()) {
-            addConversationMessage("assistant", "Alarm reminder: $alarmSessionContext")
+            addAlarmContextToHistory()
         }
         createNotificationChannel()
         startForegroundCompat()
@@ -965,6 +965,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         } catch (e: Exception) {
             Log.w(TAG, "Conversation history could not be saved", e)
         }
+    }
+
+    private fun addAlarmContextToHistory() {
+        val context = alarmSessionContext.trim()
+        if (context.isBlank()) return
+        val savedLine = "Alarm reminder: $context"
+        val alreadySaved = synchronized(conversationHistory) {
+            conversationHistory.any { it.optString("text") == savedLine }
+        }
+        if (!alreadySaved) addConversationMessage("assistant", savedLine)
     }
 
     private fun addConversationMessage(role: String, value: String) {
@@ -1945,7 +1955,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         .getString(JarvisAlarmPlaybackService.PREF_MESSAGE, "").orEmpty().trim()
                 }
             if (alarmSessionContext.isNotBlank()) {
-                addConversationMessage("assistant", "Alarm reminder: $alarmSessionContext")
+                addAlarmContextToHistory()
             }
             handler.post {
                 handler.removeCallbacks(restartTask)
