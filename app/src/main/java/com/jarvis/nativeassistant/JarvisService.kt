@@ -201,35 +201,79 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun normalizeWakePhrase(value: String): String =
+        value.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
     private fun handleWakeHypothesis(hypothesis: Hypothesis?) {
         val words = hypothesis?.hypstr?.trim().orEmpty()
         if (words.isBlank()) return
-        val normalized = words.lowercase(Locale.ROOT)
-        val compact = normalized.replace(Regex("[^a-z]"), "")
-        val matched = normalized.contains(WAKE_WORD) || compact.contains(WAKE_WORD)
-        if (matched && handlingWakeWord.compareAndSet(false, true)) {
-            Log.i(TAG, "Wake phrase matched: $words")
-            handler.post { handleWakeWord(words) }
+        // Never trigger on a substring or on arbitrary speech containing "jarvis".
+        val phrase = normalizeWakePhrase(words)
+        val accepted = setOf("jarvis", "hello jarvis", "hi jarvis", "wake up jarvis", "stop jarvis")
+        if (phrase in accepted && handlingWakeWord.compareAndSet(false, true)) {
+            Log.i(TAG, "Approved wake phrase matched: $phrase")
+            handler.post { handleWakeWord(phrase) }
         }
     }
 
     private fun handleWakeWord(words: String) {
         if (stopped) return
-        Log.i(TAG, "Wake word detected: $words")
+        Log.i(TAG, "Wake phrase detected: $words")
+        handler.removeCallbacks(restartTask)
+        pausePocketRecognizer()
+
+        if (normalizeWakePhrase(words) == "stop jarvis") {
+            val alarmPrefs = getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE)
+            val alarmActive = alarmPrefs.getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
+            if (alarmActive) {
+                val alarmContext = alarmPrefs.getString(JarvisAlarmPlaybackService.PREF_MESSAGE, "").orEmpty().trim()
+                if (alarmContext.isNotBlank()) addConversationMessage("assistant", alarmContext)
+                stopService(Intent(this, JarvisAlarmPlaybackService::class.java))
+                sendStatus("स्थिति: Alarm रुक गया — अब बोलिए", "अलार्म की आवाज़ रोक दी। अब अपनी बात कहें; JARVIS उसी बातचीत को आगे बढ़ाएगा।")
+                updateNotification("Alarm playback stopped — listening for your reply")
+                englishFallbackAttempted = false
+                requestedCommandLocale = "hi-IN"
+                recognizerRetries = 0
+                commandCaptureRetries = 0
+                wakeDetectedAtMs = SystemClock.elapsedRealtime()
+                handler.postDelayed({
+                    if (!stopped && handlingWakeWord.get()) startCommandRecognition()
+                }, 220)
+                return
+            }
+            speakThen("ठीक है सर। JARVIS बंद किया जा रहा है।") { stopSelf() }
+            return
+        }
+
         englishFallbackAttempted = false
         requestedCommandLocale = "hi-IN"
         recognizerRetries = 0
         commandCaptureRetries = 0
         wakeDetectedAtMs = SystemClock.elapsedRealtime()
-        handler.removeCallbacks(restartTask)
-        sendStatus("स्थिति: Jarvis सुन लिया — अब command सुन रहा हूँ", "अभी अपना सवाल या command बोलें। दोबारा Jarvis बोलने की जरूरत नहीं है।")
-        updateNotification("Wake word heard — listening for your command")
-        // Do not speak before opening SpeechRecognizer: the previous "जी सर?" TTS
-        // held the microphone and caused the first spoken question to be missed.
-        pausePocketRecognizer()
+        sendStatus("स्थिति: Jarvis सुन लिया — अब command सुन रहा है", "अभी अपना सवाल या command बोलें। दोबारा Jarvis बोलने की जरूरत नहीं है।")
+        updateNotification("Wake phrase heard — listening for your command")
+        // Do not speak before opening SpeechRecognizer: that would hold the microphone.
         handler.postDelayed({
             if (!stopped && handlingWakeWord.get()) startCommandRecognition()
         }, 120)
+    }
+
+    private fun buildWakeKeywordFile(): File {
+        val prefs = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        val phrases = mutableListOf<String>()
+        if (prefs.getBoolean("wake_phrase_jarvis", true)) phrases.add("jarvis /1e-20/")
+        if (prefs.getBoolean("wake_phrase_hello_jarvis", true)) phrases.add("hello jarvis /1e-24/")
+        if (prefs.getBoolean("wake_phrase_hi_jarvis", true)) phrases.add("hi jarvis /1e-23/")
+        if (prefs.getBoolean("wake_phrase_wake_up_jarvis", true)) phrases.add("wake up jarvis /1e-24/")
+        // Keep an always-available alarm interrupt phrase, even if other wake words are disabled.
+        phrases.add("stop jarvis /1e-20/")
+        if (phrases.size == 1) phrases.add(0, "jarvis /1e-20/")
+        val file = File(filesDir, "jarvis-wake-keywords.list")
+        file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
+        return file
     }
 
     // Copy model assets ourselves instead of relying on PocketSphinx Assets.syncAssets(),
@@ -305,14 +349,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     throw IllegalStateException("Offline model/dictionary files नहीं मिले: $assetDirectory")
                 }
 
+                val keywordFile = buildWakeKeywordFile()
                 newRecognizer = SpeechRecognizerSetup.defaultSetup()
                     .setAcousticModel(modelDirectory)
                     .setDictionary(dictionary)
-                    .setKeywordThreshold(1e-25f)
+                    .setKeywordThreshold(1e-20f)
                     .getRecognizer()
 
                 newRecognizer.addListener(pocketListener)
-                newRecognizer.addKeyphraseSearch(SEARCH_NAME, WAKE_WORD)
+                newRecognizer.addKeywordSearch(SEARCH_NAME, keywordFile)
 
                 val readyRecognizer = newRecognizer
                 handler.post {
