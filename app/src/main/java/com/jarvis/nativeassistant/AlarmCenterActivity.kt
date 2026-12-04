@@ -308,7 +308,9 @@ class AlarmCenterActivity : Activity() {
             val repeat = if (alarm.daily) "DAILY" else "ONCE"
             val type = if (alarm.isAudio) "ELEVENLABS AUDIO" else "VOICE NOTE"
             card.addView(text(time + " • " + repeat + " • " + type, 11f, ACCENT, true))
-            val detail = if (alarm.isAudio) File(alarm.audioPath).name else alarm.message
+            val detail = if (alarm.isAudio) {
+                File(alarm.audioPath).name + if (alarm.message.isNotBlank()) "\\nJARVIS note: " + alarm.message else "\\nNo spoken note"
+            } else alarm.message
             card.addView(text(detail, 12f, Color.WHITE, false), margins(top = 5))
             card.addView(button("DELETE THIS ALARM", false) {
                 val removed = JarvisAlarmScheduler.remove(this, alarm.id)
