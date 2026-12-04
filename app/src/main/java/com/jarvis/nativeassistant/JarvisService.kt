@@ -1346,12 +1346,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun answerCommand(rawText: String) {
-        // 1) Stop commands are checked first on the full sentence ("Jarvis बंद" used to be searched on Wikipedia).
-        if (isStopCommand(canonicalizeCommand(rawText))) {
+        val fullQuery = canonicalizeCommand(rawText)
+        if ((alarmSessionActive || alarmConversationPending) && isAlarmStopPhrase(fullQuery)) {
+            interruptAlarmAndListen()
+            return
+        }
+        // Stop Core only when this is not an active alarm interruption.
+        if (isStopCommand(fullQuery)) {
             speakThen("ठीक है सर। JARVIS बंद किया जा रहा है।") { stopSelf() }
             return
         }
-        // 2) Drop a leading "Jarvis" so it is not treated as part of the command.
+        // Drop an optional wake phrase from the spoken command itself.
         val text = stripWakeWord(rawText)
         if (text.isBlank()) {
             sendStatus("स्थिति: कोई command नहीं मिली", "फिर से “Jarvis” बोलकर आदेश दें।")
@@ -1359,6 +1364,28 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+
+        // After an alarm interrupt, the first reply is routed straight to Gemini with the
+        // saved alarm message and recent history, so it responds as a continuation.
+        if (alarmConversationPending) {
+            val alarmContext = alarmSessionContext
+            alarmConversationPending = false
+            if (requestAssistantBackend(text, alarmContext)) return
+            val reply = "अलार्म का संदेश याद है, लेकिन AI backend अभी connected नहीं है। AI / URL में connection चालू करें।"
+            addConversationMessage("user", text)
+            addConversationMessage("assistant", reply)
+            speakThen(reply) { restartWakeWordEngine(500) }
+            return
+        }
+
+        val callTarget = extractCallContactTarget(text)
+        if (callTarget != null) {
+            val reply = callContactByName(callTarget)
+            addConversationMessage("user", text)
+            addConversationMessage("assistant", reply)
+            speakThen(reply) { restartWakeWordEngine(650) }
+            return
+        }
         if (listOf("what is my name", "what's my name", "mera naam kya", "मेरा नाम क्या", "मुझे क्या बुलाते").any { query.contains(it) }) {
             val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
             val savedName = profile.getString(PREF_USER_NAME, "").orEmpty().trim()
