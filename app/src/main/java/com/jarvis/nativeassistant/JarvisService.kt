@@ -1446,7 +1446,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (!timerRequest) return null
 
         val normalized = normalizeSpokenDigits(q)
-        val match = Regex("""\b(\d{1,4})\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|hr|सेकंड|सेकण्ड|सेकेंड|मिनट|मिन|घंटे|घंटा|घंटों)\b""")
+        val match = Regex("""(\d{1,4})\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|hr|सेकंड|सेकण्ड|सेकेंड|मिनट|मिन|घंटे|घंटा|घंटों)(?:\s|$)""")
             .find(normalized)
         if (match == null) {
             return "बॉस, कितने मिनट या सेकंड का timer लगाना है? उदाहरण: 10 मिनट का timer।"
@@ -1458,7 +1458,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             unit.startsWith("min") || unit.startsWith("मिन") -> amount * 60L
             else -> amount
         }
-        if (seconds !in 1..604800) return "बॉस, timer 1 सेकंड से 7 दिन तक सेट कर सकते हैं।"
+        if (seconds !in 1L..604800L) return "बॉस, timer 1 सेकंड से 7 दिन तक सेट कर सकते हैं।"
 
         val title = normalized.replace(match.value, " ")
             .replace(Regex("(?i)\\b(jarvis|timer|task|countdown|start|set|please|for|the|a|an|minute|minutes|second|seconds|hour|hours)\\b"), " ")
