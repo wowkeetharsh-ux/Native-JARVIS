@@ -1026,6 +1026,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (listOf("what is my name", "what's my name", "mera naam kya", "मेरा नाम क्या", "मुझे क्या बुलाते").any { query.contains(it) }) {
+            val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+            val savedName = profile.getString(PREF_USER_NAME, "").orEmpty().trim()
+            val savedTitle = profile.getString(PREF_USER_TITLE, "").orEmpty().trim()
+            val answer = when {
+                savedName.isNotBlank() && savedTitle.isNotBlank() -> "आपका नाम $savedName है। और मैं आपको $savedTitle कहकर बुलाऊँगा।"
+                savedName.isNotBlank() -> "आपका नाम $savedName है।"
+                savedTitle.isNotBlank() -> "आपने कहा है कि मैं आपको $savedTitle कहकर बुलाऊँ।"
+                else -> "अभी आपने अपना नाम सेव नहीं किया है। JARVIS में Personal Profile खोलकर सेव करें।"
+            }
+            speakThen(answer) { restartWakeWordEngine(400) }
+            return
+        }
         val youtubeQuery = extractYoutubeSearchQuery(text)
         if (!youtubeQuery.isNullOrBlank()) {
             val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")))
