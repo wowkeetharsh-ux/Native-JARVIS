@@ -75,7 +75,7 @@ class AlarmCenterActivity : Activity() {
         root.addView(text("JARVIS VOICE NOTE ALARM", 11f, ACCENT, true), margins(top = 7, bottom = 7))
         root.addView(spokenAlarmCard(), margins(bottom = 15))
 
-        root.addView(text("ELEVENLABS AUDIO ALARM", 11f, ACCENT, true), margins(top = 7, bottom = 7))
+        root.addView(text("AUDIO + VOICE PROMPT ALARM", 11f, ACCENT, true), margins(top = 7, bottom = 7))
         root.addView(audioAlarmCard(), margins(bottom = 15))
 
         root.addView(text("SAVED JARVIS ALARMS", 11f, ACCENT, true), margins(top = 7, bottom = 7))
@@ -175,7 +175,7 @@ class AlarmCenterActivity : Activity() {
 
     private fun audioAlarmCard(): View {
         val box = column()
-        box.addView(text("ElevenLabs से बनी MP3 / WAV / M4A फ़ाइल चुनें। JARVIS उसी audio को alarm पर चलाएगा।", 12f, MUTED, false))
+        box.addView(text("अपनी MP3 / WAV / M4A फ़ाइल attach करें। चाहें तो ऐसा message भी लिखें जिसे audio खत्म होने के बाद JARVIS बोलेगा।", 12f, MUTED, false))
         audioTimeButton = button("05:00 AM • CHOOSE TIME", false) {
             TimePickerDialog(this, { _, hour, minute ->
                 audioHour = hour
@@ -187,11 +187,25 @@ class AlarmCenterActivity : Activity() {
         box.addView(button("ATTACH AUDIO FILE", false) { chooseAudioFile() }, margins(top = 9))
         audioNameLabel = text("अभी कोई audio file नहीं चुनी गई।", 12f, MUTED, false)
         box.addView(audioNameLabel, margins(top = 7))
+        val prompt = EditText(this).apply {
+            hint = "उदाहरण: Boss, उठिए। सुबह हो गई है। आज काम शुरू करने का समय है।"
+            setHintTextColor(MUTED)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minLines = 2
+            maxLines = 4
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(INPUT, 12)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(label("OPTIONAL JARVIS SPOKEN PROMPT"), margins(top = 12, bottom = 5))
+        box.addView(prompt, LinearLayout.LayoutParams(-1, dp(88)))
         val daily = repeatCheckbox()
         box.addView(daily, margins(top = 6))
         box.addView(button("SAVE AUDIO ALARM", true) {
             if (stagedAudioPath.isBlank() || !File(stagedAudioPath).isFile) {
-                Toast.makeText(this, "पहले ElevenLabs audio file attach करें।", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "पहले audio file attach करें।", Toast.LENGTH_LONG).show()
                 return@button
             }
             try {
@@ -201,11 +215,12 @@ class AlarmCenterActivity : Activity() {
                     .replace(Regex("[^a-z0-9]"), "").take(6).ifBlank { "mp3" }
                 val savedAudio = File(alarmDir, "alarm_" + System.currentTimeMillis() + "." + ext)
                 File(stagedAudioPath).copyTo(savedAudio, overwrite = false)
-                JarvisAlarmScheduler.add(this, at, "", daily.isChecked, savedAudio.absolutePath)
+                JarvisAlarmScheduler.add(this, at, prompt.text?.toString().orEmpty().trim(), daily.isChecked, savedAudio.absolutePath)
                 File(stagedAudioPath).delete()
                 stagedAudioPath = ""
                 stagedAudioName = ""
                 audioNameLabel.text = "अभी कोई audio file नहीं चुनी गई।"
+                prompt.text?.clear()
                 refreshSavedList()
                 showSavedResult()
             } catch (e: Exception) {
