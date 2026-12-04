@@ -82,13 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.9.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.4.9-source/ HEAD -o release/package/Native-JARVIS-2.4.9-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.5.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.5.0-source/ HEAD -o release/package/Native-JARVIS-2.5.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.4.9 — INSTALL & SETUP
+          J.A.R.V.I.S 2.5.0 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.4.9.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.5.0.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
           3. Backend URL auto-migrate होकर Oregon service होगा:
              https://jarvis-ai-backend-us.onrender.com
@@ -100,53 +100,56 @@ jobs:
           8. PREVIEW SELECTED VOICE सुनें, फिर SAVE AS JARVIS DEFAULT VOICE दबाएँ.
           9. Male Hindi voice नहीं दिखे तो INSTALL / UPDATE PHONE VOICE DATA दबाकर उपलब्ध voice data install करें.
           10. नीचे के Home, Alarm, Voice, AI/URL और Settings icon tabs इस्तेमाल करें.
-          11. Settings > Wake Words में Jarvis, Hello Jarvis, Hi Jarvis, Wake up Jarvis चुनें और Save करें.
-          12. Wake phrase बदलने के बाद Voice Core बंद करके दोबारा START करें.
-          13. Alarm > Audio + Voice Prompt में audio attach करें और optional spoken prompt लिखें.
-          14. Alarm के समय बोलकर interrupt करने के लिए Voice Core पहले से चालू रखें; "Stop Jarvis" playback रोकेगा और अगली बात सुनेगा.
-          15. AI/URL में TEST AI CONNECTION करें.
+          11. Settings > Wake Words में wake phrases, pronunciation aliases और sensitivity चुनें; Save करके Voice Core restart करें.
+          12. Alarm > Audio + Voice Prompt में audio attach करें और optional spoken prompt लिखें.
+          13. Alarm के समय Voice Core चालू हो तो "Stop Jarvis" या "Stop alarm" playback रोककर AI conversation शुरू करेगा.
+          14. Android 14+ background microphone restrictions के कारण auto-listening block हो तो Alarm notification का VOICE REPLY दबाकर listening शुरू करें.
+          15. Settings > AI Memory & Behaviour में अपने routine, goals और JARVIS preferences लिखकर Save करें.
+          16. Settings > Hands-free Contact Calling में toggle चालू करें और Contacts + Phone permissions Allow करें. फिर "Call [contact name]" बोलें; unique match होने पर direct call लगेगी.
+          17. AI/URL में TEST AI CONNECTION करें.
 
           सुरक्षा: GEMINI_API_KEY को App, APK, GitHub या चैट में paste न करें.
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.4.9-Final.zip JARVIS-2.4.9.apk Native-JARVIS-2.4.9-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.5.0-Final.zip JARVIS-2.5.0.apk Native-JARVIS-2.5.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.9-APK
-          path: release/package/JARVIS-2.4.9.apk
+          name: JARVIS-2.5.0-APK
+          path: release/package/JARVIS-2.5.0.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.9-Source
-          path: release/package/Native-JARVIS-2.4.9-source.zip
+          name: JARVIS-2.5.0-Source
+          path: release/package/Native-JARVIS-2.5.0-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.9-Final-ZIP
-          path: release/JARVIS-2.4.9-Final.zip
+          name: JARVIS-2.5.0-Final-ZIP
+          path: release/JARVIS-2.5.0-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.4.9
-          name: J.A.R.V.I.S 2.4.9 — Clean icon navigation, strict wake words & smart alarms
+          tag_name: JARVIS-v2.5.0
+          name: J.A.R.V.I.S 2.5.0 — Clean icon navigation, strict wake words & smart alarms
           body: |
-            J.A.R.V.I.S 2.4.9 adds a clean five-tab icon navigation layout (Home, Alarm, Voice, AI/URL, Settings), configurable exact offline wake phrases (Jarvis, Hello Jarvis, Hi Jarvis, Wake up Jarvis), and stricter phrase matching to reduce false activations.
-            Audio alarms can include an optional spoken prompt. When Voice Core is already running, saying "Stop Jarvis" during an alarm stops playback and opens command listening; the alarm prompt is added to the ongoing conversation context.
+              J.A.R.V.I.S 2.5.0 includes five icon navigation tabs, wake phrase aliases, configurable Conservative/Normal/Sensitive wake detection, and a persistent local conversation history.
+            Audio and spoken alarms can auto-enable the wake listener when Android permits. "Stop Jarvis" / "Stop alarm" interrupts playback and passes the saved alarm prompt plus recent conversation and user memory to Gemini for a continuing multi-turn conversation. A Voice Reply notification action is available when Android blocks background microphone startup.
+            Settings includes editable AI memory/behavior notes. Hands-free contact calling can be enabled separately after READ_CONTACTS and CALL_PHONE permissions; direct calls happen only on a unique contact match with one safe number, while ambiguous names require clarification and emergency numbers are blocked.
             Native Android TTS engine/voice selection, separate Hindi/English voices, preview, pitch and speed controls remain. No third-party voice API or paid cloud voice service is used.
             The app continues to use the Oregon Render backend for Gemini assistant replies and retains the saved JARVIS_CLIENT_TOKEN.
           files: |
-            release/package/JARVIS-2.4.9.apk
-            release/JARVIS-2.4.9-Final.zip
+            release/package/JARVIS-2.5.0.apk
+            release/JARVIS-2.5.0-Final.zip
           fail_on_unmatched_files: true
