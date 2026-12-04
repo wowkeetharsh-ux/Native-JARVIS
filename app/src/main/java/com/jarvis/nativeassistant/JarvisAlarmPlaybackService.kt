@@ -221,6 +221,18 @@ class JarvisAlarmPlaybackService : Service() {
         wakeLock = null
         getSharedPreferences(ALARM_PREFS, MODE_PRIVATE).edit()
             .putBoolean(PREF_ACTIVE, false).apply()
+        // Tell an already-running voice core to drop the temporary alarm-stop keywords.
+        // If the user interrupted the alarm, it keeps the live AI conversation active.
+        val voiceIsRunning = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
+            .getBoolean(JarvisService.PREF_RUNNING, false)
+        if (voiceIsRunning) {
+            try {
+                startService(Intent(this, JarvisService::class.java)
+                    .setAction(JarvisService.ACTION_ALARM_FINISHED))
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not restore normal wake-word mode after alarm", e)
+            }
+        }
         stopForegroundCompat()
         super.onDestroy()
     }
