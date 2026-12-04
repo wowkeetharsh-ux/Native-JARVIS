@@ -1388,7 +1388,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val token = JarvisAiSettings.token(this)
         if (voiceId.isBlank()) {
             sendStatus("स्थिति: ElevenLabs voice नहीं चुनी", "Voice Settings में Male/Female voice चुनकर SAVE करें।")
-            speakNow(text, after)
+            after?.invoke()
             return
         }
         sendStatus("स्थिति: JARVIS natural voice बना रहा है…", "ElevenLabs voice से जवाब तैयार हो रहा है।")
@@ -1435,8 +1435,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             mp.release()
                             if (cloudSpeechPlayer === mp) cloudSpeechPlayer = null
                             audioFile.delete()
-                            sendStatus("स्थिति: Cloud voice playback error", "Device TTS fallback चालू किया जा रहा है।")
-                            speakNow(text, after)
+                            sendStatus("स्थिति: ElevenLabs playback error", "चुनी हुई voice नहीं चल सकी। Device की दूसरी voice नहीं चलाई गई। Voice preview और internet जाँचें।")
+                            after?.invoke()
                             true
                         }
                         player.prepareAsync()
@@ -1445,15 +1445,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         try { cloudSpeechPlayer?.release() } catch (_: Exception) {}
                         cloudSpeechPlayer = null
                         audioFile.delete()
-                        speakNow(text, after)
+                        sendStatus("स्थिति: ElevenLabs audio playback शुरू नहीं हुआ", e.message ?: "चुनी हुई voice नहीं चल सकी।")
+                        after?.invoke()
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "ElevenLabs speech request failed", e)
                 handler.post {
                     if (!stopped) {
-                        sendStatus("स्थिति: ElevenLabs voice उपलब्ध नहीं", e.message ?: "Cloud voice service error. Device voice इस्तेमाल कर रहा हूँ।")
-                        speakNow(text, after)
+                        sendStatus("स्थिति: ElevenLabs voice उपलब्ध नहीं", e.message ?: "Cloud voice service error. चुनी हुई character voice नहीं चल सकी।")
+                        after?.invoke()
                     } else {
                         audioFile.delete()
                         after?.invoke()
