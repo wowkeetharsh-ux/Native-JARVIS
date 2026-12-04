@@ -133,7 +133,8 @@ class MainActivity : Activity() {
             Triple("⏰", "अलार्म", 1),
             Triple("🎙", "आवाज़", 2),
             Triple("🔗", "AI / URL", 3),
-            Triple("⚙", "सेटिंग", 4)
+            Triple("⚙", "सेटिंग", 4),
+            Triple("✅", "टास्क", 5)
         )
         items.forEach { (icon, label, index) ->
             val item = column().apply {
@@ -154,7 +155,7 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        activePage = index.coerceIn(0, 4)
+        activePage = index.coerceIn(0, 5)
         pageHost.removeAllViews()
         val page = pageViews.getOrPut(activePage) {
             when (activePage) {
@@ -162,7 +163,8 @@ class MainActivity : Activity() {
                 1 -> alarmPage()
                 2 -> voicePage()
                 3 -> aiPage()
-                else -> settingsPage()
+                4 -> settingsPage()
+                else -> taskPage()
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -275,6 +277,29 @@ class MainActivity : Activity() {
         "Gemini connection और backend HTTPS URL यहाँ अलग रखे गए हैं।"
     ) { body ->
         body.addView(aiSettingsCard())
+    }
+
+    private fun taskPage(): View = page(
+        "TASKS & TIMERS",
+        "अलग-अलग कामों के लिए timer बनाओ, completion audio सेव करो और countdown चलाओ।"
+    ) { body ->
+        val card = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(17), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        card.addView(text("✅  TASK TIMER CENTER", 16f, Color.WHITE, true))
+        card.addView(text(
+            "Voice command से 10, 15 या 20 मिनट का timer लगाओ। आखिरी 10 सेकंड JARVIS गिनती बोलेगा और अंत में तुम्हारा saved ElevenLabs audio चलाएगा।",
+            12f, Color.rgb(158, 177, 200), false
+        ), marginParams(top = 7, bottom = 12))
+        card.addView(actionButton("OPEN TASK CENTER  →", true) {
+            startActivity(Intent(this, TaskCenterActivity::class.java))
+        })
+        body.addView(card)
+        body.addView(text(
+            "Voice examples: “Jarvis, 10 मिनट का timer लगाओ”, “Jarvis, Study task 15 मिनट के लिए शुरू करो”, “Jarvis, 20 सेकंड का countdown लगाओ।” ",
+            12f, Color.rgb(125, 190, 170), false
+        ), marginParams(top = 12))
     }
 
     private fun settingsPage(): View = page(
@@ -561,7 +586,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "Wake phrases में pronunciation variants और sensitivity दोनों काम करेंगे। Normal default है; ज्यादा sensitive पर गलती से activate होने की संभावना भी बढ़ सकती है।",
+            "किस नाम से JARVIS को सुनना है, कौन-सा बंद रखना है और अपना नया wake name भी कभी भी जोड़ें या बदलें।",
             12f, Color.rgb(158, 177, 200), false
         ))
         val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
@@ -590,6 +615,88 @@ class MainActivity : Activity() {
         }
         box.addView(aliases, marginParams(top = 8))
 
+        box.addView(text("CUSTOM WAKE NAMES", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 14, bottom = 5))
+        box.addView(text(
+            "English letters में छोटा नाम लिखें। उदाहरण: Friday, Athena, Boss Assistant. नाम बदलना हो तो नीचे edit करके Save करें।",
+            11f, Color.rgb(158, 177, 200), false
+        ))
+        val savedRows = column()
+        val rowEditors = mutableListOf<Pair<EditText, CheckBox>>()
+
+        fun addCustomRow(name: String, enabled: Boolean) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+                setPadding(dp(7), dp(4), dp(7), dp(4))
+            }
+            val entry = EditText(this).apply {
+                setSingleLine(true)
+                hint = "Wake name"
+                setText(name)
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.rgb(110, 132, 158))
+                textSize = 13f
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+                background = null
+                isEnabled = true
+            }
+            val active = CheckBox(this).apply {
+                text = "ON"
+                textSize = 10f
+                setTextColor(Color.WHITE)
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+                isChecked = enabled
+            }
+            val remove = actionButton("×", false) {
+                rowEditors.removeAll { it.first === entry }
+                savedRows.removeView(row)
+            }.apply { textSize = 19f; setPadding(dp(10), dp(5), dp(10), dp(5)) }
+            row.addView(entry, LinearLayout.LayoutParams(0, dp(44), 1f))
+            row.addView(active)
+            row.addView(remove, LinearLayout.LayoutParams(dp(42), dp(42)))
+            savedRows.addView(row, marginParams(top = 5))
+            rowEditors.add(entry to active)
+        }
+
+        val storedNames = runCatching {
+            val array = JSONArray(prefs.getString(JarvisService.PREF_CUSTOM_WAKE_NAMES, "[]"))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val name = item.optString("name").trim()
+                if (name.isBlank()) null else name to item.optBoolean("enabled", true)
+            }
+        }.getOrDefault(emptyList())
+        storedNames.forEach { addCustomRow(it.first, it.second) }
+        box.addView(savedRows)
+
+        val newName = EditText(this).apply {
+            hint = "नया wake name लिखें (जैसे Friday)"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 13f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val addRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        addRow.addView(newName, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(7) })
+        addRow.addView(actionButton("＋", true) {
+            val value = newName.text?.toString().orEmpty().trim()
+                .replace(Regex("[^A-Za-z ]"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (value.length !in 2..32) {
+                Toast.makeText(this, "2 से 32 English letters का नाम लिखें।", Toast.LENGTH_LONG).show()
+            } else if (rowEditors.any { it.first.text.toString().equals(value, true) }) {
+                Toast.makeText(this, "यह नाम पहले से जुड़ा है।", Toast.LENGTH_SHORT).show()
+            } else {
+                addCustomRow(value, true)
+                newName.text?.clear()
+            }
+        }, LinearLayout.LayoutParams(dp(54), dp(48)))
+        box.addView(addRow, marginParams(top = 8))
+
         val sensitivityLabel = text("", 11f, Color.WHITE, true)
         val sensitivity = SeekBar(this).apply {
             max = 2
@@ -597,9 +704,9 @@ class MainActivity : Activity() {
         }
         fun updateSensitivityLabel() {
             sensitivityLabel.text = when (sensitivity.progress) {
-                0 -> "WAKE SENSITIVITY: CONSERVATIVE • कम false triggers, wake phrase थोड़ा साफ़ बोलें"
-                2 -> "WAKE SENSITIVITY: SENSITIVE • जल्दी पकड़ेगा, false activation बढ़ सकती है"
-                else -> "WAKE SENSITIVITY: NORMAL • संतुलित detection"
+                0 -> "WAKE SENSITIVITY: CONSERVATIVE"
+                2 -> "WAKE SENSITIVITY: SENSITIVE • false activation बढ़ सकती है"
+                else -> "WAKE SENSITIVITY: NORMAL"
             }
         }
         sensitivity.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -611,23 +718,28 @@ class MainActivity : Activity() {
         box.addView(sensitivityLabel, marginParams(top = 12, bottom = 4))
         box.addView(sensitivity, LinearLayout.LayoutParams(-1, dp(42)))
         box.addView(actionButton("SAVE WAKE SETTINGS", true) {
-            if (checks.none { it.isChecked }) {
-                Toast.makeText(this, "कम से कम एक wake phrase चुनें।", Toast.LENGTH_LONG).show()
+            if (checks.none { it.isChecked } && rowEditors.none { it.second.isChecked }) {
+                Toast.makeText(this, "कम से कम एक wake name चालू रखें।", Toast.LENGTH_LONG).show()
                 return@actionButton
             }
-            val editor = prefs.edit()
-            options.forEachIndexed { index, pair ->
-                editor.putBoolean(pair.second, checks[index].isChecked)
+            val custom = JSONArray()
+            rowEditors.forEach { (entry, active) ->
+                val name = entry.text?.toString().orEmpty().trim()
+                    .replace(Regex("[^A-Za-z ]"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (name.length in 2..32) {
+                    custom.put(org.json.JSONObject().put("name", name).put("enabled", active.isChecked))
+                }
             }
+            val editor = prefs.edit()
+            options.forEachIndexed { index, pair -> editor.putBoolean(pair.second, checks[index].isChecked) }
             editor.putBoolean("wake_phrase_phonetic_aliases", aliases.isChecked)
             editor.putInt(JarvisService.PREF_WAKE_SENSITIVITY, sensitivity.progress)
+            editor.putString(JarvisService.PREF_CUSTOM_WAKE_NAMES, custom.toString())
             editor.apply()
-            Toast.makeText(this, "Wake settings सेव हो गईं। Voice Core restart करें।", Toast.LENGTH_LONG).show()
+            pageViews.remove(4)
+            Toast.makeText(this, "Wake names सेव हो गए। Voice Core restart करें।", Toast.LENGTH_LONG).show()
         }, marginParams(top = 10))
-        box.addView(text(
-            "Alarm के दौरान “Stop Jarvis”, “Stop alarm” और “Jarvis stop” अलग interrupt phrases रहेंगे।",
-            10f, Color.rgb(125, 190, 170), false
-        ), marginParams(top = 8))
         return box
     }
 
