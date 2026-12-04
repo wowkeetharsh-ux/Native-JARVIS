@@ -43,6 +43,11 @@
         android:allowBackup="false"
         android:supportsRtl="true">
         <activity
+            android:name=".AlarmCenterActivity"
+            android:exported="false"
+            android:configChanges="keyboardHidden|orientation|screenSize" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:configChanges="keyboardHidden|orientation|screenSize">
