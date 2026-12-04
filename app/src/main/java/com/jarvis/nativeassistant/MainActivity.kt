@@ -172,8 +172,11 @@ class MainActivity : Activity() {
         root.addView(sectionTitle("VOICE OUTPUT • MALE / FEMALE"))
         root.addView(voiceSettingsCard(), marginParams(top = 8, bottom = 10))
 
-        root.addView(sectionTitle("JARVIS SMART ALARMS"))
-        root.addView(smartAlarmsCard(), marginParams(top = 8, bottom = 16))
+        root.addView(sectionTitle("ALARM CENTER"))
+        root.addView(text("System Clock alarm, JARVIS voice note और attached audio alarms — सबके लिए अलग-अलग सेक्शन।", 12f, Color.rgb(158, 177, 200), false))
+        root.addView(actionButton("OPEN ALARM CENTER", true) {
+            startActivity(Intent(this, AlarmCenterActivity::class.java))
+        }, marginParams(top = 8, bottom = 16))
 
         root.addView(sectionTitle("AI BRAIN • OPTIONAL BACKEND"))
         root.addView(aiSettingsCard(), marginParams(top = 8, bottom = 16))
