@@ -324,6 +324,107 @@ class MainActivity : Activity() {
         return box
     }
 
+
+    private fun profileCard(): View {
+        val box = column()
+        val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val name = EditText(this).apply {
+            setSingleLine(true)
+            hint = "उदाहरण: Nikhil"
+            setText(prefs.getString(JarvisService.PREF_USER_NAME, ""))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 14f
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val title = EditText(this).apply {
+            setSingleLine(true)
+            hint = "मुझे क्या कहकर बुलाना है? जैसे Boss / बॉस"
+            setText(prefs.getString(JarvisService.PREF_USER_TITLE, ""))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 14f
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(text("YOUR NAME", 10f, Color.rgb(74, 199, 224), true))
+        box.addView(name, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(text("PREFERRED WAY TO ADDRESS YOU", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(title, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(text("नाम और संबोधन सेव करें। JARVIS अगली बातचीत में इसी नाम से बुलाएगा।", 11f, Color.rgb(158, 177, 200), false), marginParams(top = 8))
+        box.addView(actionButton("SAVE MY PROFILE", true) {
+            prefs.edit()
+                .putString(JarvisService.PREF_USER_NAME, name.text?.toString().orEmpty().trim())
+                .putString(JarvisService.PREF_USER_TITLE, title.text?.toString().orEmpty().trim())
+                .apply()
+            Toast.makeText(this, "आपका नाम और संबोधन सेव हो गया।", Toast.LENGTH_LONG).show()
+        }, marginParams(top = 10))
+        return box
+    }
+
+    private fun voiceSettingsCard(): View {
+        val box = column()
+        box.addView(text("अपने डिवाइस में उपलब्ध Hindi / English TTS आवाज़ चुनें।", 11f, Color.rgb(158, 177, 200), false))
+        val spinner = Spinner(this)
+        val options = mutableListOf<Voice?>()
+        val labels = mutableListOf("Device default voice")
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
+        box.addView(text("AVAILABLE SPEECH VOICES", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(spinner, LinearLayout.LayoutParams(-1, dp(50)))
+        val state = text("Voice list load हो रही है…", 11f, Color.rgb(158, 177, 200), false)
+        box.addView(state, marginParams(top = 5))
+        voiceSettingsTts = TextToSpeech(this) { result ->
+            runOnUiThread {
+                val engine = voiceSettingsTts
+                if (result != TextToSpeech.SUCCESS || engine == null) {
+                    state.text = "TTS engine initialize नहीं हुआ। Android Text-to-speech settings जाँचें।"
+                } else {
+                    val available = engine.voices.orEmpty()
+                        .filter { it.locale.language == "hi" || it.locale.language == "en" }
+                        .sortedWith(compareBy<Voice>({ it.locale.language }, { it.name }))
+                    options.clear()
+                    options.add(null)
+                    options.addAll(available)
+                    labels.clear()
+                    labels.add("Device default voice")
+                    available.forEach { labels.add(it.locale.displayName + " • " + it.name) }
+                    spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels.toList())
+                    val saved = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+                        .getString(JarvisService.PREF_TTS_VOICE, "").orEmpty()
+                    val selected = options.indexOfFirst { it?.name == saved }.let { if (it < 0) 0 else it }
+                    spinner.setSelection(selected)
+                    state.text = available.size.toString() + " Hindi/English voices available."
+                }
+            }
+        }
+        box.addView(actionButton("SAVE VOICE & PLAY SAMPLE", true) {
+            val engine = voiceSettingsTts
+            if (engine == null || options.isEmpty()) {
+                Toast.makeText(this, "Voice list अभी तैयार नहीं है।", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            val choice = options.getOrNull(spinner.selectedItemPosition)
+            getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
+                .putString(JarvisService.PREF_TTS_VOICE, choice?.name.orEmpty()).apply()
+            try {
+                if (choice != null) {
+                    engine.setVoice(choice)
+                    engine.setLanguage(choice.locale)
+                    val sample = if (choice.locale.language == "hi") "नमस्ते! मैं JARVIS हूँ।" else "Hello! I am JARVIS."
+                    engine.speak(sample, TextToSpeech.QUEUE_FLUSH, null, "jarvis-voice-preview")
+                } else {
+                    engine.setLanguage(Locale("hi", "IN"))
+                    engine.speak("नमस्ते! मैं JARVIS हूँ।", TextToSpeech.QUEUE_FLUSH, null, "jarvis-voice-preview-default")
+                }
+                Toast.makeText(this, "नई आवाज़ सेव हो गई।", Toast.LENGTH_LONG).show()
+            } catch (e: Exception) {
+                state.text = "इस voice को चलाया नहीं जा सका: " + (e.message ?: "TTS error")
+            }
+        }, marginParams(top = 10))
+        return box
+    }
+
     private fun actionGrid(): View {
         val outer = column()
         val rows = listOf(
@@ -562,6 +663,9 @@ class MainActivity : Activity() {
         testTts?.stop()
         testTts?.shutdown()
         testTts = null
+        voiceSettingsTts?.stop()
+        voiceSettingsTts?.shutdown()
+        voiceSettingsTts = null
         super.onDestroy()
     }
 
