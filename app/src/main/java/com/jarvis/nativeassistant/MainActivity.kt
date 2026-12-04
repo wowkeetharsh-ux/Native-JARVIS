@@ -425,6 +425,106 @@ class MainActivity : Activity() {
         return box
     }
 
+
+    private fun smartAlarmsCard(): View {
+        val box = column()
+        var hour = 5
+        var minute = 0
+        lateinit var chooseTime: TextView
+        chooseTime = actionButton("05:00 AM • CHOOSE TIME", false) {
+            TimePickerDialog(this, { _, h, m ->
+                hour = h
+                minute = m
+                chooseTime.text = String.format(Locale.US, "%02d:%02d • CHOOSE TIME", hour, minute)
+            }, hour, minute, false).show()
+        }
+        box.addView(text("ALARM TIME", 10f, Color.rgb(74, 199, 224), true), marginParams(bottom = 4))
+        box.addView(chooseTime, LinearLayout.LayoutParams(-1, dp(48)))
+        val message = EditText(this).apply {
+            hint = "जैसे: बॉस उठिए, सुबह हो गई है। चाय पीजिए और काम शुरू कीजिए।"
+            setHintTextColor(Color.rgb(110, 132, 158))
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            minLines = 3
+            maxLines = 5
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(text("WHAT SHOULD JARVIS SAY?", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
+        box.addView(message, LinearLayout.LayoutParams(-1, dp(100)))
+        val daily = CheckBox(this).apply {
+            text = "हर दिन इसी समय दोहराएँ"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(57, 224, 255))
+        }
+        box.addView(daily, marginParams(top = 6))
+        box.addView(text("यह JARVIS का अलग alarm है। तय समय पर आपकी चुनी हुई आवाज़ में यह message बोलेगा। फोन restart के बाद भी सेव alarm दोबारा schedule होगा।", 11f, Color.rgb(158, 177, 200), false), marginParams(top = 4))
+        box.addView(actionButton("SAVE JARVIS ALARM", true) {
+            val spokenMessage = message.text?.toString().orEmpty().trim()
+            if (spokenMessage.isBlank()) {
+                Toast.makeText(this, "पहले alarm message लिखें।", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            val cal = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, hour)
+                set(Calendar.MINUTE, minute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+            }
+            JarvisAlarmScheduler.add(this, cal.timeInMillis, spokenMessage, daily.isChecked)
+            refreshAlarmList()
+            if (JarvisAlarmScheduler.canScheduleExact(this)) {
+                Toast.makeText(this, "JARVIS alarm सेव और schedule हो गया।", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Alarm सेव है। सही समय पर बजने के लिए Exact alarm permission दें।", Toast.LENGTH_LONG).show()
+                requestExactAlarmAccess()
+            }
+        }, marginParams(top = 10))
+        box.addView(text("SAVED JARVIS ALARMS", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 14, bottom = 4))
+        val listContainer = column()
+        alarmListContainer = listContainer
+        box.addView(listContainer)
+        box.addView(actionButton("CLEAR ALL JARVIS ALARMS", false) {
+            JarvisAlarmScheduler.clearAll(this)
+            refreshAlarmList()
+            Toast.makeText(this, "सभी JARVIS alarms हटा दिए गए।", Toast.LENGTH_LONG).show()
+        }, marginParams(top = 8))
+        refreshAlarmList()
+        return box
+    }
+
+    private fun refreshAlarmList() {
+        val container = alarmListContainer ?: return
+        container.removeAllViews()
+        val alarms = JarvisAlarmScheduler.all(this)
+        if (alarms.isEmpty()) {
+            container.addView(text("अभी कोई custom alarm सेव नहीं है।", 11f, Color.rgb(158, 177, 200), false))
+            return
+        }
+        alarms.forEach { alarm ->
+            val whenText = SimpleDateFormat("EEE, dd MMM • hh:mm a", Locale.getDefault()).format(Date(alarm.atMillis))
+            val repeat = if (alarm.daily) " • Daily" else " • Once"
+            container.addView(text(whenText + repeat + "\n" + alarm.message, 12f, Color.WHITE, false).apply {
+                background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+            }, marginParams(top = 4))
+        }
+    }
+
+    private fun requestExactAlarmAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !JarvisAlarmScheduler.canScheduleExact(this)) {
+            try {
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            } catch (_: Exception) {
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+        }
+    }
+
     private fun actionGrid(): View {
         val outer = column()
         val rows = listOf(
@@ -598,6 +698,12 @@ class MainActivity : Activity() {
         } else {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        JarvisAlarmScheduler.scheduleAll(this)
+        refreshAlarmList()
     }
 
     override fun onStart() {
