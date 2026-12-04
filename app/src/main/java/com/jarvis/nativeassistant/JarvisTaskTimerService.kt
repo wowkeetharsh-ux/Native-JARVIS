@@ -27,6 +27,7 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
     private var ttsReady = false
     private var ttsInitFailed = false
     private var remaining = 10
+    private var countdownStartedAt = 0L
     private var processing = false
     private var player: MediaPlayer? = null
 
@@ -75,8 +76,13 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
                 handler.post {
                     if (utteranceId?.startsWith("task-count-") == true) {
                         remaining--
-                        if (remaining >= 1) handler.postDelayed({ speakNextNumber() }, 120)
-                        else playCompletion()
+                        if (remaining >= 1) {
+                            val dueAt = countdownStartedAt + (10L - remaining) * 1000L
+                            handler.postDelayed({ speakNextNumber() }, (dueAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                        } else {
+                            val dueAt = countdownStartedAt + 10_000L
+                            handler.postDelayed({ playCompletion() }, (dueAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                        }
                     } else if (utteranceId == "task-complete") finishCurrent()
                 }
             }
@@ -85,8 +91,13 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
                 handler.post {
                     if (utteranceId?.startsWith("task-count-") == true) {
                         remaining--
-                        if (remaining >= 1) handler.postDelayed({ speakNextNumber() }, 120)
-                        else playCompletion()
+                        if (remaining >= 1) {
+                            val dueAt = countdownStartedAt + (10L - remaining) * 1000L
+                            handler.postDelayed({ speakNextNumber() }, (dueAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                        } else {
+                            val dueAt = countdownStartedAt + 10_000L
+                            handler.postDelayed({ playCompletion() }, (dueAt - System.currentTimeMillis()).coerceAtLeast(0L))
+                        }
                     } else finishCurrent()
                 }
             }
@@ -108,6 +119,7 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
         val task = current ?: return
         if (task.countdown) {
             remaining = 10
+            countdownStartedAt = System.currentTimeMillis()
             updateNotification("${task.title}: 10-second countdown")
             speakNextNumber()
         } else playCompletion()
