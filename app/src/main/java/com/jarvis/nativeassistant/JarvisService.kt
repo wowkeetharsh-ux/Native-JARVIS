@@ -1369,14 +1369,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 after?.invoke()
                 return@post
             }
-            if (!ttsReady) {
-                speechQueue.addLast(SpeechRequest(personalizedText, after))
-                return@post
-            }
             val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
             val voiceMode = profile.getString(PREF_TTS_MODE, "device").orEmpty()
-            if (voiceMode == "elevenlabs") speakWithElevenLabs(personalizedText, after)
-            else speakNow(personalizedText, after)
+            if (voiceMode == "elevenlabs") {
+                speakWithElevenLabs(personalizedText, after)
+            } else if (!ttsReady) {
+                speechQueue.addLast(SpeechRequest(personalizedText, after))
+            } else {
+                speakNow(personalizedText, after)
+            }
         }
     }
 
@@ -1605,7 +1606,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 ttsReady = true
                 while (speechQueue.isNotEmpty()) {
                     val request = speechQueue.removeFirst()
-                    speakNow(request.text, request.after)
+                    val voiceMode = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+                        .getString(PREF_TTS_MODE, "device").orEmpty()
+                    if (voiceMode == "elevenlabs") speakWithElevenLabs(request.text, request.after)
+                    else speakNow(request.text, request.after)
                 }
             } else {
                 ttsReady = false
@@ -1680,6 +1684,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         try { tts?.stop() } catch (_: Exception) {}
         try { tts?.shutdown() } catch (_: Exception) {}
         tts = null
+        try { cloudSpeechPlayer?.stop() } catch (_: Exception) {}
+        try { cloudSpeechPlayer?.release() } catch (_: Exception) {}
+        cloudSpeechPlayer = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
