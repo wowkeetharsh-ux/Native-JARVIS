@@ -224,6 +224,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .trim()
             .replace(Regex("\\b(charvis|jervis|jarviss)\\b"), "jarvis")
 
+    private fun customWakeNames(enabledOnly: Boolean = true): List<String> {
+        val raw = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+            .getString(PREF_CUSTOM_WAKE_NAMES, "[]").orEmpty()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val name = item.optString("name").trim().lowercase(Locale.ROOT)
+                    .replace(Regex("[^a-z ]"), " ")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (name.length !in 2..32 || (enabledOnly && !item.optBoolean("enabled", true))) null else name
+            }.distinct()
+        }.getOrDefault(emptyList())
+    }
+
     private fun isAlarmStopPhrase(value: String): Boolean {
         val phrase = normalizeWakePhrase(value)
         return phrase in setOf(
@@ -245,7 +260,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 .getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
         ) setOf("stop", "stop jarvis", "jarvis stop", "stop alarm", "stop the alarm", "alarm stop", "hey jarvis stop")
         else emptySet()
-        val accepted = normalWakePhrases + alarmStopPhrases
+        val accepted = normalWakePhrases + customWakeNames() + alarmStopPhrases
         val matched = phrase in accepted || accepted.any { phrase.endsWith(" $it") }
         if (matched && handlingWakeWord.compareAndSet(false, true)) {
             Log.i(TAG, "Approved wake phrase matched: $phrase")
@@ -322,17 +337,31 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun addWakeAliasPronunciations(dictionary: File) {
         val existing = dictionary.readText()
-        val additions = listOf(
+        val additions = mutableListOf(
             "JERVIS JH AA1 R V IH0 S",
             "CHARVIS JH AA1 R V IH0 S",
             "JARVISS JH AA1 R V IH0 S"
-        ).filter { entry ->
+        )
+        val phones = mapOf(
+            'a' to "AE1", 'b' to "B IY1", 'c' to "S IY1", 'd' to "D IY1",
+            'e' to "IY1", 'f' to "EH1 F", 'g' to "JH IY1", 'h' to "EY1 CH",
+            'i' to "AY1", 'j' to "JH EY1", 'k' to "K EY1", 'l' to "EH1 L",
+            'm' to "EH1 M", 'n' to "EH1 N", 'o' to "OW1", 'p' to "P IY1",
+            'q' to "K Y UW1", 'r' to "AA1 R", 's' to "EH1 S", 't' to "T IY1",
+            'u' to "Y UW1", 'v' to "V IY1", 'w' to "D AH1 B AH0 L Y UW0",
+            'x' to "EH1 K S", 'y' to "W AY1", 'z' to "Z IY1"
+        )
+        customWakeNames().flatMap { it.split(" ") }.distinct().forEach { word ->
+            if (word.matches(Regex("[a-z]{2,24}"))) {
+                val pron = word.mapNotNull { phones[it] }.joinToString(" ")
+                if (pron.isNotBlank()) additions.add(word.uppercase(Locale.ROOT) + " " + pron)
+            }
+        }
+        val missing = additions.distinct().filter { entry ->
             val word = entry.substringBefore(" ")
             !Regex("(?m)^" + Regex.escape(word) + "\\s").containsMatchIn(existing)
         }
-        if (additions.isNotEmpty()) {
-            dictionary.appendText("\n" + additions.joinToString("\n") + "\n")
-        }
+        if (missing.isNotEmpty()) dictionary.appendText("\n" + missing.joinToString("\n") + "\n")
     }
 
     private fun buildWakeKeywordFile(): File {
@@ -380,6 +409,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             phrases.add("alarm stop /$phraseThreshold/")
         }
         if (phrases.isEmpty()) phrases.add("jarvis /$singleWordThreshold/")
+        customWakeNames().forEach { name -> phrases.add(name + " /$phraseThreshold/") }
         val file = File(filesDir, "jarvis-wake-keywords.list")
         file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
         return file
@@ -825,11 +855,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         Normalizer.normalize(s, Normalizer.Form.NFD).replace("\u093C", "")
 
     // "Jarvis time batao" -> "time batao"; a lone "Jarvis" -> "" (so it is not searched on Wikipedia).
-    private fun stripWakeWord(text: String): String =
-        text.replace(
-            Regex("(?i)^\\s*(?:(?:hello|hi|hey|wake\\s+up)\\s+)?(jarvis|jervis|charvis|jarviss|जार्विस|जारविस|जार्वीस|जारवीस|चार्विस)[,।!.?]*\\s*"),
+    private fun stripWakeWord(text: String): String {
+        val builtins = listOf(
+            "jarvis", "jervis", "charvis", "jarviss", "जार्विस", "जारविस",
+            "जार्वीस", "जारवीस", "चार्विस", "hello jarvis", "hi jarvis",
+            "hey jarvis", "wake up jarvis"
+        )
+        val names = (builtins + customWakeNames()).distinct()
+            .sortedByDescending { it.length }
+            .joinToString("|") { Regex.escape(it) }
+        return text.replace(
+            Regex("(?i)^\\s*(?:(?:hello|hi|hey|wake\\s+up)\\s+)?(?:$names)[,।!.?]*\\s*"),
             ""
         ).trim()
+    }
 
     private fun isStopCommand(query: String): Boolean {
         val q = query.replace(Regex("[,।!?]"), " ").replace(Regex("\\s+"), " ")
@@ -2069,6 +2108,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_AI_MEMORY = "ai_memory_notes"
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
         const val PREF_WAKE_SENSITIVITY = "wake_sensitivity"
+        const val PREF_CUSTOM_WAKE_NAMES = "custom_wake_phrases"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
