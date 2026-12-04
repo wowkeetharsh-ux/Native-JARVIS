@@ -410,7 +410,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         if (phrases.isEmpty()) phrases.add("jarvis /$singleWordThreshold/")
         customWakeNames().forEach { name -> phrases.add(name + " /$phraseThreshold/") }
-        customWakeNames().forEach { name -> phrases.add(name + " /$phraseThreshold/") }
         val file = File(filesDir, "jarvis-wake-keywords.list")
         file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
         return file
