@@ -40,6 +40,11 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("who are you").kind)
     }
 
+    @Test fun routesBluetoothToggleRequests() {
+        assertEquals("bluetooth_on", AssistantIntentRouter.classify("Bluetooth on karo").target)
+        assertEquals("bluetooth_off", AssistantIntentRouter.classify("Bluetooth band karo").target)
+    }
+
     @Test fun separatesQuestionsConversationAndMath() {
         assertEquals(AssistantIntentRouter.Kind.QUESTION, AssistantIntentRouter.classify("Who is the Prime Minister of India?").kind)
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("How are you").kind)
