@@ -38,8 +38,9 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val id = intent?.getIntExtra(EXTRA_TASK_ID, -1) ?: -1
-        if (id < 0) {
+        val taskIntent = intent
+        val id = taskIntent?.getIntExtra(EXTRA_TASK_ID, -1) ?: -1
+        if (taskIntent == null || id < 0) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -47,9 +48,9 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
         queue.addLast(
             Run(
                 id,
-                intent.getStringExtra(EXTRA_TASK_TITLE).orEmpty().ifBlank { "Task" },
-                intent.getStringExtra(EXTRA_AUDIO_PATH).orEmpty(),
-                intent.action == ACTION_COUNTDOWN
+                taskIntent.getStringExtra(EXTRA_TASK_TITLE).orEmpty().ifBlank { "Task" },
+                taskIntent.getStringExtra(EXTRA_AUDIO_PATH).orEmpty(),
+                taskIntent.action == ACTION_COUNTDOWN
             )
         )
         if (!processing && ttsReady) processNext()
