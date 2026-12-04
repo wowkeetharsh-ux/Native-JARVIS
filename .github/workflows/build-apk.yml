@@ -82,13 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.6.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.4.6-source/ HEAD -o release/package/Native-JARVIS-2.4.6-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.4.7.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.4.7-source/ HEAD -o release/package/Native-JARVIS-2.4.7-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.4.6 — INSTALL & SETUP
+          J.A.R.V.I.S 2.4.7 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.4.6.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.4.7.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
           3. Backend URL auto-migrate होकर Oregon service होगा:
              https://jarvis-ai-backend-us.onrender.com
@@ -101,43 +101,43 @@ jobs:
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.4.6-Final.zip JARVIS-2.4.6.apk Native-JARVIS-2.4.6-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.4.7-Final.zip JARVIS-2.4.7.apk Native-JARVIS-2.4.7-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.6-APK
-          path: release/package/JARVIS-2.4.6.apk
+          name: JARVIS-2.4.7-APK
+          path: release/package/JARVIS-2.4.7.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.6-Source
-          path: release/package/Native-JARVIS-2.4.6-source.zip
+          name: JARVIS-2.4.7-Source
+          path: release/package/Native-JARVIS-2.4.7-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.4.6-Final-ZIP
-          path: release/JARVIS-2.4.6-Final.zip
+          name: JARVIS-2.4.7-Final-ZIP
+          path: release/JARVIS-2.4.7-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.4.6
-          name: J.A.R.V.I.S 2.4.6 — Faster voice and AI response
+          tag_name: JARVIS-v2.4.7
+          name: J.A.R.V.I.S 2.4.7 — Faster voice and AI response
           body: |
-            J.A.R.V.I.S 2.4.6 Android APK defaults to the Oregon Render backend.
+            J.A.R.V.I.S 2.4.7 Android APK defaults to the Oregon Render backend.
             The app automatically migrates a saved Singapore backend URL. Wake-word detection is more sensitive, Android 14+ language switching uses quick response, and Gemini requests use minimal thinking.
             Add the existing GEMINI_API_KEY to the new Render service jarvis-ai-backend-us.
             JARVIS_CLIENT_TOKEN remains the same; the app keeps its encrypted copy.
           files: |
-            release/package/JARVIS-2.4.6.apk
-            release/JARVIS-2.4.6-Final.zip
+            release/package/JARVIS-2.4.7.apk
+            release/JARVIS-2.4.7-Final.zip
           fail_on_unmatched_files: true
