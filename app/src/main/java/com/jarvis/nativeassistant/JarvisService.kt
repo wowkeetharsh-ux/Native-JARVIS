@@ -1926,6 +1926,27 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_ALARM_SESSION) {
+            alarmSessionActive = true
+            alarmConversationPending = false
+            alarmSessionContext = intent.getStringExtra(EXTRA_ALARM_CONTEXT).orEmpty().trim()
+                .ifBlank {
+                    getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE)
+                        .getString(JarvisAlarmPlaybackService.PREF_MESSAGE, "").orEmpty().trim()
+                }
+            if (alarmSessionContext.isNotBlank()) {
+                addConversationMessage("assistant", "Alarm reminder: $alarmSessionContext")
+            }
+            handler.post {
+                handler.removeCallbacks(restartTask)
+                finishCommandRecognizer()
+                handlingWakeWord.set(false)
+                releasePocketRecognizer()
+                if (!initializing) initializePocketSphinx()
+                else handler.postDelayed({ if (!stopped) initializePocketSphinx() }, 900)
+                sendStatus("स्थिति: Alarm voice-interrupt चालू", "Alarm बजते समय “Stop Jarvis” या “Stop alarm” बोलें।")
+            }
+        }
         if (intent?.action == ACTION_MANUAL_LISTEN) {
             handler.post {
                 handler.removeCallbacks(restartTask)
@@ -1985,6 +2006,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
+        const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"
+        const val EXTRA_ALARM_CONTEXT = "alarm_context"
+        const val PREF_AI_MEMORY = "ai_memory_notes"
+        const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
         const val EXTRA_DETAIL = "detail"
