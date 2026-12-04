@@ -56,6 +56,13 @@ class JarvisAlarmPlaybackService : Service() {
             this, 8801, Intent(this, AlarmCenterActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val enableVoice = PendingIntent.getActivity(
+            this, 8803,
+            Intent(this, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_AUTO_START_VOICE_FROM_ALARM, true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val description = if (pendingAudioPath.isNotBlank()) "आपका चुना हुआ alarm audio चल रहा है।"
             else pendingMessage.ifBlank { "आपका JARVIS alarm बज रहा है।" }
         val notification = Notification.Builder(this, CHANNEL_ID)
@@ -66,6 +73,7 @@ class JarvisAlarmPlaybackService : Service() {
             .setCategory(Notification.CATEGORY_ALARM)
             .setOngoing(true)
             .addAction(android.R.drawable.ic_media_pause, "STOP", stop)
+            .addAction(android.R.drawable.ic_btn_speak_now, "VOICE REPLY", enableVoice)
             .build()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
