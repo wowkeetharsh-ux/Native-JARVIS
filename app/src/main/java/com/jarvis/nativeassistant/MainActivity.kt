@@ -2,6 +2,7 @@ package com.jarvis.nativeassistant
 
 import android.Manifest
 import android.app.Activity
+import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -20,10 +21,14 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.speech.tts.Voice
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.Spinner
 import android.widget.EditText
 import android.text.InputType
 import android.widget.LinearLayout
@@ -31,6 +36,9 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import org.json.JSONArray
 
 class MainActivity : Activity() {
@@ -39,6 +47,8 @@ class MainActivity : Activity() {
     private lateinit var orb: VoiceOrbView
     private lateinit var micButton: TextView
     private var testTts: TextToSpeech? = null
+    private var voiceSettingsTts: TextToSpeech? = null
+    private var alarmListContainer: LinearLayout? = null
     private var receiverRegistered = false
     private var serviceActive = false
 
@@ -155,6 +165,15 @@ class MainActivity : Activity() {
             row.setPadding(dp(13), dp(12), dp(13), dp(12))
             root.addView(row, marginParams(top = 5))
         }
+
+        root.addView(sectionTitle("PERSONAL PROFILE"))
+        root.addView(profileCard(), marginParams(top = 8, bottom = 10))
+
+        root.addView(sectionTitle("VOICE OUTPUT • MALE / FEMALE"))
+        root.addView(voiceSettingsCard(), marginParams(top = 8, bottom = 10))
+
+        root.addView(sectionTitle("JARVIS SMART ALARMS"))
+        root.addView(smartAlarmsCard(), marginParams(top = 8, bottom = 16))
 
         root.addView(sectionTitle("AI BRAIN • OPTIONAL BACKEND"))
         root.addView(aiSettingsCard(), marginParams(top = 8, bottom = 16))
