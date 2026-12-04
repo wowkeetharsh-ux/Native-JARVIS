@@ -1357,7 +1357,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun answerCommand(rawText: String) {
         val fullQuery = canonicalizeCommand(rawText)
-        if ((alarmSessionActive || alarmConversationPending) && isAlarmStopPhrase(fullQuery)) {
+        if (alarmSessionActive && isAlarmStopPhrase(fullQuery)) {
             interruptAlarmAndListen()
             return
         }
