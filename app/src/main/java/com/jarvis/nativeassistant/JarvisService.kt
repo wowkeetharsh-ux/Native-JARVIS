@@ -1971,6 +1971,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_ALARM_FINISHED) {
+            alarmSessionActive = false
+            if (!alarmConversationPending && !alarmConversationMode && !stopped) {
+                handler.post {
+                    handler.removeCallbacks(restartTask)
+                    releasePocketRecognizer()
+                    handlingWakeWord.set(false)
+                    if (!initializing) initializePocketSphinx()
+                    else handler.postDelayed({ if (!stopped) initializePocketSphinx() }, 900)
+                }
+            }
+        }
         if (intent?.action == ACTION_ALARM_SESSION) {
             alarmSessionActive = true
             alarmConversationPending = false
@@ -2052,6 +2064,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"
+        const val ACTION_ALARM_FINISHED = "com.jarvis.nativeassistant.ACTION_ALARM_FINISHED"
         const val EXTRA_ALARM_CONTEXT = "alarm_context"
         const val PREF_AI_MEMORY = "ai_memory_notes"
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
