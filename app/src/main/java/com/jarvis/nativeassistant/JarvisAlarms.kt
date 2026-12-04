@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.provider.Settings
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -21,8 +20,11 @@ internal object JarvisAlarmScheduler {
         val id: Int,
         val atMillis: Long,
         val message: String,
-        val daily: Boolean
-    )
+        val daily: Boolean,
+        val audioPath: String = ""
+    ) {
+        val isAudio: Boolean get() = audioPath.isNotBlank()
+    }
 
     fun canScheduleExact(context: Context): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
@@ -30,16 +32,26 @@ internal object JarvisAlarmScheduler {
         return manager.canScheduleExactAlarms()
     }
 
-    fun add(context: Context, atMillis: Long, message: String, daily: Boolean): Int {
+    fun add(context: Context, atMillis: Long, message: String, daily: Boolean, audioPath: String = ""): Int {
         val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
         val items = load(context).toMutableList()
-        items.add(AlarmItem(id, atMillis, message.trim(), daily))
+        val item = AlarmItem(id, atMillis, message.trim(), daily, audioPath)
+        items.add(item)
         save(context, items)
-        if (canScheduleExact(context)) scheduleOne(context, items.last())
+        if (canScheduleExact(context)) scheduleOne(context, item)
         return id
     }
 
     fun all(context: Context): List<AlarmItem> = load(context).sortedBy { it.atMillis }
+
+    fun remove(context: Context, id: Int): AlarmItem? {
+        val items = load(context).toMutableList()
+        val removed = items.firstOrNull { it.id == id } ?: return null
+        getManager(context)?.cancel(operation(context, id))
+        items.removeAll { it.id == id }
+        save(context, items)
+        return removed
+    }
 
     fun scheduleAll(context: Context): Boolean {
         if (!canScheduleExact(context)) return false
@@ -48,15 +60,15 @@ internal object JarvisAlarmScheduler {
         return true
     }
 
-    fun clearAll(context: Context) {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
-        load(context).forEach { item ->
-            manager.cancel(operation(context, item.id))
-        }
+    fun clearAll(context: Context): List<AlarmItem> {
+        val manager = getManager(context)
+        val items = load(context)
+        items.forEach { manager?.cancel(operation(context, it.id)) }
         save(context, emptyList())
+        return items
     }
 
-    fun fire(context: Context, id: Int): String? {
+    fun fire(context: Context, id: Int): AlarmItem? {
         val items = load(context).toMutableList()
         val index = items.indexOfFirst { it.id == id }
         if (index < 0) return null
@@ -74,14 +86,14 @@ internal object JarvisAlarmScheduler {
             items.removeAt(index)
             save(context, items)
         }
-        return item.message
+        return item
     }
 
     private fun scheduleOne(context: Context, item: AlarmItem) {
-        val manager = context.getSystemService(AlarmManager::class.java) ?: return
+        val manager = getManager(context) ?: return
         if (!canScheduleExact(context)) return
         val showIntent = PendingIntent.getActivity(
-            context, item.id xor 0x13579, Intent(context, MainActivity::class.java),
+            context, item.id xor 0x13579, Intent(context, AlarmCenterActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         manager.setAlarmClock(
@@ -99,9 +111,11 @@ internal object JarvisAlarmScheduler {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+    private fun getManager(context: Context): AlarmManager? =
+        context.getSystemService(AlarmManager::class.java)
+
     private fun load(context: Context): List<AlarmItem> {
-        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ITEMS, "[]")
-            ?: "[]"
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ITEMS, "[]") ?: "[]"
         return try {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
@@ -109,8 +123,9 @@ internal object JarvisAlarmScheduler {
                 val id = obj.optInt("id", -1)
                 val at = obj.optLong("at", 0L)
                 val message = obj.optString("message", "").trim()
-                if (id < 0 || at <= 0L || message.isBlank()) null
-                else AlarmItem(id, at, message, obj.optBoolean("daily", false))
+                val audioPath = obj.optString("audioPath", "")
+                if (id < 0 || at <= 0L || (message.isBlank() && audioPath.isBlank())) null
+                else AlarmItem(id, at, message, obj.optBoolean("daily", false), audioPath)
             }
         } catch (_: Exception) { emptyList() }
     }
@@ -122,7 +137,8 @@ internal object JarvisAlarmScheduler {
                 .put("id", item.id)
                 .put("at", item.atMillis)
                 .put("message", item.message)
-                .put("daily", item.daily))
+                .put("daily", item.daily)
+                .put("audioPath", item.audioPath))
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_ITEMS, array.toString()).apply()
@@ -134,10 +150,12 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
         if (intent?.action != JarvisAlarmScheduler.ACTION_FIRE) return
         val id = intent.getIntExtra(JarvisAlarmScheduler.EXTRA_ID, -1)
         if (id < 0) return
-        val message = JarvisAlarmScheduler.fire(context, id) ?: return
+        val item = JarvisAlarmScheduler.fire(context, id) ?: return
         val play = Intent(context, JarvisAlarmPlaybackService::class.java)
             .setAction(JarvisAlarmPlaybackService.ACTION_SPEAK)
-            .putExtra(JarvisAlarmPlaybackService.EXTRA_MESSAGE, message)
+            .putExtra(JarvisAlarmPlaybackService.EXTRA_MESSAGE, item.message)
+            .putExtra(JarvisAlarmPlaybackService.EXTRA_AUDIO_PATH, item.audioPath)
+            .putExtra(JarvisAlarmPlaybackService.EXTRA_DELETE_AUDIO, !item.daily && item.audioPath.isNotBlank())
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(play)
             else context.startService(play)
@@ -145,11 +163,10 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
             val notification = android.app.Notification.Builder(context, JarvisAlarmPlaybackService.CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle("JARVIS Alarm")
-                .setContentText(message)
+                .setContentText(item.message.ifBlank { "आपका audio alarm बजने का समय हो गया है।" })
                 .setAutoCancel(true)
                 .build()
-            val manager = context.getSystemService(android.app.NotificationManager::class.java)
-            manager?.notify(id, notification)
+            context.getSystemService(android.app.NotificationManager::class.java)?.notify(id, notification)
         }
     }
 }
