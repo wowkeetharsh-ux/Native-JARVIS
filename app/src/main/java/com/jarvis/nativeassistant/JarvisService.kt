@@ -928,6 +928,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun extractYoutubeSearchQuery(spoken: String): String? {
+        val q = canonicalizeCommand(spoken)
+        val mentionsYoutube = q.contains("youtube") || q.contains("यूट्यूब")
+        val asksSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ").any { q.contains(it) }
+        if (!mentionsYoutube || !asksSearch) return null
+        return q.replace(Regex("(?i)\\b(jarvis|youtube|search|on|for|please|open|and|पर)\\b"), " ")
+            .replace(Regex("(यूट्यूब|सर्च|खोजो|खोज|करो|पे|पर|खोलो|खोलकर|खोल के|में)"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+            .takeIf { it.isNotBlank() }
+    }
+
     private fun openAppByName(requestedName: String): String {
         val name = requestedName.trim()
         if (name.isBlank()) return "कौन-सा app खोलना है?"
@@ -994,6 +1005,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        val youtubeQuery = extractYoutubeSearchQuery(text)
+        if (!youtubeQuery.isNullOrBlank()) {
+            val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")))
+            val opened = launchOrNotify("JARVIS • YouTube search", "Search YouTube for: $youtubeQuery", searchIntent)
+            speakThen(if (opened) "YouTube पर $youtubeQuery खोज रहा हूँ।" else "YouTube search तैयार है। Notification टैप करें।") { restartWakeWordEngine(500) }
+            return
+        }
         val route = AssistantIntentRouter.classify(text)
         when (route.kind) {
             AssistantIntentRouter.Kind.FLASHLIGHT_ON -> {
@@ -1023,6 +1041,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         val action = if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS
                         openSystemSettings(action, Settings.ACTION_WIFI_SETTINGS)
                         "Internet और Wi-Fi settings खोल दी हैं।"
+                    }
+                    "bluetooth_on" -> {
+                        val enableIntent = Intent(android.bluetooth.BluetoothAdapter.ACTION_REQUEST_ENABLE)
+                        val opened = launchOrNotify("JARVIS • Bluetooth", "Confirm Bluetooth activation", enableIntent)
+                        if (opened) "Bluetooth ON करने की system अनुमति माँगी है। पुष्टि करें।" else "Bluetooth ON करने के लिए JARVIS notification टैप करें।"
+                    }
+                    "bluetooth_off" -> {
+                        openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Android सुरक्षा के कारण Bluetooth OFF करने के लिए system settings खोल रहा हूँ।"
                     }
                     "bluetooth" -> {
                         openSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS, Settings.ACTION_SETTINGS)
