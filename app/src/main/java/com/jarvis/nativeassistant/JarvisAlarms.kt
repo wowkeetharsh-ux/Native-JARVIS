@@ -151,6 +151,28 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(JarvisAlarmScheduler.EXTRA_ID, -1)
         if (id < 0) return
         val item = JarvisAlarmScheduler.fire(context, id) ?: return
+        // Publish the active alarm context before either foreground service is started,
+        // so a newly-created JARVIS voice core can load its stop-keyword list immediately.
+        context.getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, true)
+            .putString(JarvisAlarmPlaybackService.PREF_MESSAGE, item.message)
+            .apply()
+
+        val voice = Intent(context, JarvisService::class.java)
+            .setAction(JarvisService.ACTION_ALARM_SESSION)
+            .putExtra(JarvisService.EXTRA_ALARM_CONTEXT, item.message)
+        try {
+            val running = context.getSharedPreferences(JarvisService.PREFS, Context.MODE_PRIVATE)
+                .getBoolean(JarvisService.PREF_RUNNING, false)
+            if (running) context.startService(voice)
+            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(voice)
+            else context.startService(voice)
+        } catch (error: Exception) {
+            // Android 14+ may refuse a background microphone FGS due to while-in-use rules.
+            // The alarm still plays; its persistent notification offers a one-tap voice start.
+            android.util.Log.w("JarvisAlarmReceiver", "Alarm voice listener could not auto-start", error)
+        }
+
         val play = Intent(context, JarvisAlarmPlaybackService::class.java)
             .setAction(JarvisAlarmPlaybackService.ACTION_SPEAK)
             .putExtra(JarvisAlarmPlaybackService.EXTRA_MESSAGE, item.message)
