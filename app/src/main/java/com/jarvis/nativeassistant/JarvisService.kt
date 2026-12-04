@@ -577,6 +577,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return digits.takeIf { it.length in 10..15 }
     }
 
+    private fun launchClockAction(target: Intent, title: String, description: String): Boolean {
+        return try {
+            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(target)
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Direct Clock action unavailable; falling back to notification", e)
+            launchOrNotify(title, description, target)
+        }
+    }
+
     private fun launchOrNotify(title: String, description: String, target: Intent): Boolean {
         val intent = target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val uiPrefs = getSharedPreferences("jarvis_ui_state", MODE_PRIVATE)
@@ -786,7 +797,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         updateNotification("AI assistant is thinking")
         Thread({
             try {
-                val response = AssistantBackendClient.ask(endpoint, token, userText, history)
+                val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+                val savedName = profile.getString(PREF_USER_NAME, "").orEmpty().trim()
+                val savedTitle = profile.getString(PREF_USER_TITLE, "").orEmpty().trim()
+                val profiledRequest = if (savedName.isNotBlank() || savedTitle.isNotBlank()) {
+                    "User profile: name is " + savedName.ifBlank { "not provided" } +
+                        "; preferred form of address is " + savedTitle.ifBlank { "not provided" } +
+                        ". Use the preferred form naturally when speaking to the user.\nUser request: " + userText
+                } else userText
+                val response = AssistantBackendClient.ask(endpoint, token, profiledRequest, history)
                 handler.post {
                     if (!stopped) handleAssistantBackendResponse(userText, response)
                 }
@@ -889,10 +908,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         putExtra(AlarmClock.EXTRA_HOUR, hour)
                         putExtra(AlarmClock.EXTRA_MINUTES, minute)
                         putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS alarm")
-                        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                     }
-                    launchOrNotify("JARVIS • Alarm", "Tap to review and save the alarm", alarm)
-                    "जी सर, Clock में $time का alarm तैयार है। Save करने से पहले समय जाँच लें।"
+                    val started = launchClockAction(alarm, "JARVIS • Alarm", "$time का alarm")
+                    if (started) "जी, $time बजे का alarm Clock app में सीधे set करने का आदेश भेज दिया है।"
+                    else "$time बजे का alarm तैयार है। JARVIS notification टैप करें।"
                 }
             }
             "set_timer" -> {
@@ -902,10 +922,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     val timer = Intent(AlarmClock.ACTION_SET_TIMER).apply {
                         putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
                         putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS timer")
-                        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                        putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                     }
-                    launchOrNotify("JARVIS • Timer", "Tap to review and start the timer", timer)
-                    "जी सर, $minutes मिनट का timer तैयार है। Start करने से पहले जाँच लें।"
+                    val started = launchClockAction(timer, "JARVIS • Timer", "$minutes मिनट का timer")
+                    if (started) "जी, $minutes मिनट का timer सीधे start करने का आदेश भेज दिया है।"
+                    else "$minutes मिनट का timer तैयार है। JARVIS notification टैप करें।"
                 }
             }
             "open_dialer" -> {
@@ -1324,16 +1345,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun speakThen(text: String, after: (() -> Unit)? = null) {
+        val preferredTitle = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+            .getString(PREF_USER_TITLE, "").orEmpty().trim()
+        val personalizedText = if (preferredTitle.isBlank()) text else
+            text.replace(Regex("""(?i)सर|\bsir\b"""), preferredTitle)
         handler.post {
             if (stopped) {
                 after?.invoke()
                 return@post
             }
             if (!ttsReady) {
-                speechQueue.addLast(SpeechRequest(text, after))
+                speechQueue.addLast(SpeechRequest(personalizedText, after))
                 return@post
             }
-            speakNow(text, after)
+            speakNow(personalizedText, after)
         }
     }
 
@@ -1364,6 +1389,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 engine.setLanguage(Locale.US)
                 fallbackSpeech(text)
             }
+        }
+        val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        val savedVoiceName = profile.getString(PREF_TTS_VOICE, "").orEmpty()
+        val expectedLanguage = if (hasHindiText) "hi" else "en"
+        engine.voices?.firstOrNull { it.name == savedVoiceName && it.locale.language == expectedLanguage }?.let {
+            try { engine.setVoice(it) } catch (e: Exception) { Log.w(TAG, "Saved TTS voice could not be selected", e) }
         }
         val audioManager = getSystemService(AudioManager::class.java)
         val musicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
@@ -1577,5 +1608,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_DETAIL = "detail"
         const val PREF_RUNNING = "running"
         const val AI_PREFS = "jarvis_ai_settings"
+        const val PROFILE_PREFS = "jarvis_profile"
+        const val PREF_USER_NAME = "user_name"
+        const val PREF_USER_TITLE = "preferred_title"
+        const val PREF_TTS_VOICE = "tts_voice_name"
     }
 }
