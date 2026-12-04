@@ -433,8 +433,12 @@ class MainActivity : Activity() {
                                     "female" -> "FEMALE"
                                     else -> "VOICE"
                                 }
-                                val details = listOf(voice.accent, voice.age).filter { it.isNotBlank() }.joinToString(" • ")
-                                voice.name + "  •  " + genderLabel + if (details.isBlank()) "" else " • " + details
+                                val details = listOf(voice.accent, voice.age, voice.description.take(72))
+                                    .filter { it.isNotBlank() }.joinToString(" • ")
+                                val langs = if (voice.languages.isEmpty()) "" else voice.languages.take(4).joinToString(", ")
+                                voice.name + "  •  " + genderLabel +
+                                    (if (details.isBlank()) "" else " • " + details) +
+                                    (if (langs.isBlank()) "" else " • Languages: " + langs)
                             }.ifEmpty { listOf("इस filter में कोई voice नहीं मिली") }
                             voiceSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, labels)
                             loadedMode = 1
