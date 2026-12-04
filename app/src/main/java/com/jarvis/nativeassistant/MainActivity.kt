@@ -273,6 +273,10 @@ class MainActivity : Activity() {
         body.addView(profileCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("WAKE WORDS"))
         body.addView(wakeWordsCard())
+        body.addView(sectionTitle("AI MEMORY & BEHAVIOUR"))
+        body.addView(aiMemoryCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("HANDS-FREE CONTACT CALLING"))
+        body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
             "Wake-word detection फोन पर local चलता है। Hindi और English commands Android Speech Services पहचानता है। AI backend configured होने पर voice transcripts और recent conversation turns समझने के लिए server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Calls और WhatsApp messages भेजने से पहले confirmation माँगी जाती है।",
@@ -283,6 +287,85 @@ class MainActivity : Activity() {
         body.addView(actionButton("OPEN ANDROID APP SETTINGS", false) {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }, marginParams(top = 8))
+    }
+
+
+    private fun aiMemoryCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "यहाँ अपने बारे में उपयोगी बातें और JARVIS का व्यवहार लिखें। उदाहरण: सुबह मुझे सख्ती से लेकिन सम्मान से जगाना; मेरे काम और लक्ष्य याद रखना; जवाब छोटे Hindi/Hinglish में देना।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val notes = EditText(this).apply {
+            hint = "मेरे लक्ष्य, रोज़ का routine, पसंद, महत्वपूर्ण बातें और JARVIS के लिए व्यवहार निर्देश…"
+            setText(prefs.getString(JarvisService.PREF_AI_MEMORY, ""))
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 13f
+            minLines = 5
+            maxLines = 10
+            gravity = Gravity.TOP
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(notes, marginParams(top = 10))
+        box.addView(actionButton("SAVE AI MEMORY", true) {
+            prefs.edit().putString(JarvisService.PREF_AI_MEMORY, notes.text?.toString().orEmpty().trim().take(4000)).apply()
+            Toast.makeText(this, "JARVIS की AI memory सेव हो गई।", Toast.LENGTH_LONG).show()
+        }, marginParams(top = 10))
+        box.addView(text(
+            "Conversation history फोन के private storage में सेव होगी। AI को saved notes और हाल की बातचीत ही भेजी जाएगी; फोन की बाकी files अपने-आप नहीं पढ़ी जाएँगी।",
+            10f, Color.rgb(125, 145, 170), false
+        ), marginParams(top = 8))
+        return box
+    }
+
+    private fun phoneCallingCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        val prefs = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val enabled = CheckBox(this).apply {
+            text = "नाम बोलते ही matching contact को सीधे call करें"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+            isChecked = prefs.getBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, false)
+            setOnCheckedChangeListener { _, checked ->
+                if (!checked) prefs.edit().putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, false).apply()
+                else {
+                    isChecked = false
+                    requestPhonePermissions()
+                }
+            }
+        }
+        box.addView(enabled)
+        box.addView(text(
+            "एक ही contact साफ़ match हुआ तो दोबारा confirmation नहीं माँगेगा। एक से अधिक matching contact हुए तो नाम स्पष्ट करवाएगा। Emergency numbers पर call नहीं करेगा।",
+            11f, Color.rgb(158, 177, 200), false
+        ), marginParams(top = 6, bottom = 10))
+        box.addView(actionButton("GRANT CONTACTS + PHONE PERMISSION", false) {
+            requestPhonePermissions()
+        })
+        return box
+    }
+
+    private fun requestPhonePermissions() {
+        val needed = arrayOf(Manifest.permission.READ_CONTACTS, Manifest.permission.CALL_PHONE)
+        val missing = needed.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, true).apply()
+            Toast.makeText(this, "Hands-free contact calling चालू है।", Toast.LENGTH_LONG).show()
+        } else {
+            requestPermissions(missing.toTypedArray(), REQUEST_PHONE_PERMISSIONS)
+        }
     }
 
     private fun startManualListening() {
@@ -1128,6 +1211,14 @@ class MainActivity : Activity() {
                 status.text = "स्थिति: Microphone permission अस्वीकार"
                 detail.text = "Android Settings में JARVIS के लिए Microphone permission Allow करें।"
             }
+        } else if (requestCode == REQUEST_PHONE_PERMISSIONS) {
+            val allowed = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
+                checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+            getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, allowed).apply()
+            Toast.makeText(this, if (allowed) "Hands-free calling चालू हो गया।" else "Hands-free calling के लिए दोनों permissions Allow करें।", Toast.LENGTH_LONG).show()
+            pageViews.remove(4)
+            showPage(4)
         }
     }
 
@@ -1181,5 +1272,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQUEST_PERMISSIONS = 44
+        private const val REQUEST_PHONE_PERMISSIONS = 45
     }
 }
