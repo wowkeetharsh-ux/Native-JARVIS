@@ -105,7 +105,7 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
         val task = current ?: return
         if (task.countdown) {
             remaining = 10
-            updateNotification("\${task.title}: 10-second countdown")
+            updateNotification("${task.title}: 10-second countdown")
             speakNextNumber()
         } else playCompletion()
     }
@@ -142,7 +142,7 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
                     setOnPreparedListener { it.start() }
                     prepareAsync()
                 }
-                updateNotification("\${task.title}: playing saved completion audio")
+                updateNotification("${task.title}: playing saved completion audio")
                 return
             } catch (error: Exception) {
                 Log.e(TAG, "Could not play completion audio", error)
@@ -153,9 +153,9 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
 
     private fun speakCompletionLine(task: Run) {
         if (!ttsReady) { finishCurrent(); return }
-        updateNotification("\${task.title}: mission complete")
+        updateNotification("${task.title}: mission complete")
         val result = tts?.speak(
-            "Boss, timer finished. Mission task complete. \${task.title}.",
+            "Boss, timer finished. Mission task complete. ${task.title}.",
             TextToSpeech.QUEUE_FLUSH, null, "task-complete"
         ) ?: TextToSpeech.ERROR
         if (result == TextToSpeech.ERROR) finishCurrent()
