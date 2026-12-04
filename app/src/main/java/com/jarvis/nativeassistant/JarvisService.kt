@@ -76,6 +76,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val conversationHistoryFile: File by lazy { File(filesDir, "jarvis_conversation_history.json") }
     @Volatile private var alarmSessionActive = false
     @Volatile private var alarmConversationPending = false
+    @Volatile private var alarmConversationMode = false
     @Volatile private var alarmSessionContext = ""
     @Volatile private var recognizerRetries = 0
     @Volatile private var commandCaptureRetries = 0
@@ -262,6 +263,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             addConversationMessage("assistant", "Alarm reminder being discussed: $context")
         }
         alarmConversationPending = true
+        alarmConversationMode = true
         alarmSessionActive = false
         getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE).edit()
             .putBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false).apply()
@@ -647,7 +649,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             Log.e(TAG, "Voice command execution failed", e)
                             val message = e.message ?: "कमांड पूरी नहीं हो सकी।"
                             sendStatus("स्थिति: Command चलाने में त्रुटि", message)
-                            speakThen(message) { restartWakeWordEngine(700) }
+                            speakThen(message) { resumeAfterAssistantSpeak() }
                         }
                     }
                 }
@@ -671,8 +673,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 5000L else 1500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 3500L else 1000L)
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
             recognizer.startListening(intent)
@@ -1409,6 +1411,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             speakThen(reply) { restartWakeWordEngine(650) }
             return
         }
+
+        if (alarmConversationMode && requestAssistantBackend(text)) return
         if (listOf("what is my name", "what's my name", "mera naam kya", "मेरा नाम क्या", "मुझे क्या बुलाते").any { query.contains(it) }) {
             val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
             val savedName = profile.getString(PREF_USER_NAME, "").orEmpty().trim()
@@ -1736,6 +1740,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun restartWakeWordEngine(delayMs: Long) {
+        alarmConversationMode = false
+        alarmConversationPending = false
         handler.removeCallbacks(restartTask)
         handler.postDelayed(restartTask, delayMs)
     }
