@@ -12,8 +12,8 @@ android {
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "2.4.4"
+        versionCode = 21
+        versionName = "2.4.5"
         buildConfigField("String", "JARVIS_BACKEND_URL", "\"https://jarvis-ai-backend-us.onrender.com\"")
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
