@@ -923,21 +923,57 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
 
+    private fun restoreConversationHistory() {
+        if (!conversationHistory.isEmpty() || !conversationHistoryFile.isFile) return
+        try {
+            val stored = JSONArray(conversationHistoryFile.readText())
+            val start = (stored.length() - 60).coerceAtLeast(0)
+            for (index in start until stored.length()) {
+                val item = stored.optJSONObject(index) ?: continue
+                val role = item.optString("role")
+                val value = item.optString("text")
+                if (role in setOf("user", "assistant") && value.isNotBlank()) {
+                    conversationHistory.addLast(JSONObject().put("role", role).put("text", value.take(1200)))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Saved conversation history could not be restored", e)
+        }
+    }
+
+    private fun persistConversationHistoryLocked() {
+        try {
+            val array = JSONArray()
+            conversationHistory.forEach { array.put(JSONObject(it.toString())) }
+            val temp = File(filesDir, "jarvis_conversation_history.tmp")
+            temp.writeText(array.toString())
+            if (conversationHistoryFile.exists()) conversationHistoryFile.delete()
+            if (!temp.renameTo(conversationHistoryFile)) {
+                temp.copyTo(conversationHistoryFile, overwrite = true)
+                temp.delete()
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Conversation history could not be saved", e)
+        }
+    }
+
     private fun addConversationMessage(role: String, value: String) {
         if (value.isBlank()) return
         synchronized(conversationHistory) {
             conversationHistory.addLast(JSONObject().put("role", role).put("text", value.take(1200)))
-            while (conversationHistory.size > 12) conversationHistory.removeFirst()
+            while (conversationHistory.size > 60) conversationHistory.removeFirst()
+            persistConversationHistoryLocked()
         }
     }
 
     private fun conversationHistorySnapshot(): JSONArray = JSONArray().also { array ->
         synchronized(conversationHistory) {
-            conversationHistory.forEach { array.put(JSONObject(it.toString())) }
+            val recent = conversationHistory.toList().takeLast(12)
+            recent.forEach { array.put(JSONObject(it.toString())) }
         }
     }
 
-    private fun requestAssistantBackend(userText: String): Boolean {
+    private fun requestAssistantBackend(userText: String, alarmContextOverride: String = ""): Boolean {
         val endpoint = JarvisAiSettings.endpoint(this)
         if (endpoint.isBlank()) return false
         val token = JarvisAiSettings.token(this)
@@ -954,7 +990,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         "; preferred form of address is " + savedTitle.ifBlank { "not provided" } +
                         ". Use the preferred form naturally when speaking to the user.\nUser request: " + userText
                 } else userText
-                val response = AssistantBackendClient.ask(endpoint, token, profiledRequest, history)
+                val savedMemory = profile.getString(PREF_AI_MEMORY, "").orEmpty().trim()
+                val memoryParts = mutableListOf<String>()
+                if (savedName.isNotBlank()) memoryParts.add("User name: $savedName")
+                if (savedTitle.isNotBlank()) memoryParts.add("Preferred form of address: $savedTitle")
+                if (savedMemory.isNotBlank()) memoryParts.add(savedMemory)
+                val alarmContext = alarmContextOverride.ifBlank {
+                    if (alarmConversationPending) alarmSessionContext else ""
+                }
+                val response = AssistantBackendClient.ask(
+                    endpoint, token, profiledRequest, history,
+                    memoryParts.joinToString("\n").take(4000),
+                    alarmContext
+                )
                 handler.post {
                     if (!stopped) handleAssistantBackendResponse(userText, response)
                 }
