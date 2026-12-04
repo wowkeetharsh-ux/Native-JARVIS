@@ -25,12 +25,16 @@ class JarvisAlarmPlaybackService : Service() {
     private var deleteAudioWhenDone = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var playbackInterrupted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            playbackInterrupted = true
             stopPlayback()
+            getSharedPreferences(ALARM_PREFS, MODE_PRIVATE).edit()
+                .putBoolean(PREF_ACTIVE, false).apply()
             stopForegroundCompat()
             stopSelf()
             return START_NOT_STICKY
@@ -38,6 +42,11 @@ class JarvisAlarmPlaybackService : Service() {
         pendingMessage = intent?.getStringExtra(EXTRA_MESSAGE).orEmpty()
         pendingAudioPath = intent?.getStringExtra(EXTRA_AUDIO_PATH).orEmpty()
         deleteAudioWhenDone = intent?.getBooleanExtra(EXTRA_DELETE_AUDIO, false) ?: false
+        playbackInterrupted = false
+        getSharedPreferences(ALARM_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_ACTIVE, true)
+            .putString(PREF_MESSAGE, pendingMessage)
+            .apply()
         ensureChannel()
         val stop = PendingIntent.getService(
             this, 8802, Intent(this, JarvisAlarmPlaybackService::class.java).setAction(ACTION_STOP),
@@ -119,7 +128,14 @@ class JarvisAlarmPlaybackService : Service() {
                 setWakeMode(applicationContext, PowerManager.PARTIAL_WAKE_LOCK)
                 setDataSource(file.absolutePath)
                 setOnPreparedListener { player -> player.start() }
-                setOnCompletionListener { stopSelf() }
+                setOnCompletionListener {
+                    if (!playbackInterrupted && pendingMessage.isNotBlank()) {
+                        // Play the attached recording first, then speak the user's optional wake-up prompt.
+                        startLocalSpeech()
+                    } else {
+                        stopSelf()
+                    }
+                }
                 setOnErrorListener { _, what, extra ->
                     Log.e(TAG, "Alarm audio playback error: " + what + "/" + extra)
                     stopSelf()
@@ -195,6 +211,8 @@ class JarvisAlarmPlaybackService : Service() {
         }
         try { wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
+        getSharedPreferences(ALARM_PREFS, MODE_PRIVATE).edit()
+            .putBoolean(PREF_ACTIVE, false).apply()
         stopForegroundCompat()
         super.onDestroy()
     }
@@ -206,6 +224,9 @@ class JarvisAlarmPlaybackService : Service() {
         const val EXTRA_AUDIO_PATH = "alarm_audio_path"
         const val EXTRA_DELETE_AUDIO = "delete_audio_when_done"
         const val CHANNEL_ID = "jarvis_custom_alarm_v1"
+        const val ALARM_PREFS = "jarvis_alarm_session"
+        const val PREF_ACTIVE = "active"
+        const val PREF_MESSAGE = "message"
         private const val NOTIFICATION_ID = 8810
         private const val TAG = "JarvisAlarmPlayback"
     }
