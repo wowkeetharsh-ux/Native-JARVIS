@@ -374,6 +374,8 @@ class MainActivity : Activity() {
             getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
                 .putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, true).apply()
             Toast.makeText(this, "Hands-free contact calling चालू है।", Toast.LENGTH_LONG).show()
+            pageViews.remove(4)
+            showPage(4)
         } else {
             requestPermissions(missing.toTypedArray(), REQUEST_PHONE_PERMISSIONS)
         }
