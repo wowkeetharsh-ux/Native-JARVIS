@@ -82,13 +82,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.5.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.5.0-source/ HEAD -o release/package/Native-JARVIS-2.5.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.6.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.6.0-source/ HEAD -o release/package/Native-JARVIS-2.6.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.5.0 — INSTALL & SETUP
+          J.A.R.V.I.S 2.6.0 — INSTALL & SETUP
 
-          1. ZIP खोलें और JARVIS-2.5.0.apk को Android tablet/phone में install करें.
+          1. ZIP खोलें और JARVIS-2.6.0.apk को Android tablet/phone में install करें.
           2. App खोलें, microphone और notification permissions दें.
           3. Backend URL auto-migrate होकर Oregon service होगा:
              https://jarvis-ai-backend-us.onrender.com
@@ -99,57 +99,63 @@ jobs:
           7. LOAD SELECTED ENGINE VOICES दबाएँ; Hindi/English और उपलब्ध Male/Female labels filter करें.
           8. PREVIEW SELECTED VOICE सुनें, फिर SAVE AS JARVIS DEFAULT VOICE दबाएँ.
           9. Male Hindi voice नहीं दिखे तो INSTALL / UPDATE PHONE VOICE DATA दबाकर उपलब्ध voice data install करें.
-          10. नीचे के Home, Alarm, Voice, AI/URL और Settings icon tabs इस्तेमाल करें.
-          11. Settings > Wake Words में wake phrases, pronunciation aliases और sensitivity चुनें; Save करके Voice Core restart करें.
-          12. Alarm > Audio + Voice Prompt में audio attach करें और optional spoken prompt लिखें.
-          13. Alarm के समय Voice Core चालू हो तो "Stop Jarvis" या "Stop alarm" playback रोककर AI conversation शुरू करेगा.
-          14. Android 14+ background microphone restrictions के कारण auto-listening block हो तो Alarm notification का VOICE REPLY दबाकर listening शुरू करें.
-          15. Settings > AI Memory & Behaviour में अपने routine, goals और JARVIS preferences लिखकर Save करें.
-          16. Settings > Hands-free Contact Calling में toggle चालू करें और Contacts + Phone permissions Allow करें. फिर "Call [contact name]" बोलें; unique match होने पर direct call लगेगी.
-          17. AI/URL में TEST AI CONNECTION करें.
+          10. नीचे Home, Alarm, Voice, AI/URL, Settings और Tasks icons इस्तेमाल करें.
+          11. Settings > Wake Words में built-in names चुनें, custom name लिखकर + दबाएँ, ON/OFF करें, edit/remove करें और Save करें. Voice Core active हो तो list automatically reload होगी.
+          12. Wake name English letters में 2–32 characters रखें. Custom pronunciation engine dictionary में best-effort phonetic approximation से जोड़ी जाती है.
+          13. Alarm > Audio + Voice Prompt में audio attach करें और optional spoken prompt लिखें.
+          14. Alarm के समय "Stop Jarvis" या "Stop alarm" playback रोककर AI conversation शुरू करेगा; Android background microphone block करे तो notification का VOICE REPLY दबाएँ.
+          15. Tasks tab > Task Center में title और duration भरें, आखिरी 10-second countdown चुनें, completion MP3/WAV/M4A attach करें और timer save करें.
+          16. Default Mission Complete Audio लगाने पर voice commands से बनाए गए timers भी वही audio चलाएँगे. Example: "Jarvis, 10 मिनट का timer लगाओ" या "Jarvis, Study task 15 मिनट के लिए शुरू करो".
+          17. Timer खत्म होने से 10 seconds पहले JARVIS English TTS में 10 से 1 तक गिनेगा; फिर saved completion audio चलाएगा. TTS नहीं हो तो audio completion पर सीधे बजेगा.
+          18. YouTube commands: "Jarvis, YouTube पर Motu Patlu episode खोजो" या "Jarvis, Arjun की film दिखाओ". YouTube में results खुलेंगे; सही वीडियो चुनने के बाद playback शुरू करें.
+          19. Settings > AI Memory & Behaviour में routine, goals और JARVIS preferences लिखकर Save करें.
+          20. Settings > Hands-free Contact Calling में toggle चालू करें और Contacts + Phone permissions Allow करें. फिर "Call [contact name]" बोलें.
+          21. AI/URL में TEST AI CONNECTION करें.
 
           सुरक्षा: GEMINI_API_KEY को App, APK, GitHub या चैट में paste न करें.
           ZIP में APK और source bundle दोनों शामिल हैं.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.5.0-Final.zip JARVIS-2.5.0.apk Native-JARVIS-2.5.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.6.0-Final.zip JARVIS-2.6.0.apk Native-JARVIS-2.6.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.5.0-APK
-          path: release/package/JARVIS-2.5.0.apk
+          name: JARVIS-2.6.0-APK
+          path: release/package/JARVIS-2.6.0.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.5.0-Source
-          path: release/package/Native-JARVIS-2.5.0-source.zip
+          name: JARVIS-2.6.0-Source
+          path: release/package/Native-JARVIS-2.6.0-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.5.0-Final-ZIP
-          path: release/JARVIS-2.5.0-Final.zip
+          name: JARVIS-2.6.0-Final-ZIP
+          path: release/JARVIS-2.6.0-Final.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.5.0
-          name: J.A.R.V.I.S 2.5.0 — Clean icon navigation, strict wake words & smart alarms
+          tag_name: JARVIS-v2.6.0
+          name: J.A.R.V.I.S 2.6.0 — Clean icon navigation, strict wake words & smart alarms
           body: |
-            J.A.R.V.I.S 2.5.0 includes five icon navigation tabs, wake phrase aliases, configurable Conservative/Normal/Sensitive wake detection, and a persistent local conversation history.
+            J.A.R.V.I.S 2.6.0 includes editable built-in and custom wake names, enable/disable and remove controls, + add-name UI, and three sensitivity levels. Custom English wake names are saved locally and added to the offline PocketSphinx keyword dictionary on Voice Core restart.
+            A dedicated Tasks tab and private timer file store support multiple named timers, boot rescheduling, configurable final 10-second spoken countdowns and per-task/default local completion audio. Voice commands can create tasks such as "10 minute timer" or "Study task 15 minutes".
+            Media commands open YouTube's in-app search for requested shows, cartoons or movie titles; the user chooses the correct result before video playback. The app does not force-play an arbitrary search result.
             Audio and spoken alarms can auto-enable the wake listener when Android permits. "Stop Jarvis" / "Stop alarm" interrupts playback and passes the saved alarm prompt plus recent conversation and user memory to Gemini for a continuing multi-turn conversation. A Voice Reply notification action is available when Android blocks background microphone startup.
             Settings includes editable AI memory/behavior notes. Hands-free contact calling can be enabled separately after READ_CONTACTS and CALL_PHONE permissions; direct calls happen only on a unique contact match with one safe number, while ambiguous names require clarification and emergency numbers are blocked.
             Native Android TTS engine/voice selection, separate Hindi/English voices, preview, pitch and speed controls remain. No third-party voice API or paid cloud voice service is used.
             The app continues to use the Oregon Render backend for Gemini assistant replies and retains the saved JARVIS_CLIENT_TOKEN.
           files: |
-            release/package/JARVIS-2.5.0.apk
-            release/JARVIS-2.5.0-Final.zip
+            release/package/JARVIS-2.6.0.apk
+            release/JARVIS-2.6.0-Final.zip
           fail_on_unmatched_files: true
