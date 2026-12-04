@@ -25,6 +25,7 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
     private var current: Run? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var ttsInitFailed = false
     private var remaining = 10
     private var processing = false
     private var player: MediaPlayer? = null
@@ -51,12 +52,14 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
             )
         )
         if (!processing && ttsReady) processNext()
+        else if (!processing && ttsInitFailed) processNextWithoutVoice()
         return START_NOT_STICKY
     }
 
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
-            handler.postDelayed({ processNextWithoutVoice() }, 10_000)
+            ttsInitFailed = true
+            if (queue.isNotEmpty()) processNextWithoutVoice()
             return
         }
         ttsReady = true
