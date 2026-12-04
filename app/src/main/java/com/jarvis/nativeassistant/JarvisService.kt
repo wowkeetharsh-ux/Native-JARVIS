@@ -1363,12 +1363,26 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun extractYoutubeSearchQuery(spoken: String): String? {
         val q = canonicalizeCommand(spoken)
         val mentionsYoutube = q.contains("youtube") || q.contains("यूट्यूब")
-        val asksSearch = listOf("search", "सर्च", "खोज", "ढूंढ", "ढूँढ").any { q.contains(it) }
-        if (!mentionsYoutube || !asksSearch) return null
-        return q.replace(Regex("(?i)\\b(jarvis|youtube|search|on|for|please|open|and|पर)\\b"), " ")
-            .replace(Regex("(यूट्यूब|सर्च|खोजो|खोज|करो|पे|पर|खोलो|खोलकर|खोल के|में)"), " ")
+        val filmRequest = listOf("film", "movie", "फिल्म", "मूवी").any { q.contains(it) } &&
+            listOf("dekh", "देख", "play", "चलाओ", "चला", "open", "खोल").any { q.contains(it) }
+        val episodeRequest = listOf("episode", "cartoon", "show", "एपिसोड", "कार्टून", "शो").any { q.contains(it) } &&
+            listOf("dekh", "देख", "play", "चलाओ", "चला", "open", "खोल", "search", "ढूंढ").any { q.contains(it) }
+        val explicitVideoPlay = listOf("play ", "watch ", "देखना", "देखनी", "चलाओ", "चला दो", "दिखाओ").any { q.contains(it) }
+        if (!mentionsYoutube && !filmRequest && !episodeRequest && !explicitVideoPlay) return null
+
+        val wantsFilm = filmRequest
+        val wantsEpisode = episodeRequest
+        val cleaned = q
+            .replace(Regex("(?i)\\b(jarvis|youtube|you tube|search|play|watch|open|launch|start|please|and|for|me|i|want|to|see|a|an|any|one|movie|film|episode|cartoon|show|video)\\b"), " ")
+            .replace(Regex("(यूट्यूब|सर्च|खोजो|खोज|ढूंढो|ढूँढो|करो|पे|पर|खोलो|खोलकर|खोल के|में|मुझे|मेरे लिए|कोई सा भी|कोई भी|किसी भी|कोई|एक|की|का|की|फिल्म|मूवी|एपिसोड|कार्टून|वीडियो|शो|देखना है|देखनी है|देखना|देखनी|दिखाओ|चलाओ|चला दो|चालू करो|ओपन करो|शुरू करो)"), " ")
             .replace(Regex("\\s+"), " ").trim()
-            .takeIf { it.isNotBlank() }
+        if (cleaned.isBlank()) return ""
+        val suffix = when {
+            wantsFilm -> " full movie"
+            wantsEpisode -> " episode"
+            else -> ""
+        }
+        return (cleaned + suffix).trim().take(120)
     }
 
     private fun openAppByName(requestedName: String): String {
@@ -1423,6 +1437,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun createVoiceTaskTimer(spoken: String): String? {
+        val q = canonicalizeCommand(spoken)
+        val timerRequest = listOf("timer", "टाइमर", "task", "टास्क", "countdown").any { q.contains(it) }
+        if (!timerRequest) return null
+
+        val normalized = normalizeSpokenDigits(q)
+        val match = Regex("""\\b(\\d{1,4})\\s*(seconds?|secs?|sec|minutes?|mins?|min|hours?|hrs?|hr|सेकंड|सेकण्ड|सेकेंड|मिनट|मिन|घंटे|घंटा|घंटों)\\b""")
+            .find(normalized)
+        if (match == null) {
+            return "बॉस, कितने मिनट या सेकंड का timer लगाना है? उदाहरण: 10 मिनट का timer।"
+        }
+        val amount = match.groupValues[1].toLongOrNull() ?: return "Timer का समय समझ नहीं आया।"
+        val unit = match.groupValues[2].lowercase(Locale.ROOT)
+        val seconds = when {
+            unit.startsWith("hour") || unit.startsWith("hr") || unit.startsWith("घंट") -> amount * 3600L
+            unit.startsWith("min") || unit.startsWith("मिन") -> amount * 60L
+            else -> amount
+        }
+        if (seconds !in 1..604800) return "बॉस, timer 1 सेकंड से 7 दिन तक सेट कर सकते हैं।"
+
+        val title = normalized.replace(match.value, " ")
+            .replace(Regex("(?i)\\b(jarvis|timer|task|countdown|start|set|please|for|the|a|an|minute|minutes|second|seconds|hour|hours)\\b"), " ")
+            .replace(Regex("(टाइमर|टास्क|कार्य|रिमाइंडर|लगाओ|लगाना|शुरू करो|चालू करो|कर दो|करो|मिनट|सेकंड|घंटा|घंटे|का|की|के लिए|मेरे लिए|दस|पंद्रह|बीस)"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+            .take(50).ifBlank { "Voice Task" }
+        return try {
+            JarvisTaskScheduler.create(this, title, seconds, "", true)
+            val spokenDuration = when {
+                seconds >= 3600 && seconds % 3600L == 0L -> (seconds / 3600L).toString() + " घंटे"
+                seconds >= 60 && seconds % 60L == 0L -> (seconds / 60L).toString() + " मिनट"
+                else -> seconds.toString() + " सेकंड"
+            }
+            "बॉस, $title का $spokenDuration timer शुरू कर दिया है। आखिरी 10 सेकंड में countdown होगा और फिर आपका saved completion audio बजेगा।"
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not create voice task timer", error)
+            "बॉस, timer सेव नहीं हो पाया। Task Center में जाकर exact alarm permission जाँचें।"
+        }
+    }
+
     private fun answerCommand(rawText: String) {
         val fullQuery = canonicalizeCommand(rawText)
         if (alarmSessionActive && isAlarmStopPhrase(fullQuery)) {
@@ -1455,6 +1508,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        val timerReply = createVoiceTaskTimer(text)
+        if (timerReply != null) {
+            addConversationMessage("user", text)
+            addConversationMessage("assistant", timerReply)
+            speakThen(timerReply) { restartWakeWordEngine(500) }
+            return
+        }
+
         // After an alarm interrupt, the first reply is routed straight to Gemini with the
         // saved alarm message and recent history, so it responds as a continuation.
         if (alarmConversationPending) {
@@ -1483,10 +1544,24 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val youtubeQuery = extractYoutubeSearchQuery(text)
-        if (!youtubeQuery.isNullOrBlank()) {
-            val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")))
-            val opened = launchOrNotify("JARVIS • YouTube search", "Search YouTube for: $youtubeQuery", searchIntent)
-            speakThen(if (opened) "YouTube पर $youtubeQuery खोज रहा हूँ।" else "YouTube search तैयार है। Notification टैप करें।") { restartWakeWordEngine(500) }
+        if (youtubeQuery != null) {
+            val targetUrl = if (youtubeQuery.isBlank()) "https://www.youtube.com" else
+                "https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")
+            val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
+            if (packageManager.getLaunchIntentForPackage("com.google.android.youtube") != null) {
+                searchIntent.setPackage("com.google.android.youtube")
+            }
+            val opened = launchOrNotify(
+                "JARVIS • YouTube",
+                if (youtubeQuery.isBlank()) "Open YouTube" else "YouTube results: $youtubeQuery",
+                searchIntent
+            )
+            val reply = when {
+                !opened -> "बॉस, YouTube खोलने के लिए JARVIS notification टैप करें।"
+                youtubeQuery.isBlank() -> "बॉस, YouTube खोल दिया।"
+                else -> "बॉस, YouTube पर $youtubeQuery के results खोल दिए। सही वीडियो चुनते ही वहाँ playback शुरू कर सकते हैं।"
+            }
+            speakThen(reply) { restartWakeWordEngine(500) }
             return
         }
         val route = AssistantIntentRouter.classify(text)
