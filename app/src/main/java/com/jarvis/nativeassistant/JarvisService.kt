@@ -410,6 +410,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         if (phrases.isEmpty()) phrases.add("jarvis /$singleWordThreshold/")
         customWakeNames().forEach { name -> phrases.add(name + " /$phraseThreshold/") }
+        customWakeNames().forEach { name -> phrases.add(name + " /$phraseThreshold/") }
         val file = File(filesDir, "jarvis-wake-keywords.list")
         file.writeText(phrases.distinct().joinToString("\n", postfix = "\n"))
         return file
@@ -2108,6 +2109,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val PREF_AI_MEMORY = "ai_memory_notes"
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"
         const val PREF_WAKE_SENSITIVITY = "wake_sensitivity"
+        const val PREF_CUSTOM_WAKE_NAMES = "custom_wake_phrases"
         const val PREF_CUSTOM_WAKE_NAMES = "custom_wake_phrases"
         const val EXTRA_COMMAND = "command"
         const val EXTRA_STATUS = "status"
