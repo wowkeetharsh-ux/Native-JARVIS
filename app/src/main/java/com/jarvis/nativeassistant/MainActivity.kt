@@ -738,7 +738,19 @@ class MainActivity : Activity() {
             editor.putString(JarvisService.PREF_CUSTOM_WAKE_NAMES, custom.toString())
             editor.apply()
             pageViews.remove(4)
-            Toast.makeText(this, "Wake names सेव हो गए। Voice Core restart करें।", Toast.LENGTH_LONG).show()
+            val wasRunning = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
+                .getBoolean(JarvisService.PREF_RUNNING, false)
+            if (wasRunning) {
+                stopService(Intent(this, JarvisService::class.java))
+                val restart = Intent(this, JarvisService::class.java)
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(restart) else startService(restart)
+                } catch (error: Exception) {
+                    Toast.makeText(this, "Wake names सेव हैं। Voice Core को manually restart करें।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+            }
+            Toast.makeText(this, "Wake names सेव हो गए और Voice Core अपडेट हो रहा है।", Toast.LENGTH_LONG).show()
         }, marginParams(top = 10))
         return box
     }
