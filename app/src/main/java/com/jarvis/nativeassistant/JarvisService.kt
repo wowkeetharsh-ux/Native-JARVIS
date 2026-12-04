@@ -1536,10 +1536,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 ttsReady = true
                 while (speechQueue.isNotEmpty()) {
                     val request = speechQueue.removeFirst()
-                    val voiceMode = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
-                        .getString(PREF_TTS_MODE, "device").orEmpty()
-                    if (voiceMode == "elevenlabs") speakWithElevenLabs(request.text, request.after)
-                    else speakNow(request.text, request.after)
+                    speakNow(request.text, request.after)
                 }
             } else {
                 ttsReady = false
