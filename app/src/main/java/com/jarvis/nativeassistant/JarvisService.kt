@@ -1550,9 +1550,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (youtubeQuery != null) {
             val targetUrl = if (youtubeQuery.isBlank()) "https://www.youtube.com" else
                 "https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")
-            val searchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl))
-            if (packageManager.getLaunchIntentForPackage("com.google.android.youtube") != null) {
-                searchIntent.setPackage("com.google.android.youtube")
+            val youtubeInstalled = packageManager.getLaunchIntentForPackage("com.google.android.youtube") != null
+            val searchIntent = if (youtubeQuery.isNotBlank() && youtubeInstalled) {
+                Intent("com.google.android.youtube.action.SEARCH")
+                    .setPackage("com.google.android.youtube")
+                    .putExtra("query", youtubeQuery)
+                    .putExtra(Intent.EXTRA_TEXT, youtubeQuery)
+            } else {
+                Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                    if (youtubeInstalled) setPackage("com.google.android.youtube")
+                }
             }
             val opened = launchOrNotify(
                 "JARVIS • YouTube",
