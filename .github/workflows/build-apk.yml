@@ -99,7 +99,12 @@ jobs:
           7. LOAD SELECTED ENGINE VOICES दबाएँ; Hindi/English और उपलब्ध Male/Female labels filter करें.
           8. PREVIEW SELECTED VOICE सुनें, फिर SAVE AS JARVIS DEFAULT VOICE दबाएँ.
           9. Male Hindi voice नहीं दिखे तो INSTALL / UPDATE PHONE VOICE DATA दबाकर उपलब्ध voice data install करें.
-          10. START VOICE CORE दबाएँ और AI BRAIN में TEST AI CONNECTION करें.
+          10. नीचे के Home, Alarm, Voice, AI/URL और Settings icon tabs इस्तेमाल करें.
+          11. Settings > Wake Words में Jarvis, Hello Jarvis, Hi Jarvis, Wake up Jarvis चुनें और Save करें.
+          12. Wake phrase बदलने के बाद Voice Core बंद करके दोबारा START करें.
+          13. Alarm > Audio + Voice Prompt में audio attach करें और optional spoken prompt लिखें.
+          14. Alarm के समय बोलकर interrupt करने के लिए Voice Core पहले से चालू रखें; "Stop Jarvis" playback रोकेगा और अगली बात सुनेगा.
+          15. AI/URL में TEST AI CONNECTION करें.
 
           सुरक्षा: GEMINI_API_KEY को App, APK, GitHub या चैट में paste न करें.
           ZIP में APK और source bundle दोनों शामिल हैं.
@@ -135,9 +140,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: JARVIS-v2.4.9
-          name: J.A.R.V.I.S 2.4.9 — Native Android voice selection
+          name: J.A.R.V.I.S 2.4.9 — Clean icon navigation, strict wake words & smart alarms
           body: |
-            J.A.R.V.I.S 2.4.9 adds native Android TTS engine selection, installed voice selection, voice preview, separate Hindi/English voice preferences, pitch and speed controls. No third-party voice API or paid cloud voice service is used.
+            J.A.R.V.I.S 2.4.9 adds a clean five-tab icon navigation layout (Home, Alarm, Voice, AI/URL, Settings), configurable exact offline wake phrases (Jarvis, Hello Jarvis, Hi Jarvis, Wake up Jarvis), and stricter phrase matching to reduce false activations.
+            Audio alarms can include an optional spoken prompt. When Voice Core is already running, saying "Stop Jarvis" during an alarm stops playback and opens command listening; the alarm prompt is added to the ongoing conversation context.
+            Native Android TTS engine/voice selection, separate Hindi/English voices, preview, pitch and speed controls remain. No third-party voice API or paid cloud voice service is used.
             The app continues to use the Oregon Render backend for Gemini assistant replies and retains the saved JARVIS_CLIENT_TOKEN.
           files: |
             release/package/JARVIS-2.4.9.apk
