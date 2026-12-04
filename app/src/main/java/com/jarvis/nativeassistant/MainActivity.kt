@@ -499,7 +499,7 @@ class MainActivity : Activity() {
         }
 
         fun loadEngine(enginePackage: String) {
-            if (activeEnginePackage == enginePackage && voiceSettingsTts != null && loadedEnginePackage == enginePackage) {
+            if (loadedEnginePackage.isNotBlank() && activeEnginePackage == enginePackage && voiceSettingsTts != null && loadedEnginePackage == enginePackage) {
                 renderVoiceList()
                 return
             }
