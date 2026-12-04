@@ -1070,17 +1070,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val value = canonicalizeCommand(spoken).trim()
         if (value.isBlank()) return null
         val patterns = listOf(
-            Regex("""^(?:please\\s+)?(?:call|phone|dial)\\s+(.+)$""", RegexOption.IGNORE_CASE),
-            Regex("""^(.+?)\\s+(?:ko\\s+)?(?:call|phone)\\s*(?:karo|kar|lagao|milao).*$""", RegexOption.IGNORE_CASE),
-            Regex("""^(.+?)\\s+को\\s+(?:कॉल|फोन)\\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल).*$"""),
-            Regex("""^(?:कॉल|फोन)\\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल)\\s+(.+)$"""),
-            Regex("""^(?:कॉल|फोन)\\s+(.+)$""")
+            Regex("""^(?:please\s+)?(?:call|phone|dial)\s+(.+)$""", RegexOption.IGNORE_CASE),
+            Regex("""^(.+?)\s+(?:ko\s+)?(?:call|phone)\s*(?:karo|kar|lagao|milao).*$""", RegexOption.IGNORE_CASE),
+            Regex("""^(.+?)\s+को\s+(?:कॉल|फोन)\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल).*$"""),
+            Regex("""^(?:कॉल|फोन)\s*(?:करो|कर|लगाओ|मिलाओ|निकालो|निकल)\s+(.+)$"""),
+            Regex("""^(?:कॉल|फोन)\s+(.+)$""")
         )
         val target = patterns.firstNotNullOfOrNull { pattern ->
             pattern.find(value)?.groupValues?.getOrNull(1)?.trim()
         } ?: return null
         val cleaned = target
-            .replace(Regex("""(?i)\\s+(please|now|ko|se|par|पर|को|से|कृपया|अभी|करो|लगाओ)$"""), "")
+            .replace(Regex("""(?i)\s+(please|now|ko|se|par|पर|को|से|कृपया|अभी|करो|लगाओ)$"""), "")
             .trim(' ', ',', '.', '!', '?', '।')
         if (cleaned.isBlank() || cleaned.length > 80 || cleaned.any { it.isDigit() }) return null
         return cleaned
