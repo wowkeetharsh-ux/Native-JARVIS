@@ -186,7 +186,11 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             n.category == Notification.CATEGORY_EMAIL ||
             n.category == Notification.CATEGORY_SOCIAL ||
             n.category == "msg"
-        if (!isCall && !isMessage && !isWhatsApp && !isYouTube) return null
+        val hasCustomAppAudio = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .contains(PREF_APP_AUDIO_URI_PREFIX + sbn.packageName)
+        // If the user attached a sound to this app, announce every new eligible
+        // notification from it, not only message/social notification categories.
+        if (!isCall && !isMessage && !isWhatsApp && !isYouTube && !hasCustomAppAudio) return null
         if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0 && !isCall) return null
 
         // Group summary cards often contain counts/old conversation previews. Individual
