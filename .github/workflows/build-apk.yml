@@ -73,51 +73,52 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.8.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.8.0-source/ HEAD -o release/package/Native-JARVIS-2.8.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.9.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.9.0-source/ HEAD -o release/package/Native-JARVIS-2.9.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.8.0 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.8.0.apk को Android device में install करें.
+          J.A.R.V.I.S 2.9.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.9.0.apk को Android device में install करें.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
-          5. Spoken Notifications चालू रखें. Notification title/body पढ़ने का विकल्प अलग है और default OFF है; निजी संदेश aloud पढ़वाने से पहले इसे सोच-समझकर ON करें.
+          5. Settings > Spoken Notifications में “सिर्फ भेजने वाले का नाम + App” Default है. “भेजने वाले का नाम + पूरा Message पढ़ो” चुनने पर ही text पढ़ेगा.
+          6. पहले से मौजूद notification पुराने माने जाते हैं और बोलकर नहीं पढ़े जाते. duplicate events persistent cache से केवल एक बार announce होते हैं; 24 घंटे से पुराने message events skip होते हैं.
           6. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
           सुरक्षा: Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.8.0-Final.zip JARVIS-2.8.0.apk Native-JARVIS-2.8.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.9.0-Final.zip JARVIS-2.9.0.apk Native-JARVIS-2.9.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.8.0-APK
-          path: release/package/JARVIS-2.8.0.apk
+          name: JARVIS-2.9.0-APK
+          path: release/package/JARVIS-2.9.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.8.0-Source
-          path: release/package/Native-JARVIS-2.8.0-source.zip
+          name: JARVIS-2.9.0-Source
+          path: release/package/Native-JARVIS-2.9.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.8.0-Final-ZIP
-          path: release/JARVIS-2.8.0-Final.zip
+          name: JARVIS-2.9.0-Final-ZIP
+          path: release/JARVIS-2.9.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.8.0
-          name: J.A.R.V.I.S 2.8.0 — Permission Center, Notification Reader & Device Controls
+          tag_name: JARVIS-v2.9.0
+          name: J.A.R.V.I.S 2.9.0 — Once-Only Smart Notifications & Sender Names
           body: |
-            Adds a Permission & Background Setup Center showing 18 permissions/capabilities, one-tap core runtime permission requests, direct links to Notification Access, battery optimisation, exact-alarm and Xiaomi Autostart settings, and 14 Android system settings shortcuts.
-            Adds nine voice-routed settings commands (battery, sound, location, notifications, privacy, security, storage, language/input, apps). Notification title/body speech is optional and off by default. Android still requires user approval for special permissions.
+            Notification listener now baselines active notifications on connect and never speaks them as new. It reads only the newest MessagingStyle message, ignores historic message bundles and group summaries, persists hashed event fingerprints across restarts, and suppresses duplicate callbacks. Notifications older than 24 hours are skipped.
+            Default speech announces sender name + app (for example, “Vikash Kumar के नाम से WhatsApp पर नया मैसेज आया है”). A second in-app mode explicitly opts in to reading the message text. Existing Permission Center, 14 device setting shortcuts, and 9 voice-routed setting commands are retained.
           files: |
-            release/package/JARVIS-2.8.0.apk
-            release/JARVIS-2.8.0-Final.zip
+            release/package/JARVIS-2.9.0.apk
+            release/JARVIS-2.9.0-Final.zip
           fail_on_unmatched_files: true
