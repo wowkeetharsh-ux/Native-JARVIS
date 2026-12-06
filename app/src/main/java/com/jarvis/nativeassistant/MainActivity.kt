@@ -59,6 +59,7 @@ class MainActivity : Activity() {
     private val pageViews = mutableMapOf<Int, View>()
     private var activePage = 0
     private var notificationAccessStatus: TextView? = null
+    private var permissionCenterStatus: TextView? = null
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -238,6 +239,9 @@ class MainActivity : Activity() {
         body.addView(quick, marginParams(top = 8, bottom = 10))
         body.addView(sectionTitle("QUICK ACTIONS"))
         body.addView(actionGrid())
+        body.addView(sectionTitle("DEVICE CONTROL SHORTCUTS"))
+        body.addView(powerActionsCard(), marginParams(bottom = 12))
+        body.addView(permissionSetupCard(), marginParams(bottom = 12))
         body.addView(text("Wake phrase: Jarvis • Hello Jarvis • Hi Jarvis • Wake up Jarvis", 11f, Color.rgb(125, 190, 174), false),
             marginParams(top = 12))
     }
@@ -316,6 +320,8 @@ class MainActivity : Activity() {
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
         body.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("PERMISSION & BACKGROUND SETUP CENTER"))
+        body.addView(permissionCenterCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
             "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Hands-free contact calling केवल Settings में enable करने और Contacts + Phone permissions देने के बाद चालू होगी; WhatsApp message भेजने से पहले user को Send दबाना होगा।",
@@ -334,7 +340,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("Incoming calls, WhatsApp messages, YouTube alerts और Messages notifications पर JARVIS बोलेगा। निजी message का text नहीं पढ़ेगा।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("Incoming calls, WhatsApp messages, YouTube alerts और supported app notifications पर JARVIS बोलेगा। निजी message का text पढ़ना अलग से आपकी अनुमति पर निर्भर है।", 12f, Color.rgb(158, 177, 200), false))
         val preferences = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
         val enabled = CheckBox(this).apply {
             text = "बोलकर notifications बताना चालू रखें"
@@ -351,10 +357,201 @@ class MainActivity : Activity() {
             }
         }
         box.addView(enabled, marginParams(top = 8))
+        val readContent = CheckBox(this).apply {
+            text = "अनुमति मिलने पर notification का title और message भी आवाज़ में पढ़ें"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+            isChecked = preferences.getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)
+            setOnCheckedChangeListener { _, checked ->
+                preferences.edit().putBoolean(JarvisNotificationListener.PREF_READ_CONTENT, checked).apply()
+                if (checked && !hasNotificationAccess()) {
+                    Toast.makeText(this@MainActivity, "पहले Notification Access Allow करें।", Toast.LENGTH_LONG).show()
+                    openNotificationAccessSettings()
+                }
+            }
+        }
+        box.addView(readContent, marginParams(top = 6))
+        box.addView(text("यह विकल्प डिफ़ॉल्ट रूप से बंद है। चालू करने पर private notification text भी बोला जा सकता है; निजी जगह पर ही उपयोग करें।", 10f, Color.rgb(205, 172, 122), false), marginParams(top = 3))
         notificationAccessStatus = text("", 11f, Color.rgb(125, 190, 174), false)
         box.addView(notificationAccessStatus, marginParams(top = 6, bottom = 8))
         refreshNotificationAccessStatus()
         box.addView(actionButton("ENABLE / OPEN NOTIFICATION ACCESS", true) { openNotificationAccessSettings() })
+        return box
+    }
+
+
+    private fun permissionSetupCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text("पहली बार सेटअप: Microphone, Torch और notification alerts की Android अनुमति एक साथ माँगें। Special permissions के लिए नीचे Permission Center खोलें।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(actionButton("ONE-TAP CORE PERMISSIONS", true) { requestCorePermissions() }, marginParams(top = 10))
+        box.addView(actionButton("OPEN FULL PERMISSION CENTER  →", false) { showPage(4) }, marginParams(top = 7))
+        return box
+    }
+
+    private fun permissionCenterCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text("नीचे JARVIS की 18 जरूरी permissions और system capabilities का status है। Android की special permissions पर आखिरी switch आपको खुद Allow करना होगा; JARVIS उन्हें bypass नहीं कर सकता।", 12f, Color.rgb(158, 177, 200), false))
+        permissionCenterStatus = text("", 11f, Color.WHITE, false).apply {
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+        }
+        box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 10))
+        refreshPermissionCenterStatus()
+
+        val actions = listOf(
+            "ALLOW CORE PERMISSIONS" to { requestCorePermissions() },
+            "CONTACTS + DIRECT CALL" to { requestPhonePermissions() },
+            "NOTIFICATION ACCESS" to { openNotificationAccessSettings() },
+            "BATTERY / BACKGROUND" to { requestBackgroundAllowance() },
+            "EXACT ALARM ACCESS" to { requestExactAlarmAccess() },
+            "XIAOMI AUTOSTART" to { openXiaomiAutostartSettings() },
+            "APP NOTIFICATION SETTINGS" to { openAppNotificationSettings() },
+            "APP INFO / PERMISSIONS" to { openAppInfoSettings() }
+        )
+        actions.chunked(2).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEachIndexed { index, item ->
+                row.addView(actionButton(item.first, index == 0 && group.first() == item) { item.second() },
+                    LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                        if (row.childCount == 0) marginEnd = dp(4) else marginStart = dp(4)
+                    })
+            }
+            if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(46), 1f))
+            box.addView(row, marginParams(top = 6))
+        }
+        box.addView(text("Xiaomi/MIUI में Autostart और Battery Saver की setting अलग-अलग जगह हो सकती है। बदलाव करने के बाद Voice Core को एक बार बंद करके फिर चालू करें।", 10f, Color.rgb(205, 172, 122), false), marginParams(top = 9))
+        return box
+    }
+
+    private fun refreshPermissionCenterStatus() {
+        val microphone = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        val notifications = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val contacts = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val calls = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val power = getSystemService(PowerManager::class.java)
+        val batteryFree = Build.VERSION.SDK_INT < 23 || (power?.isIgnoringBatteryOptimizations(packageName) == true)
+        val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || JarvisAlarmScheduler.canScheduleExact(this)
+        fun mark(value: Boolean) = if (value) "ALLOWED ✓" else "NEEDS ACTION"
+        val rows = listOf(
+            "1. Microphone / voice wake — " + mark(microphone),
+            "2. Camera hardware / torch — " + mark(camera),
+            "3. Android notifications — " + mark(notifications),
+            "4. Contacts access — " + mark(contacts) + " (optional)",
+            "5. Direct phone calls — " + mark(calls) + " (optional)",
+            "6. Notification listener — " + mark(hasNotificationAccess()),
+            "7. Read notification content — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "USER ENABLED" else "OFF BY DEFAULT",
+            "8. Battery optimisation exemption — " + mark(batteryFree),
+            "9. Exact alarm scheduling — " + mark(exact),
+            "10. Boot receiver for saved alarms/tasks — DECLARED",
+            "11. Foreground microphone service — DECLARED",
+            "12. Foreground media playback service — DECLARED",
+            "13. Internet access — DECLARED",
+            "14. Network status access — DECLARED",
+            "15. Wake lock / keep CPU awake — DECLARED",
+            "16. Vibration feedback — DECLARED",
+            "17. Android Clock alarm integration — DECLARED",
+            "18. Xiaomi autostart — DEVICE SETTING"
+        )
+        permissionCenterStatus?.text = rows.joinToString("\n")
+    }
+
+    private fun requestCorePermissions() {
+        val requested = mutableListOf(
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.CAMERA
+        )
+        if (Build.VERSION.SDK_INT >= 33) requested.add(Manifest.permission.POST_NOTIFICATIONS)
+        val missing = requested.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isEmpty()) {
+            Toast.makeText(this, "Core permissions पहले से Allow हैं।", Toast.LENGTH_LONG).show()
+            refreshPermissionCenterStatus()
+        } else {
+            requestPermissions(missing.toTypedArray(), REQUEST_SETUP_PERMISSIONS)
+        }
+    }
+
+    private fun openAppInfoSettings() {
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+    }
+
+    private fun openAppNotificationSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+        } catch (_: Exception) {
+            openAppInfoSettings()
+        }
+    }
+
+    private fun openXiaomiAutostartSettings() {
+        val candidates = listOf(
+            Intent().setComponent(android.content.ComponentName(
+                "com.miui.securitycenter",
+                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+            )),
+            Intent("miui.intent.action.OP_AUTO_START").setPackage("com.miui.securitycenter")
+        )
+        for (candidate in candidates) {
+            try {
+                startActivity(candidate)
+                return
+            } catch (_: Exception) { }
+        }
+        Toast.makeText(this, "Xiaomi Autostart screen नहीं खुली। App info में Battery और Autostart विकल्प देखें।", Toast.LENGTH_LONG).show()
+        openAppInfoSettings()
+    }
+
+    private fun openSettingsScreen(action: String, fallback: String = Settings.ACTION_SETTINGS) {
+        try {
+            startActivity(Intent(action))
+        } catch (_: Exception) {
+            try { startActivity(Intent(fallback)) }
+            catch (_: Exception) { openAppInfoSettings() }
+        }
+    }
+
+    private fun powerActionsCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        box.addView(text("14 extra system shortcuts — settings खुलेंगी; सुरक्षित switches Android के control में रहेंगे।", 11f, Color.rgb(158, 177, 200), false))
+        val shortcuts = listOf<Pair<String, () -> Unit>>(
+            "WI-FI / INTERNET" to { openSettingsScreen(if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIFI_SETTINGS) },
+            "BLUETOOTH" to { openSettingsScreen(Settings.ACTION_BLUETOOTH_SETTINGS) },
+            "AIRPLANE MODE" to { openSettingsScreen(Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
+            "DISPLAY / BRIGHTNESS" to { openSettingsScreen(Settings.ACTION_DISPLAY_SETTINGS) },
+            "SOUND / VOLUME" to { openSettingsScreen(Settings.ACTION_SOUND_SETTINGS) },
+            "LOCATION" to { openSettingsScreen(Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
+            "BATTERY SAVER" to { openSettingsScreen(Settings.ACTION_BATTERY_SAVER_SETTINGS) },
+            "APP NOTIFICATIONS" to { openAppNotificationSettings() },
+            "PRIVACY" to { openSettingsScreen(Settings.ACTION_PRIVACY_SETTINGS) },
+            "SECURITY" to { openSettingsScreen(Settings.ACTION_SECURITY_SETTINGS) },
+            "STORAGE" to { openSettingsScreen(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_SETTINGS) },
+            "ALL APPS" to { openSettingsScreen(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS) },
+            "LANGUAGE / INPUT" to { openSettingsScreen(Settings.ACTION_INPUT_METHOD_SETTINGS) },
+            "APP INFO" to { openAppInfoSettings() }
+        )
+        shortcuts.chunked(2).forEach { group ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            group.forEach { item ->
+                row.addView(actionButton(item.first, false) { item.second() },
+                    LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                        if (row.childCount == 0) marginEnd = dp(4) else marginStart = dp(4)
+                    })
+            }
+            if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(46), 1f))
+            box.addView(row, marginParams(top = 6))
+        }
         return box
     }
 
@@ -1375,6 +1572,7 @@ class MainActivity : Activity() {
         JarvisAlarmScheduler.scheduleAll(this)
         refreshAlarmList()
         refreshNotificationAccessStatus()
+        refreshPermissionCenterStatus()
     }
 
     override fun onStart() {
@@ -1433,6 +1631,10 @@ class MainActivity : Activity() {
                 status.text = "स्थिति: Microphone permission अस्वीकार"
                 detail.text = "Android Settings में JARVIS के लिए Microphone permission Allow करें।"
             }
+        } else if (requestCode == REQUEST_SETUP_PERMISSIONS) {
+            refreshPermissionCenterStatus()
+            val granted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            Toast.makeText(this, if (granted) "Core permissions अपडेट हो गईं। अब Notification Access और Background permissions भी सेट करें।" else "Microphone अनुमति के बिना Voice Core नहीं चलेगा।", Toast.LENGTH_LONG).show()
         } else if (requestCode == REQUEST_PHONE_PERMISSIONS) {
             val allowed = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED &&
                 checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
@@ -1496,5 +1698,6 @@ class MainActivity : Activity() {
         const val EXTRA_AUTO_START_VOICE_FROM_ALARM = "start_voice_core_from_alarm"
         private const val REQUEST_PERMISSIONS = 44
         private const val REQUEST_PHONE_PERMISSIONS = 45
+        private const val REQUEST_SETUP_PERMISSIONS = 46
     }
 }
