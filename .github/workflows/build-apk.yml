@@ -117,8 +117,8 @@ jobs:
           tag_name: JARVIS-v2.10.0
           name: J.A.R.V.I.S 2.10.0 — Per-App Custom Notification Audio
           body: |
-            Notification listener now baselines active notifications on connect and never speaks them as new. It reads only the newest MessagingStyle message, ignores historic message bundles and group summaries, persists hashed event fingerprints across restarts, and suppresses duplicate callbacks. Notifications older than 24 hours are skipped.
-            Default speech announces sender name + app (for example, “Vikash Kumar के नाम से WhatsApp पर नया मैसेज आया है”). A second in-app mode explicitly opts in to reading the message text. Existing Permission Center, 14 device setting shortcuts, and 9 voice-routed setting commands are retained.
+            Adds App-wise Notification Audio: select an ElevenLabs-generated MP3/WAV/M4A per installed app, preview, change, or remove the file. A new notification plays that app's custom audio first, then JARVIS announces the sender/app. URI read permission is persisted across restarts.
+            Retains once-only notifications: active notifications are baselined, historic MessagingStyle items and group summaries are ignored, hashed event keys persist across restarts, duplicate callbacks are suppressed, and events older than 24 hours are skipped. Sender-only speech is default; full message readout is optional.
           files: |
             release/package/JARVIS-2.10.0.apk
             release/JARVIS-2.10.0-Final.zip
