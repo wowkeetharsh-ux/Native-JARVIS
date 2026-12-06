@@ -15,11 +15,13 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
+import android.provider.OpenableColumns
 import android.speech.tts.TextToSpeech
 import android.speech.tts.Voice
 import android.speech.tts.UtteranceProgressListener
@@ -61,6 +63,8 @@ class MainActivity : Activity() {
     private var activePage = 0
     private var notificationAccessStatus: TextView? = null
     private var permissionCenterStatus: TextView? = null
+    private var pendingNotificationAudioPackage: String? = null
+    private var notificationAudioPreviewPlayer: MediaPlayer? = null
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -321,6 +325,8 @@ class MainActivity : Activity() {
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
         body.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("APP-WISE NOTIFICATION AUDIO"))
+        body.addView(appNotificationAudioCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("PERMISSION & BACKGROUND SETUP CENTER"))
         body.addView(permissionCenterCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
@@ -390,6 +396,198 @@ class MainActivity : Activity() {
         refreshNotificationAccessStatus()
         box.addView(actionButton("ENABLE / OPEN NOTIFICATION ACCESS", true) { openNotificationAccessSettings() })
         return box
+    }
+
+
+    private data class NotificationAudioApp(val packageName: String, val label: String)
+
+    private fun appNotificationAudioCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "हर installed app के लिए अलग MP3/WAV/M4A audio चुनें। ElevenLabs से बनाया हुआ audio फोन में सेव करें और यहाँ उस app से attach करें। नया notification आने पर पहले आपका custom audio बजेगा, फिर JARVIS sender/app का नाम बोलेगा।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        box.addView(text(
+            "AUDIO LIBRARY • हर app के लिए अलग file • Test / Change / Remove",
+            10f, Color.rgb(74, 199, 224), true
+        ), marginParams(top = 10, bottom = 7))
+
+        val prefs = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+        val apps = installedLaunchableApps()
+        if (apps.isEmpty()) {
+            box.addView(text("इस device पर launchable apps की सूची नहीं मिली।", 12f, Color.WHITE, false))
+            return box
+        }
+
+        val list = column()
+        apps.forEach { app ->
+            val key = JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + app.packageName
+            val uriText = prefs.getString(key, null).orEmpty()
+            val row = column().apply {
+                background = rounded(Color.rgb(7, 13, 27), dp(11), Color.rgb(43, 80, 108), dp(1))
+                setPadding(dp(10), dp(8), dp(10), dp(9))
+            }
+            row.addView(text(app.label, 14f, Color.WHITE, true))
+            val state = text(
+                if (uriText.isBlank()) "Default JARVIS voice • No custom audio"
+                else "Custom audio attached • ${notificationAudioDisplayName(Uri.parse(uriText))}",
+                10f,
+                if (uriText.isBlank()) Color.rgb(145, 162, 183) else Color.rgb(105, 222, 180),
+                false
+            )
+            row.addView(state, marginParams(top = 3, bottom = 7))
+
+            val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            buttons.addView(actionButton(if (uriText.isBlank()) "ATTACH AUDIO" else "CHANGE AUDIO", true) {
+                chooseNotificationAudio(app.packageName)
+            }, LinearLayout.LayoutParams(0, dp(42), 1.25f).apply { marginEnd = dp(4) })
+            buttons.addView(actionButton("TEST", false) {
+                playNotificationAudioPreview(app.packageName)
+            }.apply { isEnabled = uriText.isNotBlank(); alpha = if (uriText.isBlank()) 0.45f else 1f },
+                LinearLayout.LayoutParams(0, dp(42), 0.7f).apply { marginStart = dp(2); marginEnd = dp(2) })
+            buttons.addView(actionButton("REMOVE", false) {
+                removeNotificationAudio(app.packageName)
+                pageViews.remove(4)
+                showPage(4)
+            }.apply { isEnabled = uriText.isNotBlank(); alpha = if (uriText.isBlank()) 0.45f else 1f },
+                LinearLayout.LayoutParams(0, dp(42), 0.8f).apply { marginStart = dp(4) })
+            row.addView(buttons)
+            list.addView(row, marginParams(top = 5))
+        }
+        box.addView(list)
+        box.addView(text(
+            "ध्यान दें: audio का access JARVIS में सुरक्षित URI permission से सेव होगा। App uninstall करने पर saved audio mappings हट जाएँगी।",
+            10f, Color.rgb(205, 172, 122), false
+        ), marginParams(top = 9))
+        return box
+    }
+
+    private fun installedLaunchableApps(): List<NotificationAudioApp> {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return runCatching {
+            packageManager.queryIntentActivities(launcherIntent, 0)
+                .mapNotNull { resolve ->
+                    val info = resolve.activityInfo ?: return@mapNotNull null
+                    val appPackage = info.packageName ?: return@mapNotNull null
+                    if (appPackage == packageName) return@mapNotNull null
+                    NotificationAudioApp(
+                        appPackage,
+                        info.loadLabel(packageManager)?.toString()?.trim().orEmpty().ifBlank { appPackage }
+                    )
+                }
+                .distinctBy { it.packageName }
+                .sortedBy { it.label.lowercase(Locale.ROOT) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun chooseNotificationAudio(appPackage: String) {
+        pendingNotificationAudioPackage = appPackage
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(picker, REQUEST_NOTIFICATION_AUDIO)
+        } catch (e: Exception) {
+            pendingNotificationAudioPackage = null
+            Toast.makeText(this, "Audio picker नहीं खुला: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun notificationAudioDisplayName(uri: Uri): String {
+        return runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst()) cursor.getString(index).orEmpty() else ""
+            }.orEmpty()
+        }.getOrDefault("").ifBlank { "Custom audio file" }
+    }
+
+    private fun playNotificationAudioPreview(appPackage: String) {
+        val uriText = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+            .getString(JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + appPackage, null)
+            ?: return
+        stopNotificationAudioPreview()
+        try {
+            val player = MediaPlayer()
+            notificationAudioPreviewPlayer = player
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(this, Uri.parse(uriText))
+            player.setOnPreparedListener { it.start() }
+            player.setOnCompletionListener {
+                it.release()
+                if (notificationAudioPreviewPlayer === it) notificationAudioPreviewPlayer = null
+                Toast.makeText(this, "Notification audio test पूरा हुआ।", Toast.LENGTH_SHORT).show()
+            }
+            player.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (notificationAudioPreviewPlayer === failed) notificationAudioPreviewPlayer = null
+                Toast.makeText(this, "यह audio file चल नहीं पाई। दूसरी MP3/WAV file चुनें।", Toast.LENGTH_LONG).show()
+                true
+            }
+            player.prepareAsync()
+        } catch (e: Exception) {
+            stopNotificationAudioPreview()
+            Toast.makeText(this, "Audio play नहीं हुआ: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun stopNotificationAudioPreview() {
+        notificationAudioPreviewPlayer?.let { player ->
+            runCatching { player.stop() }
+            runCatching { player.release() }
+        }
+        notificationAudioPreviewPlayer = null
+    }
+
+    private fun removeNotificationAudio(appPackage: String) {
+        val prefs = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+        val key = JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + appPackage
+        val old = prefs.getString(key, null)
+        prefs.edit().remove(key).apply()
+        if (!old.isNullOrBlank()) {
+            runCatching {
+                contentResolver.releasePersistableUriPermission(
+                    Uri.parse(old), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+        }
+        Toast.makeText(this, "इस app का custom notification audio हटा दिया।", Toast.LENGTH_SHORT).show()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_NOTIFICATION_AUDIO) return
+        val appPackage = pendingNotificationAudioPackage
+        pendingNotificationAudioPackage = null
+        if (resultCode != Activity.RESULT_OK || appPackage.isNullOrBlank()) return
+        val uri = data?.data ?: return
+        try {
+            val grantedFlags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+            contentResolver.takePersistableUriPermission(
+                uri,
+                if (grantedFlags != 0) grantedFlags else Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+                .edit()
+                .putString(JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + appPackage, uri.toString())
+                .apply()
+            Toast.makeText(this, "Custom notification audio इस app से attach हो गया।", Toast.LENGTH_LONG).show()
+            pageViews.remove(4)
+            showPage(4)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Audio permission सेव नहीं हुई: ${e.message}", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun permissionSetupCard(): View {
@@ -1532,6 +1730,7 @@ class MainActivity : Activity() {
 
     private fun testSpeaker() {
         detail.text = "Text-to-Speech engine जाँचा जा रहा है…"
+        stopNotificationAudioPreview()
         testTts?.stop()
         testTts?.shutdown()
         testTts = TextToSpeech(this) { result ->
@@ -1710,5 +1909,6 @@ class MainActivity : Activity() {
         private const val REQUEST_PERMISSIONS = 44
         private const val REQUEST_PHONE_PERMISSIONS = 45
         private const val REQUEST_SETUP_PERMISSIONS = 46
+        private const val REQUEST_NOTIFICATION_AUDIO = 47
     }
 }
