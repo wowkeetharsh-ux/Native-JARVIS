@@ -27,6 +27,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.ArrayAdapter
+import android.widget.AdapterView
 import android.widget.CheckBox
 import android.widget.Spinner
 import android.widget.SeekBar
@@ -340,7 +341,10 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("Incoming calls, WhatsApp messages, YouTube alerts और supported app notifications पर JARVIS बोलेगा। निजी message का text पढ़ना अलग से आपकी अनुमति पर निर्भर है।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text(
+            "हर नए notification पर JARVIS भेजने वाले का नाम और app बताएगा। पहले से मौजूद/पुराने notifications दोबारा नहीं पढ़ेगा। एक ही notification update या duplicate callback दूसरी बार नहीं बोला जाएगा।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
         val preferences = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
         val enabled = CheckBox(this).apply {
             text = "बोलकर notifications बताना चालू रखें"
@@ -357,29 +361,36 @@ class MainActivity : Activity() {
             }
         }
         box.addView(enabled, marginParams(top = 8))
-        val readContent = CheckBox(this).apply {
-            text = "अनुमति मिलने पर notification का title और message भी आवाज़ में पढ़ें"
-            textSize = 12f
-            setTextColor(Color.WHITE)
-            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
-            isChecked = preferences.getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)
-            setOnCheckedChangeListener { _, checked ->
-                preferences.edit().putBoolean(JarvisNotificationListener.PREF_READ_CONTENT, checked).apply()
-                if (checked && !hasNotificationAccess()) {
-                    Toast.makeText(this@MainActivity, "पहले Notification Access Allow करें।", Toast.LENGTH_LONG).show()
-                    openNotificationAccessSettings()
-                }
+
+        box.addView(text("NOTIFICATION ANNOUNCEMENT MODE", 10f, Color.rgb(74, 199, 224), true),
+            marginParams(top = 12, bottom = 5))
+        val modes = listOf(
+            "सिर्फ भेजने वाले का नाम + App बताओ (Default)",
+            "भेजने वाले का नाम + पूरा Message पढ़ो"
+        )
+        val modeSpinner = Spinner(this)
+        modeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
+        modeSpinner.setSelection(if (preferences.getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) 1 else 0)
+        modeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                preferences.edit()
+                    .putBoolean(JarvisNotificationListener.PREF_READ_CONTENT, position == 1)
+                    .apply()
             }
         }
-        box.addView(readContent, marginParams(top = 6))
-        box.addView(text("यह विकल्प डिफ़ॉल्ट रूप से बंद है। चालू करने पर private notification text भी बोला जा सकता है; निजी जगह पर ही उपयोग करें।", 10f, Color.rgb(205, 172, 122), false), marginParams(top = 3))
+        box.addView(modeSpinner, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(text(
+            "Default mode में उदाहरण: “बॉस, विकास कुमार के नाम से WhatsApp पर नया मैसेज आया है।” दूसरा mode चुनने पर message का text भी पढ़ेगा।",
+            11f, Color.rgb(158, 177, 200), false
+        ), marginParams(top = 7))
+
         notificationAccessStatus = text("", 11f, Color.rgb(125, 190, 174), false)
-        box.addView(notificationAccessStatus, marginParams(top = 6, bottom = 8))
+        box.addView(notificationAccessStatus, marginParams(top = 8, bottom = 8))
         refreshNotificationAccessStatus()
         box.addView(actionButton("ENABLE / OPEN NOTIFICATION ACCESS", true) { openNotificationAccessSettings() })
         return box
     }
-
 
     private fun permissionSetupCard(): View {
         val box = column().apply {
@@ -448,7 +459,7 @@ class MainActivity : Activity() {
             "4. Contacts access — " + mark(contacts) + " (optional)",
             "5. Direct phone calls — " + mark(calls) + " (optional)",
             "6. Notification listener — " + mark(hasNotificationAccess()),
-            "7. Read notification content — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "USER ENABLED" else "OFF BY DEFAULT",
+            "7. Notification readout mode — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "SENDER + MESSAGE TEXT" else "SENDER + APP ONLY (DEFAULT)",
             "8. Battery optimisation exemption — " + mark(batteryFree),
             "9. Exact alarm scheduling — " + mark(exact),
             "10. Boot receiver for saved alarms/tasks — DECLARED",
