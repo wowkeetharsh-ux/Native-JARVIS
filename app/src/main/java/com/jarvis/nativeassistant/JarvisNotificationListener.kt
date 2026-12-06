@@ -301,7 +301,13 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             }
             player.setOnCompletionListener { completed ->
                 releaseNotificationPlayer(completed)
-                handler.post { speakAnnouncement(announcement) }
+                handler.post {
+                    if (shouldSpeakAfterCustomAudio(announcement.packageName)) {
+                        speakAnnouncement(announcement)
+                    } else {
+                        deliverNext()
+                    }
+                }
             }
             player.setOnErrorListener { failed, what, extra ->
                 Log.w(TAG, "Custom notification audio failed ($what/$extra); using speech fallback")
@@ -316,6 +322,13 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             activeNotificationPlayer?.let { releaseNotificationPlayer(it) }
             false
         }
+    }
+
+    private fun shouldSpeakAfterCustomAudio(appPackage: String): Boolean {
+        return getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(
+            PREF_APP_TTS_AFTER_AUDIO_PREFIX + appPackage,
+            true
+        )
     }
 
     private fun releaseNotificationPlayer(player: MediaPlayer) {
@@ -399,5 +412,6 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         const val PREF_ENABLED = "spoken_notifications_enabled"
         const val PREF_READ_CONTENT = "spoken_notification_read_content"
         const val PREF_APP_AUDIO_URI_PREFIX = "app_notification_audio_uri:"
+        const val PREF_APP_TTS_AFTER_AUDIO_PREFIX = "app_notification_tts_after_audio:"
     }
 }
