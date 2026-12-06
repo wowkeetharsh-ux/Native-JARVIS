@@ -1,16 +1,34 @@
-J.A.R.V.I.S 2.4.3 — Oregon Backend Fix
+J.A.R.V.I.S 2.8.0 — Permission Center & Device Controls
 
-- नया Render service Oregon region में बनाया गया है:
-  https://jarvis-ai-backend-us.onrender.com
-- नया APK install करने पर पुराना Singapore URL अपने आप बदल जाएगा.
-- पुराने Render service से GEMINI_API_KEY कॉपी करके नए service के Environment में add करना आवश्यक है.
-- JARVIS_CLIENT_TOKEN पहले जैसा ही रहेगा; app में saved token दोबारा डालने की जरूरत नहीं.
-- नए service की health जांचें: https://jarvis-ai-backend-us.onrender.com/health
-- aiConfigured true और model gemini-3.5-flash-lite दिखे तो App में TEST AI CONNECTION दबाएँ.
-- GEMINI_API_KEY को APK, GitHub या चैट में साझा न करें.
+मुख्य सुविधाएँ:
+- Hindi + English voice assistant, local wake-word detection और foreground microphone service.
+- Permission & Background Setup Center: 18 permissions/system capabilities का status.
+- One-Tap Core Permissions: Microphone, Torch और Android notifications के runtime prompts.
+- Notification Access, Battery optimisation, Exact Alarm और Xiaomi Autostart के लिए direct setup buttons.
+- Home screen पर 14 quick Android settings shortcuts.
+- 9 नए voice commands: Battery, Sound, Location, Notifications, Privacy, Security, Storage, Language/Input और Apps settings.
+- WhatsApp, YouTube और supported apps के notification title/body को पढ़ने का optional विकल्प. यह default OFF है.
+- Alarms, timers, local math, app launching, flashlight, contact calling (optional) और Gemini AI.
 
-Setup: README_AI_BACKEND.md
-Downloads: https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
+Installation:
+1. GitHub Release से JARVIS-2.8.0.apk install करें.
+2. Settings > Permission & Background Setup Center खोलें.
+3. ONE-TAP CORE PERMISSIONS दबाकर जरूरी runtime permissions Allow करें.
+4. Notification Access खोलकर Android settings में JARVIS को Allow करें.
+5. Battery/background और Exact Alarm buttons का उपयोग करें. Xiaomi Autostart विकल्प मिले तो enable करें.
+6. Spoken Notifications चालू करें. Message text पढ़ने वाला विकल्प अलग से उपलब्ध है और default OFF है.
 
-----------------------------------------
+महत्वपूर्ण Android सीमाएँ:
+- Notification Access, Battery exemption, Exact Alarm और Xiaomi Autostart जैसी special settings ऐप खुद चालू नहीं कर सकता; Android पर आपकी मंजूरी जरूरी है.
+- Force-stop, battery restrictions, OS policies या microphone foreground service rules के कारण 24/7 background listening की guarantee नहीं है.
+- GEMINI_API_KEY को Render environment में ही रखें. APK, GitHub या chat में provider key न डालें.
 
+Backend:
+https://jarvis-ai-backend-us.onrender.com
+Health:
+https://jarvis-ai-backend-us.onrender.com/health
+AI setup:
+README_AI_BACKEND.md
+
+Downloads:
+https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
