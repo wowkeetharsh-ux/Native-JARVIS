@@ -135,8 +135,9 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         val n = sbn.notification ?: return null
         val extras = n.extras ?: Bundle()
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        // EXTRA_BIG_TEXT can contain a full accumulated conversation preview.
+        // Use only the short current notification text when no MessagingStyle item exists.
         val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
-            .ifBlank { extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim() }
 
         val latestMessage = runCatching {
             val bundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
