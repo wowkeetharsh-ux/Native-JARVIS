@@ -162,7 +162,8 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        activePage = index.coerceIn(0, 5)
+        activePage = index.coerceIn(0, 6)
+        bottomNav.visibility = if (activePage == 6) View.GONE else View.VISIBLE
         pageHost.removeAllViews()
         val page = pageViews.getOrPut(activePage) {
             when (activePage) {
@@ -171,7 +172,8 @@ class MainActivity : Activity() {
                 2 -> voicePage()
                 3 -> aiPage()
                 4 -> settingsPage()
-                else -> taskPage()
+                5 -> taskPage()
+                else -> appStorePage()
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -325,8 +327,8 @@ class MainActivity : Activity() {
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
         body.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("APP-WISE NOTIFICATION AUDIO"))
-        body.addView(appNotificationAudioCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("APP STORE"))
+        body.addView(appStoreEntryCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("PERMISSION & BACKGROUND SETUP CENTER"))
         body.addView(permissionCenterCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
@@ -341,6 +343,31 @@ class MainActivity : Activity() {
         }, marginParams(top = 8))
     }
 
+
+
+    private fun appStoreEntryCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "अपने installed apps के लिए अलग ElevenLabs notification audio चुनें। हर app की audio और उसके बाद JARVIS की voice अलग से control करें।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        box.addView(actionButton("OPEN APP STORE  →", true) {
+            showPage(6)
+        }, marginParams(top = 10))
+        return box
+    }
+
+    private fun appStorePage(): View = page(
+        "APP STORE",
+        "किस app पर कौन-सी notification audio बजेगी, यहाँ manage करें।"
+    ) { body ->
+        body.addView(actionButton("← BACK TO SETTINGS", false) { showPage(4) },
+            marginParams(bottom = 12))
+        body.addView(appNotificationAudioCard())
+    }
 
     private fun notificationAnnouncementsCard(): View {
         val box = column().apply {
@@ -407,7 +434,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "हर installed app के लिए अलग MP3/WAV/M4A audio चुनें। ElevenLabs से बनाया हुआ audio फोन में सेव करें और यहाँ उस app से attach करें। नया notification आने पर पहले आपका custom audio बजेगा, फिर JARVIS sender/app का नाम बोलेगा।",
+            "हर installed app के लिए अलग MP3/WAV/M4A audio चुनें। Custom audio के बाद JARVIS की आवाज़ भी ON/OFF कर सकते हैं।",
             12f, Color.rgb(158, 177, 200), false
         ))
         box.addView(text(
@@ -450,12 +477,32 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, dp(42), 0.7f).apply { marginStart = dp(2); marginEnd = dp(2) })
             buttons.addView(actionButton("REMOVE", false) {
                 removeNotificationAudio(app.packageName)
-                pageViews.remove(4)
-                showPage(4)
+                pageViews.remove(6)
+                showPage(6)
             }.apply { isEnabled = uriText.isNotBlank(); alpha = if (uriText.isBlank()) 0.45f else 1f },
                 LinearLayout.LayoutParams(0, dp(42), 0.8f).apply { marginStart = dp(4) })
             row.addView(buttons)
-            list.addView(row, marginParams(top = 5))
+
+            val speakAfterAudio = CheckBox(this).apply {
+                text = "Custom audio के बाद JARVIS की TTS voice भी बोले"
+                textSize = 11f
+                setTextColor(Color.rgb(202, 215, 231))
+                buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+                isChecked = prefs.getBoolean(
+                    JarvisNotificationListener.PREF_APP_TTS_AFTER_AUDIO_PREFIX + app.packageName,
+                    true
+                )
+                isEnabled = uriText.isNotBlank()
+                alpha = if (uriText.isBlank()) 0.45f else 1f
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(
+                        JarvisNotificationListener.PREF_APP_TTS_AFTER_AUDIO_PREFIX + app.packageName,
+                        checked
+                    ).apply()
+                }
+            }
+            row.addView(speakAfterAudio, marginParams(top = 5))
+            list.addView(row, marginParams(top = 7))
         }
         box.addView(list)
         box.addView(text(
@@ -590,8 +637,8 @@ class MainActivity : Activity() {
             }
             prefs.edit().putString(audioKey, uri.toString()).apply()
             Toast.makeText(this, "Custom notification audio इस app से attach हो गया।", Toast.LENGTH_LONG).show()
-            pageViews.remove(4)
-            showPage(4)
+            pageViews.remove(6)
+            showPage(6)
         } catch (e: Exception) {
             Toast.makeText(this, "Audio permission सेव नहीं हुई: ${e.message}", Toast.LENGTH_LONG).show()
         }
@@ -1861,6 +1908,14 @@ class MainActivity : Activity() {
             pageViews.remove(4)
             showPage(4)
         }
+    }
+
+    override fun onBackPressed() {
+        if (activePage == 6) {
+            showPage(4)
+            return
+        }
+        super.onBackPressed()
     }
 
     override fun onDestroy() {
