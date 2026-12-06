@@ -1642,6 +1642,46 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         openSystemSettings(Settings.ACTION_DISPLAY_SETTINGS, Settings.ACTION_SETTINGS)
                         "Display और brightness settings खोल दी हैं।"
                     }
+                    "battery_settings" -> {
+                        openSystemSettings(Settings.ACTION_BATTERY_SAVER_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Battery Saver settings खोल दी हैं।"
+                    }
+                    "sound" -> {
+                        openSystemSettings(Settings.ACTION_SOUND_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Sound और volume settings खोल दी हैं।"
+                    }
+                    "location" -> {
+                        openSystemSettings(Settings.ACTION_LOCATION_SOURCE_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Location settings खोल दी हैं।"
+                    }
+                    "notifications" -> {
+                        val opened = launchOrNotify(
+                            "JARVIS • Notifications",
+                            "Tap to open JARVIS notification settings",
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                        )
+                        if (opened) "Notification settings खोल दी हैं।" else "Notification settings खोलने के लिए JARVIS notification टैप करें।"
+                    }
+                    "privacy" -> {
+                        openSystemSettings(Settings.ACTION_PRIVACY_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Privacy settings खोल दी हैं।"
+                    }
+                    "security" -> {
+                        openSystemSettings(Settings.ACTION_SECURITY_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Security settings खोल दी हैं।"
+                    }
+                    "storage" -> {
+                        openSystemSettings(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Storage settings खोल दी हैं।"
+                    }
+                    "language" -> {
+                        openSystemSettings(Settings.ACTION_INPUT_METHOD_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Language और keyboard input settings खोल दी हैं।"
+                    }
+                    "apps" -> {
+                        openSystemSettings(Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, Settings.ACTION_SETTINGS)
+                        "Installed apps की settings खोल दी हैं।"
+                    }
                     else -> {
                         openSystemSettings(Settings.ACTION_SETTINGS, Settings.ACTION_SETTINGS)
                         "Android Settings खोल दी हैं।"
