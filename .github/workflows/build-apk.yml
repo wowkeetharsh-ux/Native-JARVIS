@@ -79,11 +79,12 @@ jobs:
           cat > release/package/START-HERE-HI.txt <<'EOF'
           J.A.R.V.I.S 2.8.0 — INSTALL & SETUP
           1. ZIP खोलें और JARVIS-2.8.0.apk को Android device में install करें.
-          2. App खोलें और microphone/notification permissions दें.
-          3. Settings > Spoken Notifications > ENABLE / OPEN NOTIFICATION ACCESS दबाएँ और Android screen में JARVIS को Allow करें.
-          4. फिर “बोलकर notifications बताना” चालू रखें. JARVIS calls, WhatsApp, YouTube और supported message notifications announce करेगा; message text नहीं पढ़ेगा.
-          5. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
-          सुरक्षा: GEMINI_API_KEY केवल Render environment में रखें.
+          2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
+          3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
+          4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
+          5. Spoken Notifications चालू रखें. Notification title/body पढ़ने का विकल्प अलग है और default OFF है; निजी संदेश aloud पढ़वाने से पहले इसे सोच-समझकर ON करें.
+          6. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
+          सुरक्षा: Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
           zip -qr ../JARVIS-2.8.0-Final.zip JARVIS-2.8.0.apk Native-JARVIS-2.8.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
@@ -114,8 +115,8 @@ jobs:
           tag_name: JARVIS-v2.8.0
           name: J.A.R.V.I.S 2.8.0 — Permission Center, Notification Reader & Device Controls
           body: |
-            Adds spoken incoming call, WhatsApp message, YouTube and supported message/email notifications. Requires Android Notification access. Private message bodies are not read aloud.
-            Faster command capture shows live partial transcripts, uses shorter silence windows, and gives an immediate audible acknowledgement while Gemini responds. Smaller Gemini context/output limits help reduce response time.
+            Adds a Permission & Background Setup Center showing 18 permissions/capabilities, one-tap core runtime permission requests, direct links to Notification Access, battery optimisation, exact-alarm and Xiaomi Autostart settings, and 14 Android system settings shortcuts.
+            Adds nine voice-routed settings commands (battery, sound, location, notifications, privacy, security, storage, language/input, apps). Notification title/body speech is optional and off by default. Android still requires user approval for special permissions.
           files: |
             release/package/JARVIS-2.8.0.apk
             release/JARVIS-2.8.0-Final.zip
