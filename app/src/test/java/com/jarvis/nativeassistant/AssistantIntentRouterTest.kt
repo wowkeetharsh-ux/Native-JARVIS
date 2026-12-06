@@ -35,7 +35,15 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.DEVICE_SETTINGS, brightness.kind)
         assertEquals("display", brightness.target)
 
-        assertEquals(AssistantIntentRouter.Kind.VOLUME_UP, AssistantIntentRouter.classify("volume full").kind)
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_SET, AssistantIntentRouter.classify("volume full").kind)
+        assertEquals("10", AssistantIntentRouter.classify("volume full").target)
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_SET, AssistantIntentRouter.classify("Jarvis sound 2").kind)
+        assertEquals("2", AssistantIntentRouter.classify("Jarvis sound 2").target)
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_SET, AssistantIntentRouter.classify("Jarvis sound 10").kind)
+        assertEquals("10", AssistantIntentRouter.classify("Jarvis sound 10").target)
+        assertEquals(AssistantIntentRouter.Kind.VOLUME_SET, AssistantIntentRouter.classify("Jarvis sound 20 percent").kind)
+        assertEquals("2", AssistantIntentRouter.classify("Jarvis sound 20 percent").target)
+        assertEquals(AssistantIntentRouter.Kind.ANSWER_CALL, AssistantIntentRouter.classify("Jarvis pick up the call").kind)
         assertEquals(AssistantIntentRouter.Kind.VOLUME_DOWN, AssistantIntentRouter.classify("volume mute").kind)
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("who are you").kind)
     }
