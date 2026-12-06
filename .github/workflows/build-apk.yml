@@ -84,7 +84,7 @@ jobs:
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
           5. Settings > Spoken Notifications में “सिर्फ भेजने वाले का नाम + App” Default है. “भेजने वाले का नाम + पूरा Message पढ़ो” चुनने पर ही text पढ़ेगा.
           6. पहले से मौजूद notification पुराने माने जाते हैं और बोलकर नहीं पढ़े जाते. duplicate events persistent cache से केवल एक बार announce होते हैं; 24 घंटे से पुराने message events skip होते हैं.
-          6. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
+          7. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
           सुरक्षा: Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
