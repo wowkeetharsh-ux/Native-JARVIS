@@ -4,6 +4,8 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,12 +22,15 @@ import java.util.Locale
 
 class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
-    private val queue = ArrayDeque<String>()
+    private val queue = ArrayDeque<QueuedAnnouncement>()
+    private var activeNotificationPlayer: MediaPlayer? = null
     private val recentlyAnnounced = LinkedHashSet<String>()
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
     @Volatile private var listenerConnected = false
     private var retryPosted = false
+
+    private data class QueuedAnnouncement(val phrase: String, val packageName: String)
 
     private data class NotificationDetails(
         val title: String,
@@ -118,7 +123,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
                 // Keep a short queue of genuinely new events only. The queue is never
                 // populated from active notifications or historic MessagingStyle items.
                 if (queue.size >= MAX_PENDING_ANNOUNCEMENTS) queue.removeFirst()
-                queue.addLast(phrase)
+                queue.addLast(QueuedAnnouncement(phrase, sbn.packageName))
                 deliverNext()
             }
         } catch (e: Exception) {
@@ -249,12 +254,80 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             }
             return
         }
-        val phrase = queue.removeFirst()
-        if (getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false)) {
+        val announcement = queue.removeFirst()
+        if (!ready || tts == null) {
+            queue.addFirst(announcement)
+            return
+        }
+
+        val customUri = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_APP_AUDIO_URI_PREFIX + announcement.packageName, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let(Uri::parse)
+
+        if (customUri != null && playCustomNotificationAudio(customUri, announcement)) return
+        speakAnnouncement(announcement)
+    }
+
+    /**
+     * Plays a user-selected ElevenLabs/local audio file for this app, then preserves
+     * the existing sender/app spoken announcement. An unreadable file safely falls
+     * back to the normal JARVIS speech.
+     */
+    private fun playCustomNotificationAudio(uri: Uri, announcement: QueuedAnnouncement): Boolean {
+        return try {
+            activeNotificationPlayer?.release()
+            val player = MediaPlayer()
+            activeNotificationPlayer = player
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setDataSource(this, uri)
+            player.setOnPreparedListener { readyPlayer ->
+                try {
+                    readyPlayer.start()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Custom notification audio could not start", e)
+                    releaseNotificationPlayer(readyPlayer)
+                    handler.post { speakAnnouncement(announcement) }
+                }
+            }
+            player.setOnCompletionListener { completed ->
+                releaseNotificationPlayer(completed)
+                handler.post { speakAnnouncement(announcement) }
+            }
+            player.setOnErrorListener { failed, what, extra ->
+                Log.w(TAG, "Custom notification audio failed ($what/$extra); using speech fallback")
+                releaseNotificationPlayer(failed)
+                handler.post { speakAnnouncement(announcement) }
+                true
+            }
+            player.prepareAsync()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Custom notification audio URI is unavailable; using speech fallback", e)
+            activeNotificationPlayer?.let { releaseNotificationPlayer(it) }
+            false
+        }
+    }
+
+    private fun releaseNotificationPlayer(player: MediaPlayer) {
+        runCatching { player.reset() }
+        runCatching { player.release() }
+        if (activeNotificationPlayer === player) activeNotificationPlayer = null
+    }
+
+    private fun speakAnnouncement(announcement: QueuedAnnouncement) {
+        val running = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
+            .getBoolean(JarvisService.PREF_RUNNING, false)
+        if (running) {
             try {
                 startService(Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_NOTIFICATION_ANNOUNCEMENT)
-                    .putExtra(JarvisService.EXTRA_NOTIFICATION_ANNOUNCEMENT, phrase))
+                    .putExtra(JarvisService.EXTRA_NOTIFICATION_ANNOUNCEMENT, announcement.phrase))
                 handler.postDelayed({ deliverNext() }, 1800L)
                 return
             } catch (e: Exception) {
@@ -262,10 +335,16 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             }
         }
         if (!ready || tts == null) {
-            queue.addFirst(phrase)
+            queue.addFirst(announcement)
             return
         }
-        if (tts?.speak(phrase, TextToSpeech.QUEUE_ADD, null, "jarvis-notification-" + System.nanoTime()) == TextToSpeech.ERROR) {
+        if (tts?.speak(
+                announcement.phrase,
+                TextToSpeech.QUEUE_ADD,
+                null,
+                "jarvis-notification-" + System.nanoTime()
+            ) == TextToSpeech.ERROR
+        ) {
             Log.w(TAG, "TTS rejected notification announcement")
         }
         handler.postDelayed({ deliverNext() }, 2500L)
@@ -299,6 +378,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         handler.removeCallbacksAndMessages(null)
         queue.clear()
         ready = false
+        activeNotificationPlayer?.let { releaseNotificationPlayer(it) }
         runCatching { tts?.stop() }
         runCatching { tts?.shutdown() }
         tts = null
@@ -314,5 +394,6 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         const val PREFS_NAME = "jarvis_notification_preferences"
         const val PREF_ENABLED = "spoken_notifications_enabled"
         const val PREF_READ_CONTENT = "spoken_notification_read_content"
+        const val PREF_APP_AUDIO_URI_PREFIX = "app_notification_audio_uri:"
     }
 }
