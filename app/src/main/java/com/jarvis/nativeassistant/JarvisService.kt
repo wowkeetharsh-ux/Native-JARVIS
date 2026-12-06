@@ -696,7 +696,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
 
-                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                    if (partial.isNotBlank()) sendStatus("स्थिति: आपकी बात सुन रहा हूँ", "अभी तक सुना: $partial")
+                }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
 
@@ -715,8 +719,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 5000L else 1500L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 3500L else 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 5000L else 1000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 3500L else 700L)
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
             recognizer.startListening(intent)
@@ -1048,7 +1052,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun conversationHistorySnapshot(): JSONArray = JSONArray().also { array ->
         synchronized(conversationHistory) {
-            val recent = conversationHistory.toList().takeLast(12)
+            val recent = conversationHistory.toList().takeLast(8)
             recent.forEach { array.put(JSONObject(it.toString())) }
         }
     }
@@ -1056,6 +1060,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun requestAssistantBackend(userText: String, alarmContextOverride: String = ""): Boolean {
         val endpoint = JarvisAiSettings.endpoint(this)
         if (endpoint.isBlank()) return false
+        speakThen("जी बॉस, समझ गया।")
         val token = JarvisAiSettings.token(this)
         val history = conversationHistorySnapshot()
         sendStatus("स्थिति: JARVIS AI समझ रहा है…", "आपकी बात का अर्थ और पिछला संदर्भ समझ रहा हूँ।")
@@ -1080,7 +1085,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
                 val response = AssistantBackendClient.ask(
                     endpoint, token, profiledRequest, history,
-                    memoryParts.joinToString("\n").take(4000),
+                    memoryParts.joinToString("\n").take(2500),
                     alarmContext
                 )
                 handler.post {
@@ -2108,6 +2113,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_NOTIFICATION_ANNOUNCEMENT) {
+            val announcement = intent.getStringExtra(EXTRA_NOTIFICATION_ANNOUNCEMENT).orEmpty().trim()
+            if (announcement.isNotBlank()) handler.post {
+                if (!stopped) {
+                    handler.removeCallbacks(restartTask)
+                    finishCommandRecognizer()
+                    pausePocketRecognizer()
+                    handlingWakeWord.set(true)
+                    sendStatus("स्थिति: Notification सुनाया जा रहा है", announcement)
+                    speakThen(announcement) {
+                        handlingWakeWord.set(false)
+                        restartWakeWordEngine(450)
+                    }
+                }
+            }
+        }
         if (intent?.action == ACTION_ALARM_FINISHED) {
             alarmSessionActive = false
             if (!alarmConversationPending && !alarmConversationMode && !stopped) {
@@ -2202,6 +2223,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"
         const val ACTION_ALARM_FINISHED = "com.jarvis.nativeassistant.ACTION_ALARM_FINISHED"
+        const val ACTION_NOTIFICATION_ANNOUNCEMENT = "com.jarvis.nativeassistant.ACTION_NOTIFICATION_ANNOUNCEMENT"
+        const val EXTRA_NOTIFICATION_ANNOUNCEMENT = "notification_announcement"
         const val EXTRA_ALARM_CONTEXT = "alarm_context"
         const val PREF_AI_MEMORY = "ai_memory_notes"
         const val PREF_DIRECT_CALLS_ENABLED = "direct_calls_enabled"

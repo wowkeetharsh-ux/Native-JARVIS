@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private val navItems = mutableListOf<View>()
     private val pageViews = mutableMapOf<Int, View>()
     private var activePage = 0
+    private var notificationAccessStatus: TextView? = null
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -313,6 +314,8 @@ class MainActivity : Activity() {
         body.addView(aiMemoryCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("HANDS-FREE CONTACT CALLING"))
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
+        body.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("DEVICE & PRIVACY"))
         val foot = text(
             "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Hands-free contact calling केवल Settings में enable करने और Contacts + Phone permissions देने के बाद चालू होगी; WhatsApp message भेजने से पहले user को Send दबाना होगा।",
@@ -325,6 +328,55 @@ class MainActivity : Activity() {
         }, marginParams(top = 8))
     }
 
+
+    private fun notificationAnnouncementsCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text("Incoming calls, WhatsApp messages, YouTube alerts और Messages notifications पर JARVIS बोलेगा। निजी message का text नहीं पढ़ेगा।", 12f, Color.rgb(158, 177, 200), false))
+        val preferences = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+        val enabled = CheckBox(this).apply {
+            text = "बोलकर notifications बताना चालू रखें"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
+            isChecked = preferences.getBoolean(JarvisNotificationListener.PREF_ENABLED, true)
+            setOnCheckedChangeListener { _, checked ->
+                preferences.edit().putBoolean(JarvisNotificationListener.PREF_ENABLED, checked).apply()
+                if (checked && !hasNotificationAccess()) {
+                    Toast.makeText(this@MainActivity, "Android में JARVIS के लिए Notification access Allow करें।", Toast.LENGTH_LONG).show()
+                    openNotificationAccessSettings()
+                }
+            }
+        }
+        box.addView(enabled, marginParams(top = 8))
+        notificationAccessStatus = text("", 11f, Color.rgb(125, 190, 174), false)
+        box.addView(notificationAccessStatus, marginParams(top = 6, bottom = 8))
+        refreshNotificationAccessStatus()
+        box.addView(actionButton("ENABLE / OPEN NOTIFICATION ACCESS", true) { openNotificationAccessSettings() })
+        return box
+    }
+
+    private fun hasNotificationAccess(): Boolean {
+        val enabledListeners = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+        return enabledListeners.split(':').any { component ->
+            android.content.ComponentName.unflattenFromString(component)?.packageName == packageName
+        }
+    }
+
+    private fun refreshNotificationAccessStatus() {
+        notificationAccessStatus?.text = if (hasNotificationAccess()) "ACCESS ENABLED ✓  JARVIS notification access चालू है।"
+        else "ACCESS NOT ENABLED • Android settings में JARVIS को Allow करें।"
+    }
+
+    private fun openNotificationAccessSettings() {
+        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        catch (problem: Exception) {
+            Toast.makeText(this, "Notification access settings नहीं खुलीं। App settings खोलें।", Toast.LENGTH_LONG).show()
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
 
     private fun aiMemoryCard(): View {
         val box = column().apply {
@@ -1322,6 +1374,7 @@ class MainActivity : Activity() {
         super.onResume()
         JarvisAlarmScheduler.scheduleAll(this)
         refreshAlarmList()
+        refreshNotificationAccessStatus()
     }
 
     override fun onStart() {
