@@ -578,10 +578,17 @@ class MainActivity : Activity() {
                 uri,
                 if (grantedFlags != 0) grantedFlags else Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
-                .edit()
-                .putString(JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + appPackage, uri.toString())
-                .apply()
+            val prefs = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+            val audioKey = JarvisNotificationListener.PREF_APP_AUDIO_URI_PREFIX + appPackage
+            val previousUri = prefs.getString(audioKey, null)
+            if (!previousUri.isNullOrBlank() && previousUri != uri.toString()) {
+                runCatching {
+                    contentResolver.releasePersistableUriPermission(
+                        Uri.parse(previousUri), Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+            }
+            prefs.edit().putString(audioKey, uri.toString()).apply()
             Toast.makeText(this, "Custom notification audio इस app से attach हो गया।", Toast.LENGTH_LONG).show()
             pageViews.remove(4)
             showPage(4)
@@ -1857,6 +1864,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        stopNotificationAudioPreview()
         testTts?.stop()
         testTts?.shutdown()
         testTts = null
