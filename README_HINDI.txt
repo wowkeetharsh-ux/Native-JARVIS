@@ -1,34 +1,31 @@
-J.A.R.V.I.S 2.9.0 — Smart Notifications (Once Only)
+J.A.R.V.I.S 2.10.0 — App-wise Notification Audio
 
-Notification behavior:
-- Notification Access चालू होते ही JARVIS पहले से shade में मौजूद active notifications को baseline में save करता है; उन्हें बोलकर नहीं पढ़ता.
-- MessagingStyle notification में केवल सबसे नया message लिया जाता है; historic messages/history items को announce नहीं किया जाता.
-- Group-summary notifications skip होते हैं ताकि accumulated unread previews दोबारा न पढ़े जाएँ.
-- हर notification event का SHA-256 fingerprint app के private preferences में save होता है. Duplicate callback या app/service restart पर वही event दोबारा नहीं बोला जाता.
-- 24 घंटे से पुराने message/notification events skip किए जाते हैं.
-- Default mode: सिर्फ sender का नाम + app बोलेगा. उदाहरण: “बॉस, विकास कुमार के नाम से WhatsApp पर नया मैसेज आया है।”
-- दूसरा mode: “भेजने वाले का नाम + पूरा Message पढ़ो”. इसे चुनने पर ही notification text आवाज़ में पढ़ा जाएगा.
-- Settings > Spoken Notifications में दोनों modes बदले जा सकते हैं.
+नई सुविधा:
+- Settings > App-wise Notification Audio खोलें.
+- Installed launcher apps की सूची दिखाई देगी.
+- हर app के सामने ATTACH AUDIO दबाएँ और ElevenLabs से बनाया MP3/WAV/M4A file चुनें.
+- TEST से selected audio सुनें.
+- REMOVE से उस app की audio setting हटाएँ.
+- उस app का नया notification आने पर पहले selected custom audio बजेगा, फिर JARVIS sender और app का नाम बोलेगा.
+- जिस app के लिए custom audio नहीं चुना है, वहाँ पुराना spoken notification behavior रहेगा.
+- चुनी हुई audio का access Android document URI permission से save रहता है; app दोबारा खोलने पर भी mapping बनी रहती है.
 
-2.9.0 में पहले से उपलब्ध:
-- Permission & Background Setup Center (18 permissions/capabilities).
-- Xiaomi Autostart, battery optimisation, Notification Access और Exact Alarm के setup buttons.
-- 14 quick Android settings shortcuts.
-- 9 voice commands से Battery, Sound, Location, Notifications, Privacy, Security, Storage, Language/Input और Apps settings खोलना.
-- Hindi + English voice, local wake-word, Gemini AI, alarms और task timers.
+पुराना Smart Notification system:
+- Listener चालू होते समय पहले से मौजूद notifications पुराने मानकर नहीं पढ़े जाते.
+- MessagingStyle में पुराने history items और group-summary previews skip होते हैं.
+- Hashed event fingerprint private app preferences में save होता है; duplicate callbacks/restarts पर वही event दोबारा नहीं बोला जाता.
+- 24 घंटे से पुराने notification events skip होते हैं.
+- Default में सिर्फ sender + app का नाम बोला जाता है; full message पढ़ना अलग opt-in mode है.
 
-Install:
-1. GitHub Release से JARVIS-2.9.0.apk install करें.
-2. Settings > Spoken Notifications में notification announcement ON रखें.
-3. Default sender-only mode चुना हुआ रहने दें. Message body पढ़वाना हो तभी दूसरा mode चुनें.
-4. अगर पहले से unread notifications हैं, listener उन्हें पुराने active notifications के रूप में baseline करेगा और नहीं पढ़ेगा.
-
-महत्वपूर्ण:
-- Android Notification Access की अनुमति user को system settings में देनी पड़ती है.
-- 24 घंटे से पुराने notification events जानबूझकर skip होते हैं.
-- Android/Xiaomi की background, battery और force-stop policies के कारण 24/7 listening की guarantee नहीं है.
-- GEMINI_API_KEY सिर्फ Render environment में रखें; APK, GitHub या chat में साझा न करें.
+Setup:
+1. GitHub Release से JARVIS-2.10.0.apk install करें.
+2. Settings > Spoken Notifications में notifications ON रखें.
+3. Settings > App-wise Notification Audio में हर app की audio attach करें.
+4. Notification Access ON रहना चाहिए.
 
 Backend: https://jarvis-ai-backend-us.onrender.com
 AI setup: README_AI_BACKEND.md
 Downloads: https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
+
+Android permissions:
+Notification Access system setting में user द्वारा allow करना जरूरी है. Android/Xiaomi background और force-stop restrictions लागू रहती हैं. Selected custom audio files device पर रहती हैं; कोई provider API key उनमें store नहीं होती.
