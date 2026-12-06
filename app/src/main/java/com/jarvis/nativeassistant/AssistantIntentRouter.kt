@@ -56,6 +56,23 @@ internal object AssistantIntentRouter {
             }
         }
 
+        val asksForSettings = listOf("settings", "setting", "सेटिंग", "सेटिंग्स").any { q.contains(it) }
+        if (asksForSettings) {
+            val settingsTarget = when {
+                q.contains("battery") || q.contains("बैटरी") || q.contains("power") -> "battery_settings"
+                q.contains("sound") || q.contains("audio") || q.contains("ध्वनि") || q.contains("आवाज") || q.contains("आवाज़") -> "sound"
+                q.contains("location") || q.contains("लोकेशन") -> "location"
+                q.contains("notification") || q.contains("notifications") || q.contains("नोटिफिकेशन") -> "notifications"
+                q.contains("privacy") || q.contains("प्राइवेसी") -> "privacy"
+                q.contains("security") || q.contains("सुरक्षा") -> "security"
+                q.contains("storage") || q.contains("स्टोरेज") -> "storage"
+                q.contains("language") || q.contains("keyboard") || q.contains("भाषा") || q.contains("कीबोर्ड") -> "language"
+                q.contains("apps") || q.contains("applications") || q.contains("ऐप्स") -> "apps"
+                else -> ""
+            }
+            if (settingsTarget.isNotBlank()) return Route(Kind.DEVICE_SETTINGS, settingsTarget, q)
+        }
+
         if (q.contains("battery") || q.contains("बैटरी") || q.contains("charge kitna") || q.contains("charge कितना")) {
             return Route(Kind.BATTERY, normalized = q)
         }
