@@ -35,6 +35,12 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         val eventTimestamp: Long
     )
 
+    private data class ParsedMessage(
+        val sender: String,
+        val body: String,
+        val timestamp: Long
+    )
+
     override fun onCreate() {
         super.onCreate()
         loadSeenEventKeys()
@@ -133,20 +139,29 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             .ifBlank { extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim() }
 
         val latestMessage = runCatching {
-            @Suppress("DEPRECATION")
             val bundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
-            bundles.orEmpty()
-                .mapNotNull { it as? Bundle }
-                .mapNotNull { Notification.MessagingStyle.Message.getMessageFromBundle(it) }
-                .maxByOrNull { it.timestamp }
+            val parsed = bundles.orEmpty().mapNotNull { parcel ->
+                val messageBundle = parcel as? Bundle ?: return@mapNotNull null
+                val senderPersonName = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    (messageBundle.getParcelable("sender_person") as? android.app.Person)
+                        ?.name?.toString().orEmpty()
+                } else ""
+                val senderName = senderPersonName.ifBlank {
+                    messageBundle.getCharSequence("sender")?.toString().orEmpty()
+                }
+                ParsedMessage(
+                    sender = senderName.trim(),
+                    body = messageBundle.getCharSequence("text")?.toString().orEmpty().trim(),
+                    timestamp = messageBundle.getLong("time", 0L)
+                )
+            }
+            val newestTimestamp = parsed.maxOfOrNull { it.timestamp } ?: 0L
+            parsed.lastOrNull { it.timestamp == newestTimestamp } ?: parsed.lastOrNull()
         }.getOrNull()
 
-        val messageSender = latestMessage?.let { message ->
-            if (android.os.Build.VERSION.SDK_INT >= 28) message.senderPerson?.name?.toString().orEmpty()
-            else message.sender?.toString().orEmpty()
-        }.orEmpty().trim()
+        val messageSender = latestMessage?.sender.orEmpty()
         val sender = messageSender.ifBlank { title }
-        val messageBody = latestMessage?.text?.toString()?.trim().orEmpty().ifBlank { body }
+        val messageBody = latestMessage?.body.orEmpty().ifBlank { body }
         val messageTimestamp = latestMessage?.timestamp ?: 0L
         val eventTimestamp = when {
             messageTimestamp > 0L -> messageTimestamp
