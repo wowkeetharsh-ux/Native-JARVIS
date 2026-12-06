@@ -725,7 +725,7 @@ class MainActivity : Activity() {
             "16. Wake lock / keep CPU awake — DECLARED",
             "17. Vibration feedback — DECLARED",
             "18. Android Clock alarm integration — DECLARED",
-            "19. Xiaomi autostart — DEVICE SETTING
+            "19. Xiaomi autostart — DEVICE SETTING"
         )
         permissionCenterStatus?.text = rows.joinToString("\n")
     }
