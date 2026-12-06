@@ -1,28 +1,29 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.10.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI conversation, alarms, timers, once-only spoken notifications, and per-app custom notification audio.
+**J.A.R.V.I.S 2.11.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI, alarms, timers, once-only notifications, and custom notification audio per app.
 
-## 2.10.0 — App-wise Notification Audio
+## 2.11.0 — App Store and separate TTS control
 
-- Open **Settings > App-wise Notification Audio**.
-- A list of installed launchable apps is shown.
-- For each app, select an audio file (e.g. ElevenLabs-generated MP3/WAV/M4A) from local storage or Downloads.
-- Use **TEST** to preview and **REMOVE** to clear the app-specific audio.
-- On a new event from that app, JARVIS plays the selected custom audio first, then speaks the sender/app announcement.
-- If no audio is attached, the existing spoken notification behavior is used.
-- Audio read permission is persisted through Android's document-provider URI permission.
+- Settings now contains one **App Store** entry; the full installed-app audio list is moved to its own screen.
+- Open Settings > App Store to manage custom notification audio for installed launcher apps.
+- Attach, preview, replace, or remove each app's ElevenLabs-generated MP3/WAV/M4A audio.
+- Each app has its own checkbox: **“Custom audio के बाद JARVIS की TTS voice भी बोले”**.
+- The TTS-after-audio option is ON by default to preserve the previous behavior. Turn it OFF for an app to play only its custom audio, without the extra spoken JARVIS announcement.
+- The setting is stored separately per app and remains saved across app restarts.
+- If no custom audio is attached to an app, the normal JARVIS spoken notification behavior remains in use.
 
-## Smart notifications retained
+## Once-only notifications retained
 
-- Existing active notifications are baselined on listener connection and are not announced as new.
-- Historic MessagingStyle messages and group summaries are ignored.
-- Hashed event fingerprints are stored in private preferences to suppress duplicate callbacks and repeats after restart.
+- Active notifications are baselined when the listener connects and are not announced as new.
+- Historic MessagingStyle messages and group-summary notifications are ignored.
+- Hashed event fingerprints persist in private preferences to suppress duplicate callbacks and repeat announcements after restart.
 - Events older than 24 hours are skipped.
-- Default mode announces sender name + app. Full message readout is separate and off by default.
+- Sender + app announcement is the default. Reading notification message text is a separate opt-in.
 
 ## Other features retained
 
-- Permission & Background Setup Center, 14 Android settings shortcuts and 9 voice-routed settings commands.
+- Permission & Background Setup Center with 18 permissions/capabilities.
+- Fourteen Android settings shortcuts and nine voice-routed settings commands.
 - Hindi/English TTS, local wake-word, Gemini AI, alarms and timers.
 
 ## Downloads
