@@ -119,6 +119,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
      * Read only the newest MessagingStyle message; historic messages are deliberately
      * ignored. On apps without MessagingStyle, use the current notification text only.
      */
+    @Suppress("DEPRECATION")
     private fun createDetails(sbn: StatusBarNotification): Pair<NotificationDetails, String>? {
         val n = sbn.notification ?: return null
         val extras = n.extras ?: Bundle()
@@ -137,7 +138,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
 
         val messageSender = latestMessage?.let { message ->
             if (android.os.Build.VERSION.SDK_INT >= 28) message.senderPerson?.name?.toString().orEmpty()
-            else @Suppress("DEPRECATION") message.sender?.toString().orEmpty()
+            else message.sender?.toString().orEmpty()
         }.orEmpty().trim()
         val sender = messageSender.ifBlank { title }
         val messageBody = latestMessage?.text?.toString()?.trim().orEmpty().ifBlank { body }
@@ -203,7 +204,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
                 recentlyAnnounced.remove(recentlyAnnounced.first())
             }
             val array = JSONArray()
-            recentlyAnnounced.forEach(array::put)
+            recentlyAnnounced.forEach { array.put(it) }
             // commit() makes the dedupe record durable before the TTS queue is touched.
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .edit().putString(PREF_SEEN_EVENT_KEYS, array.toString()).commit()
