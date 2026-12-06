@@ -31,7 +31,8 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         val title: String,
         val sender: String,
         val body: String,
-        val messageTimestamp: Long
+        val messageTimestamp: Long,
+        val eventTimestamp: Long
     )
 
     override fun onCreate() {
@@ -77,6 +78,10 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             // Persist the event key before speaking. Duplicate callbacks/restarts can
             // therefore never enqueue the same message a second time.
             if (!rememberEvent(key)) return
+            // Ignore messages whose original event time is older than one day. This
+            // prevents a delayed/rebuilt notification from replaying stale unread chat history.
+            if (details.eventTimestamp > 0L &&
+                System.currentTimeMillis() - details.eventTimestamp > MAX_NOTIFICATION_AGE_MS) return
 
             val n = sbn.notification ?: return
             val category = n.category
@@ -143,7 +148,12 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         val sender = messageSender.ifBlank { title }
         val messageBody = latestMessage?.text?.toString()?.trim().orEmpty().ifBlank { body }
         val messageTimestamp = latestMessage?.timestamp ?: 0L
-        val details = NotificationDetails(title, sender, messageBody, messageTimestamp)
+        val eventTimestamp = when {
+            messageTimestamp > 0L -> messageTimestamp
+            n.`when` > 0L -> n.`when`
+            else -> sbn.postTime
+        }
+        val details = NotificationDetails(title, sender, messageBody, messageTimestamp, eventTimestamp)
 
         val full = "${details.title} ${details.sender} ${details.body}"
         val isCall = n.category == Notification.CATEGORY_CALL ||
@@ -162,16 +172,11 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         // child notifications are the event to announce, so ignore summaries entirely.
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && !isCall) return null
 
-        val timestamp = when {
-            messageTimestamp > 0L -> messageTimestamp
-            n.`when` > 0L -> n.`when`
-            else -> sbn.postTime
-        }
         val key = NotificationAnnouncementFormatter.eventKey(
             sbn.packageName,
             sbn.tag,
             sbn.id,
-            timestamp,
+            details.eventTimestamp,
             details.sender,
             details.title,
             details.body
@@ -288,6 +293,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         private const val TAG = "JarvisNotification"
         private const val MAX_REMEMBERED_EVENTS = 600
         private const val MAX_PENDING_ANNOUNCEMENTS = 5
+        private const val MAX_NOTIFICATION_AGE_MS = 24L * 60L * 60L * 1000L
         private const val PREF_SEEN_EVENT_KEYS = "seen_notification_event_keys"
         const val PREFS_NAME = "jarvis_notification_preferences"
         const val PREF_ENABLED = "spoken_notifications_enabled"
