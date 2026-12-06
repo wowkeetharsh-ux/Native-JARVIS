@@ -1,37 +1,39 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.9.0** is a native Android Hindi/English voice assistant with local wake-word detection, foreground microphone service, offline device commands, speech output, Gemini AI conversation, alarms, timers, and smart spoken notifications.
+**J.A.R.V.I.S 2.10.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI conversation, alarms, timers, once-only spoken notifications, and per-app custom notification audio.
 
-## 2.9.0 notification improvements
+## 2.10.0 — App-wise Notification Audio
 
-- On listener connection, all notifications already active in the shade are recorded as baseline and are not announced.
-- Historic MessagingStyle messages are ignored; only the newest message is eligible for speech.
-- Notification event fingerprints are hashed and stored in private app preferences, so duplicate callbacks and service restarts do not repeat the same event.
-- Group-summary notifications are ignored to avoid reading accumulated chat previews.
-- Events whose original notification/message timestamp is older than 24 hours are skipped.
-- Default mode says sender name + app only, e.g. “Vikash Kumar के नाम से WhatsApp पर नया मैसेज आया है।”
-- An explicit in-app mode lets the user choose to read the message text as well. This is not enabled by default.
+- Open **Settings > App-wise Notification Audio**.
+- A list of installed launchable apps is shown.
+- For each app, select an audio file (e.g. ElevenLabs-generated MP3/WAV/M4A) from local storage or Downloads.
+- Use **TEST** to preview and **REMOVE** to clear the app-specific audio.
+- On a new event from that app, JARVIS plays the selected custom audio first, then speaks the sender/app announcement.
+- If no audio is attached, the existing spoken notification behavior is used.
+- Audio read permission is persisted through Android's document-provider URI permission.
 
-## Retained features
+## Smart notifications retained
 
-- Permission & Background Setup Center with status for 18 permissions/capabilities.
-- One-tap core runtime permission requests and direct links to Notification Access, battery-optimisation, exact-alarm, and Xiaomi Autostart settings.
-- Fourteen quick Android settings shortcuts.
-- Nine voice-routed settings commands: battery, sound, location, notifications, privacy, security, storage, language/input, and installed apps.
+- Existing active notifications are baselined on listener connection and are not announced as new.
+- Historic MessagingStyle messages and group summaries are ignored.
+- Hashed event fingerprints are stored in private preferences to suppress duplicate callbacks and repeats after restart.
+- Events older than 24 hours are skipped.
+- Default mode announces sender name + app. Full message readout is separate and off by default.
+
+## Other features retained
+
+- Permission & Background Setup Center, 14 Android settings shortcuts and 9 voice-routed settings commands.
+- Hindi/English TTS, local wake-word, Gemini AI, alarms and timers.
 
 ## Downloads
 
-The latest APK and complete install ZIP are published in GitHub Releases:
+Latest APK and complete install ZIP:
 https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
 ## Gemini backend
 
-The backend is `https://jarvis-ai-backend-us.onrender.com`. Keep `GEMINI_API_KEY` private in the Render environment. Do not put provider API keys in the app, GitHub, or chat. See [README_AI_BACKEND.md](README_AI_BACKEND.md).
+Backend: `https://jarvis-ai-backend-us.onrender.com`. Keep `GEMINI_API_KEY` private in the Render environment. Never put provider API keys in the app, GitHub or chat.
 
-## Build and setup
+## Android and privacy notes
 
-GitHub Actions validates backend JavaScript, runs Android unit tests, builds the APK, and publishes the installable APK and complete ZIP. After installing, open Settings > Spoken Notifications. Choose sender + app only (default) or opt in to reading the message text.
-
-## Android limits and privacy
-
-Android does not let an app silently grant its own special permissions. Notification Access, battery exemption, exact-alarm access, and Xiaomi Autostart require user approval in system settings. Android/Xiaomi background microphone behaviour remains subject to OS policies. Notification sender/title/body metadata is handled locally by the app; notification text is spoken only when the user explicitly chooses the full-message mode.
+Android requires user approval for Notification Access and other special settings. Selected audio files remain on-device and are read only to play the matching app's custom notification sound. Android/Xiaomi background and force-stop policies remain in effect.
