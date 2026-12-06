@@ -117,7 +117,7 @@ const server = http.createServer(async (req, res) => {
       let raw;
       try {
         raw = await makeGeminiRequest({
-          systemInstruction: { parts: [{ text: systemInstructions.replace("Return only the required JSON object.", "For current-information requests, answer in concise natural prose, not JSON.")] } },
+          systemInstruction: { parts: [{ text: systemInstructions.replace("Return only the required JSON object.", "For current-information requests, answer in concise natural prose, not JSON.") }] },
           contents: [{ role: "user", parts: [{ text: input }] }],
           tools: [{ google_search: {} }],
           generationConfig: { maxOutputTokens: 650, thinkingConfig: { thinkingLevel: "MINIMAL" } }
