@@ -73,12 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.7.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.7.0-source/ HEAD -o release/package/Native-JARVIS-2.7.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.8.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.8.0-source/ HEAD -o release/package/Native-JARVIS-2.8.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.7.0 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.7.0.apk को Android device में install करें.
+          J.A.R.V.I.S 2.8.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.8.0.apk को Android device में install करें.
           2. App खोलें और microphone/notification permissions दें.
           3. Settings > Spoken Notifications > ENABLE / OPEN NOTIFICATION ACCESS दबाएँ और Android screen में JARVIS को Allow करें.
           4. फिर “बोलकर notifications बताना” चालू रखें. JARVIS calls, WhatsApp, YouTube और supported message notifications announce करेगा; message text नहीं पढ़ेगा.
@@ -86,37 +86,37 @@ jobs:
           सुरक्षा: GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.7.0-Final.zip JARVIS-2.7.0.apk Native-JARVIS-2.7.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.8.0-Final.zip JARVIS-2.8.0.apk Native-JARVIS-2.8.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.7.0-APK
-          path: release/package/JARVIS-2.7.0.apk
+          name: JARVIS-2.8.0-APK
+          path: release/package/JARVIS-2.8.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.7.0-Source
-          path: release/package/Native-JARVIS-2.7.0-source.zip
+          name: JARVIS-2.8.0-Source
+          path: release/package/Native-JARVIS-2.8.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.7.0-Final-ZIP
-          path: release/JARVIS-2.7.0-Final.zip
+          name: JARVIS-2.8.0-Final-ZIP
+          path: release/JARVIS-2.8.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.7.0
-          name: J.A.R.V.I.S 2.7.0 — Spoken Notifications & Faster Replies
+          tag_name: JARVIS-v2.8.0
+          name: J.A.R.V.I.S 2.8.0 — Permission Center, Notification Reader & Device Controls
           body: |
             Adds spoken incoming call, WhatsApp message, YouTube and supported message/email notifications. Requires Android Notification access. Private message bodies are not read aloud.
             Faster command capture shows live partial transcripts, uses shorter silence windows, and gives an immediate audible acknowledgement while Gemini responds. Smaller Gemini context/output limits help reduce response time.
           files: |
-            release/package/JARVIS-2.7.0.apk
-            release/JARVIS-2.7.0-Final.zip
+            release/package/JARVIS-2.8.0.apk
+            release/JARVIS-2.8.0-Final.zip
           fail_on_unmatched_files: true
