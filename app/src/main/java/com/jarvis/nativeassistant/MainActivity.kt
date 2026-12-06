@@ -359,7 +359,7 @@ class MainActivity : Activity() {
     }
 
     private fun hasNotificationAccess(): Boolean {
-        val enabledListeners = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS).orEmpty()
+        val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
         return enabledListeners.split(':').any { component ->
             android.content.ComponentName.unflattenFromString(component)?.packageName == packageName
         }
