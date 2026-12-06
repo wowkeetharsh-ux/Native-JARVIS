@@ -1,31 +1,33 @@
-J.A.R.V.I.S 2.10.0 — App-wise Notification Audio
+J.A.R.V.I.S 2.11.0 — App Store + Per-App TTS Switch
 
 नई सुविधा:
-- Settings > App-wise Notification Audio खोलें.
-- Installed launcher apps की सूची दिखाई देगी.
-- हर app के सामने ATTACH AUDIO दबाएँ और ElevenLabs से बनाया MP3/WAV/M4A file चुनें.
-- TEST से selected audio सुनें.
-- REMOVE से उस app की audio setting हटाएँ.
-- उस app का नया notification आने पर पहले selected custom audio बजेगा, फिर JARVIS sender और app का नाम बोलेगा.
-- जिस app के लिए custom audio नहीं चुना है, वहाँ पुराना spoken notification behavior रहेगा.
-- चुनी हुई audio का access Android document URI permission से save रहता है; app दोबारा खोलने पर भी mapping बनी रहती है.
+- Settings में अब पूरी app list नहीं दिखाई जाएगी. वहाँ सिर्फ APP STORE का एक option होगा.
+- APP STORE पर tap करने से अलग screen खुलेगी. यहाँ installed apps की list मिलेगी.
+- हर app के सामने ATTACH AUDIO, CHANGE AUDIO, TEST और REMOVE विकल्प होंगे.
+- ElevenLabs से बनाया MP3/WAV/M4A audio चुनकर उसी app के notification के लिए attach करें.
+- हर app में अलग checkbox: “Custom audio के बाद JARVIS की TTS voice भी बोले”.
+- यह checkbox default ON है ताकि पुराना behavior बना रहे.
+- इसे OFF करने पर उस app का custom audio बजेगा, लेकिन audio पूरा होने के बाद JARVIS sender/app का नाम आवाज़ में नहीं पढ़ेगा.
+- किसी app में custom audio attach नहीं है तो normal JARVIS notification speech चलेगी.
+- App-wise TTS setting अलग-अलग save रहती है और restart के बाद भी बनी रहती है.
 
-पुराना Smart Notification system:
-- Listener चालू होते समय पहले से मौजूद notifications पुराने मानकर नहीं पढ़े जाते.
-- MessagingStyle में पुराने history items और group-summary previews skip होते हैं.
-- Hashed event fingerprint private app preferences में save होता है; duplicate callbacks/restarts पर वही event दोबारा नहीं बोला जाता.
-- 24 घंटे से पुराने notification events skip होते हैं.
-- Default में सिर्फ sender + app का नाम बोला जाता है; full message पढ़ना अलग opt-in mode है.
+पुराना Smart Notification:
+- Listener connect होते समय existing active notifications baseline में save होते हैं; उन्हें नया notification मानकर नहीं पढ़ता.
+- पुराने MessagingStyle history items और group-summary preview skip होते हैं.
+- Duplicate notification event एक बार ही announce होता है; event hash private app preferences में save होता है.
+- 24 घंटे से पुराने events skip होते हैं.
+- Default mode sender + app का नाम बोलता है; message text पढ़ने के लिए अलग opt-in setting है.
 
 Setup:
-1. GitHub Release से JARVIS-2.10.0.apk install करें.
-2. Settings > Spoken Notifications में notifications ON रखें.
-3. Settings > App-wise Notification Audio में हर app की audio attach करें.
-4. Notification Access ON रहना चाहिए.
+1. GitHub Release से JARVIS-2.11.0.apk install करें.
+2. Settings खोलें और APP STORE पर tap करें.
+3. App चुनें, ATTACH AUDIO दबाकर ElevenLabs audio चुनें.
+4. TEST से audio जाँचें.
+5. “Custom audio के बाद JARVIS की TTS voice भी बोले” को ON/OFF करें.
 
+Downloads:
+https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 Backend: https://jarvis-ai-backend-us.onrender.com
 AI setup: README_AI_BACKEND.md
-Downloads: https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
 
-Android permissions:
-Notification Access system setting में user द्वारा allow करना जरूरी है. Android/Xiaomi background और force-stop restrictions लागू रहती हैं. Selected custom audio files device पर रहती हैं; कोई provider API key उनमें store नहीं होती.
+Android Notification Access और special permissions user को system settings से Allow करनी होंगी. Android/Xiaomi की background और force-stop restrictions लागू रहती हैं.
