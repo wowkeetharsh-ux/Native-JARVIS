@@ -11,7 +11,7 @@ internal object AssistantIntentRouter {
     enum class Kind {
         FLASHLIGHT_ON, FLASHLIGHT_OFF, ASK_FLASHLIGHT,
         OPEN_APP, DEVICE_SETTINGS,
-        TIME, DATE, BATTERY, VOLUME_UP, VOLUME_DOWN,
+        TIME, DATE, BATTERY, VOLUME_SET, VOLUME_UP, VOLUME_DOWN, ANSWER_CALL,
         MATH, ALARM, TIMER, DIALER, CAMERA, MESSAGE, STOP_LISTENING,
         QUESTION, CONVERSATION, UNKNOWN_ACTION, UNKNOWN
     }
@@ -31,6 +31,13 @@ internal object AssistantIntentRouter {
             "tum kaun ho", "aap kaun ho", "tumhara naam", "apna naam"
         ).any { q.contains(it) }
         if (greetingOrConversation) return Route(Kind.CONVERSATION, normalized = q)
+
+        val answerCall = listOf(
+            "pick up the call", "pick up call", "answer the call", "answer call",
+            "accept the call", "accept call", "call uthao", "call utha lo",
+            "कॉल उठाओ", "कॉल उठा लो", "फोन उठाओ", "फोन उठा लो", "कॉल रिसीव करो"
+        ).any { q.contains(it) }
+        if (answerCall) return Route(Kind.ANSWER_CALL, normalized = q)
 
         val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light)\b""").containsMatchIn(q)
         val hindiTorchMention = listOf("टॉर्च", "टोर्च").any { q.contains(it) }
@@ -83,13 +90,15 @@ internal object AssistantIntentRouter {
             return Route(Kind.DATE, normalized = q)
         }
 
-        if (q.contains("volume") || q.contains("वॉल्यूम") || q.contains("आवाज") || q.contains("आवाज़")) {
-            if (listOf("increase", "raise", "louder", "up", "full", "maximum", "max", "फुल", "पूरा", "बढ़", "बढ", "तेज", "ज्यादा").any { q.contains(it) }) {
-                return Route(Kind.VOLUME_UP, normalized = q)
-            }
-            if (listOf("decrease", "lower", "quieter", "down", "minimum", "mute", "zero", "कम", "घटा", "धीम", "म्यूट").any { q.contains(it) }) {
-                return Route(Kind.VOLUME_DOWN, normalized = q)
-            }
+        val mentionsVolume = listOf("volume", "वॉल्यूम", "वोल्यूम", "sound", "साउंड", "audio", "आवाज", "आवाज़", "ध्वनि")
+            .any { q.contains(it) }
+        if (mentionsVolume) {
+            val level = volumeLevel(q)
+            if (level != null) return Route(Kind.VOLUME_SET, level.toString(), q)
+            if (listOf("increase", "raise", "louder", "up", "full", "maximum", "max", "फुल", "पूरा", "बढ़", "बढ", "तेज", "ज्यादा")
+                    .any { q.contains(it) }) return Route(Kind.VOLUME_UP, normalized = q)
+            if (listOf("decrease", "lower", "quieter", "down", "minimum", "mute", "zero", "कम", "घटा", "धीम", "म्यूट")
+                    .any { q.contains(it) }) return Route(Kind.VOLUME_DOWN, normalized = q)
         }
 
         if (q.contains("timer") || q.contains("टाइमर") || q.contains("countdown")) return Route(Kind.TIMER, normalized = q)
@@ -141,6 +150,25 @@ internal object AssistantIntentRouter {
         return if (question) Route(Kind.QUESTION, normalized = q) else Route(Kind.CONVERSATION, normalized = q)
     }
 
+    // Volume commands use a 1–10 scale: 2 = about 20%, 10 = maximum.
+    private fun volumeLevel(q: String): Int? {
+        if (listOf("full", "maximum", "max", "फुल", "पूरा", "पूरी आवाज").any { q.contains(it) }) return 10
+        val percent = Regex("""(?:^|\s)(100|[1-9]?\d)\s*(?:percent|%)""").find(q)
+            ?.groupValues?.get(1)?.toIntOrNull()
+        if (percent != null) return ((percent + 5) / 10).coerceIn(0, 10)
+        Regex("""(?<!\d)(10|[1-9])(?!\d)""").find(q)?.groupValues?.get(1)?.toIntOrNull()?.let { return it }
+        val numberWords = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9, "ten" to 10,
+            "ek" to 1, "do" to 2, "teen" to 3, "char" to 4, "chaar" to 4,
+            "paanch" to 5, "panch" to 5, "chhe" to 6, "cheh" to 6, "saat" to 7,
+            "aath" to 8, "nau" to 9, "das" to 10,
+            "एक" to 1, "दो" to 2, "तीन" to 3, "चार" to 4, "पांच" to 5, "पाँच" to 5,
+            "छह" to 6, "छः" to 6, "सात" to 7, "आठ" to 8, "नौ" to 9, "दस" to 10
+        )
+        return q.split(Regex("\\s+")).firstNotNullOfOrNull { numberWords[it] }
+    }
+
     private fun detectApp(q: String): String {
         val aliases = linkedMapOf(
             "whatsapp" to listOf("whatsapp", "what's app", "whats app", "what app", "what sap", "व्हाट्सएप", "व्हाट्स ऐप", "वाट्सएप"),
@@ -169,6 +197,10 @@ internal object AssistantIntentRouter {
             .replace("flash light", "flashlight")
             .replace("you tube", "youtube")
             .replace("jarvish", "jarvis")
+            .replace("pick up call", "pick up the call")
+            .replace("pick up the phone", "pick up the call")
+            .replace("answer phone", "answer call")
+            .replace("sound ko", "sound")
             .replace("wi-fi", "wifi")
             .replace("wi fi", "wifi")
             .replace("वाई-फाई", "wifi")

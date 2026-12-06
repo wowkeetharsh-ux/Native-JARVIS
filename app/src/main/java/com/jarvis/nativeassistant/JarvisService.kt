@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.ToneGenerator
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.provider.Settings
@@ -66,6 +67,16 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var englishFallbackAttempted = false
     @Volatile private var requestedCommandLocale = "hi-IN"
     @Volatile private var torchEnabled = false
+    @Volatile private var conversationSessionActive = false
+    @Volatile private var listeningPulseActive = false
+    private var listeningToneGenerator: ToneGenerator? = null
+    private val listeningPulseTask = object : Runnable {
+        override fun run() {
+            if (!listeningPulseActive || stopped) return
+            runCatching { listeningToneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 65) }
+            handler.postDelayed(this, 2400L)
+        }
+    }
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var hindiTtsAvailable = false
@@ -239,6 +250,24 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }.getOrDefault(emptyList())
     }
 
+    private fun customWakePronunciations(): Map<String, String> {
+        val raw = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+            .getString(PREF_CUSTOM_WAKE_NAMES, "[]").orEmpty()
+        return runCatching {
+            val array = JSONArray(raw)
+            val result = mutableMapOf<String, String>()
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val name = item.optString("name").trim().uppercase(Locale.ROOT)
+                val phones = item.optString("pronunciation").trim().uppercase(Locale.ROOT)
+                val validPhones = phones.matches(Regex("[A-Z]{1,2}[0-2]?(\\s+[A-Z]{1,2}[0-2]?)*")) &&
+                    Regex("""\b[A-Z]{1,2}[012]\b""").containsMatchIn(phones)
+                if (name.matches(Regex("[A-Z]{2,24}")) && validPhones) result[name] = phones
+            }
+            result
+        }.getOrDefault(emptyMap())
+    }
+
     private fun enabledWakePhrases(): Set<String> {
         val prefs = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
         val enabled = linkedSetOf<String>()
@@ -348,13 +377,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun addWakeAliasPronunciations(dictionary: File) {
-        val existing = dictionary.readText()
+        val originalLines = dictionary.readLines()
+        val overrides = customWakePronunciations()
+        val retainedLines = originalLines.filterNot { line ->
+            overrides.keys.any { word -> line.startsWith("$word ") || line.startsWith("$word(") }
+        }
+        val existing = retainedLines.joinToString("\n", postfix = "\n")
         val additions = mutableListOf(
             "JERVIS JH AA1 R V IH0 S",
             "CHARVIS JH AA1 R V IH0 S",
             "JARVISS JH AA1 R V IH0 S"
         )
-        val phones = mapOf(
+        overrides.forEach { (word, phones) -> additions.add("$word $phones") }
+        val letterPhones = mapOf(
             'a' to "AE1", 'b' to "B IY1", 'c' to "S IY1", 'd' to "D IY1",
             'e' to "IY1", 'f' to "EH1 F", 'g' to "JH IY1", 'h' to "EY1 CH",
             'i' to "AY1", 'j' to "JH EY1", 'k' to "K EY1", 'l' to "EH1 L",
@@ -363,17 +398,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             'u' to "Y UW1", 'v' to "V IY1", 'w' to "D AH1 B AH0 L Y UW0",
             'x' to "EH1 K S", 'y' to "W AY1", 'z' to "Z IY1"
         )
+        val wordsAlreadyDefined = retainedLines.mapNotNull {
+            it.substringBefore(" ").takeIf { word -> word.isNotBlank() }
+        }.toSet()
         customWakeNames().flatMap { it.split(" ") }.distinct().forEach { word ->
-            if (word.matches(Regex("[a-z]{2,24}"))) {
-                val pron = word.mapNotNull { phones[it] }.joinToString(" ")
-                if (pron.isNotBlank()) additions.add(word.uppercase(Locale.ROOT) + " " + pron)
+            val upper = word.uppercase(Locale.ROOT)
+            if (word.matches(Regex("[a-z]{2,24}")) && upper !in wordsAlreadyDefined && upper !in overrides) {
+                // Prefer CMUdict pronunciations; use spelling fallback only when no CMU entry exists.
+                val fallback = word.mapNotNull { letterPhones[it] }.joinToString(" ")
+                if (fallback.isNotBlank()) additions.add("$upper $fallback")
             }
         }
         val missing = additions.distinct().filter { entry ->
             val word = entry.substringBefore(" ")
             !Regex("(?m)^" + Regex.escape(word) + "\\s").containsMatchIn(existing)
         }
-        if (missing.isNotEmpty()) dictionary.appendText("\n" + missing.joinToString("\n") + "\n")
+        dictionary.writeText(existing + missing.joinToString("\n", postfix = if (missing.isEmpty()) "" else "\n"))
     }
 
     private fun buildWakeKeywordFile(): File {
@@ -381,7 +421,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val alarmActive = alarmSessionActive ||
             getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, MODE_PRIVATE)
                 .getBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, false)
-        val sensitivity = prefs.getInt(PREF_WAKE_SENSITIVITY, 1).coerceIn(0, 2)
+        val sensitivity = prefs.getInt(PREF_WAKE_SENSITIVITY, 2).coerceIn(0, 2)
         // PocketSphinx: smaller KWS threshold = more sensitive and more false positives.
         val singleWordThreshold = listOf("1e-24", "1e-27", "1e-30")[sensitivity]
         val phraseThreshold = listOf("1e-27", "1e-30", "1e-33")[sensitivity]
@@ -502,10 +542,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
                 addWakeAliasPronunciations(dictionary)
                 val keywordFile = buildWakeKeywordFile()
+                val wakeSensitivity = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+                    .getInt(PREF_WAKE_SENSITIVITY, 2).coerceIn(0, 2)
+                val keywordThreshold = listOf(1e-24f, 1e-27f, 1e-30f)[wakeSensitivity]
                 newRecognizer = SpeechRecognizerSetup.defaultSetup()
                     .setAcousticModel(modelDirectory)
                     .setDictionary(dictionary)
-                    .setKeywordThreshold(1e-30f)
+                    .setKeywordThreshold(keywordThreshold)
                     .getRecognizer()
 
                 newRecognizer.addListener(pocketListener)
@@ -604,6 +647,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     Log.i(TAG, "Command microphone ready ${elapsed}ms after wake word")
                     sendStatus("स्थिति: अब बोलिए — JARVIS सुन रहा है", "अपना सवाल या command पूरा बोलें।")
                     updateNotification("Listening for your question or command")
+                    startListeningPulse()
                     runCatching {
                         val vibrator = getSystemService(Vibrator::class.java)
                         if (vibrator?.hasVibrator() == true) {
@@ -612,10 +656,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
 
-                override fun onBeginningOfSpeech() {}
+                override fun onBeginningOfSpeech() {
+                    startListeningPulse()
+                }
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
+                    stopListeningPulse()
                     sendStatus("स्थिति: आपकी आवाज़ समझ रहा हूँ", "Speech recognition परिणाम का इंतज़ार है।")
                 }
 
@@ -623,6 +670,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     if (commandRecognizer !== recognizer) return // stale callback from an old recognizer
                     Log.w(TAG, "Android speech recognizer error: $error")
                     finishCommandRecognizer()
+                    if (error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT && conversationSessionActive && !alarmConversationMode) {
+                        conversationSessionActive = false
+                        sendStatus("स्थिति: Conversation pause", "अभी कोई जवाब नहीं आया। Wake word फिर से सुन रहा हूँ।")
+                        restartWakeWordEngine(250)
+                        return
+                    }
                     if ((error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) && recognizerRetries < 2) {
                         recognizerRetries++
                         sendStatus("स्थिति: Speech service दोबारा शुरू हो रही है", "Speech service अभी व्यस्त थी; थोड़ी देर में फिर सुन रहा हूँ।")
@@ -719,8 +772,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     putStringArrayListExtra("android.speech.extra.LANGUAGE_DETECTION_ALLOWED_LANGUAGES", arrayListOf("hi-IN", "en-IN"))
                 }
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 5000L else 1000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (alarmConversationMode) 3500L else 700L)
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,
+                    when { alarmConversationMode -> 5000L; conversationSessionActive -> 6000L; else -> 1000L }
+                )
+                putExtra(
+                    RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
+                    when { alarmConversationMode -> 3500L; conversationSessionActive -> 4000L; else -> 700L }
+                )
                 // Do not force offline mode: many tablets do not have an offline Hindi model installed.
             }
             recognizer.startListening(intent)
@@ -857,7 +916,47 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (message.isBlank()) return null
         return phone to message
     }
+    private fun startListeningPulse() {
+        stopListeningPulse()
+        listeningToneGenerator = listeningToneGenerator ?: runCatching {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, 12)
+        }.getOrNull()
+        if (listeningToneGenerator == null) return
+        listeningPulseActive = true
+        runCatching { listeningToneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 65) }
+        handler.postDelayed(listeningPulseTask, 2400L)
+    }
+
+    private fun stopListeningPulse() {
+        listeningPulseActive = false
+        handler.removeCallbacks(listeningPulseTask)
+        runCatching { listeningToneGenerator?.stopTone() }
+    }
+
+    private fun answerIncomingCall(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            return "इस Android version पर direct call pickup उपलब्ध नहीं है।"
+        }
+        if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
+            return "Incoming call उठाने की permission नहीं मिली। Settings > Permission Center में INCOMING CALL ANSWER Allow करें।"
+        }
+        return try {
+            val telecom = getSystemService(TelecomManager::class.java)
+                ?: return "Android Phone call service उपलब्ध नहीं है।"
+            @Suppress("DEPRECATION")
+            telecom.acceptRingingCall()
+            "जी, incoming call उठाने का आदेश भेज दिया है।"
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Android rejected incoming call answer permission", e)
+            "Android ने call उठाने की अनुमति नहीं दी। Permission Center में Incoming Call Answer permission जाँचें।"
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not answer incoming call", e)
+            "इस incoming call को उठाना संभव नहीं हुआ। फोन की calling service जाँचें।"
+        }
+    }
+
     private fun finishCommandRecognizer() {
+        stopListeningPulse()
         try { commandRecognizer?.cancel() } catch (_: Exception) {}
         try { commandRecognizer?.destroy() } catch (_: Exception) {}
         commandRecognizer = null
@@ -987,10 +1086,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 if (!found.isNullOrBlank()) {
                     val sourceLine = if (source.isNullOrBlank()) "" else "\nSource: " + source
                     sendStatus("स्थिति: Research answer मिला", found + sourceLine)
-                    speakThen(found) { restartWakeWordEngine(700) }
+                    speakThen(found) { resumeAfterAssistantSpeak() }
                 } else {
                     sendStatus("स्थिति: Online summary नहीं मिली", question)
-                    speakThen("इस प्रश्न का भरोसेमंद छोटा उत्तर नहीं मिला। AI backend जोड़कर दोबारा पूछें।") { restartWakeWordEngine(700) }
+                    speakThen("इस प्रश्न का भरोसेमंद छोटा उत्तर नहीं मिला। AI backend जोड़कर दोबारा पूछें।") { resumeAfterAssistantSpeak() }
                 }
             }
         }.start()
@@ -1153,6 +1252,23 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     startCommandRecognition()
                 }
             }, 220)
+        } else if (conversationSessionActive && !stopped) {
+            handler.postDelayed({
+                if (!stopped && conversationSessionActive) {
+                    finishCommandRecognizer()
+                    handlingWakeWord.set(true)
+                    recognizerRetries = 0
+                    commandCaptureRetries = 0
+                    englishFallbackAttempted = false
+                    requestedCommandLocale = "hi-IN"
+                    wakeDetectedAtMs = SystemClock.elapsedRealtime()
+                    sendStatus(
+                        "स्थिति: Conversation जारी — अब सीधे बोलिए",
+                        "JARVIS का जवाब पूरा हुआ। अगली बात के लिए wake name दोहराने की जरूरत नहीं है।"
+                    )
+                    startCommandRecognition()
+                }
+            }, 260)
         } else {
             restartWakeWordEngine(500)
         }
@@ -1515,6 +1631,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (listOf("end conversation", "stop conversation", "conversation stop", "बातचीत बंद", "कन्वर्सेशन बंद", "बात खत्म")
+                .any { query.contains(it) }) {
+            conversationSessionActive = false
+            speakThen("ठीक है बॉस, बातचीत रोक रहा हूँ। फिर से बुलाइएगा।") { restartWakeWordEngine(350) }
+            return
+        }
 
         // Local contact calling takes priority, including when the wake-up conversation is active.
         val callTarget = extractCallContactTarget(text)
@@ -1593,6 +1715,36 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         val route = AssistantIntentRouter.classify(text)
         when (route.kind) {
+            AssistantIntentRouter.Kind.VOLUME_SET -> {
+                val level = route.target.toIntOrNull()?.coerceIn(0, 10) ?: 10
+                val audio = getSystemService(AudioManager::class.java)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                val target = ((max * level + 5) / 10).coerceIn(0, max)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                speakThen("Media sound $level out of 10, यानी लगभग ${level * 10} प्रतिशत कर दिया।") {
+                    resumeAfterAssistantSpeak()
+                }
+                return
+            }
+            AssistantIntentRouter.Kind.VOLUME_UP -> {
+                getSystemService(AudioManager::class.java).adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, 0
+                )
+                speakThen("Media volume बढ़ा दिया।") { resumeAfterAssistantSpeak() }
+                return
+            }
+            AssistantIntentRouter.Kind.VOLUME_DOWN -> {
+                getSystemService(AudioManager::class.java).adjustStreamVolume(
+                    AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, 0
+                )
+                speakThen("Media volume कम कर दिया।") { resumeAfterAssistantSpeak() }
+                return
+            }
+            AssistantIntentRouter.Kind.ANSWER_CALL -> {
+                val reply = answerIncomingCall()
+                speakThen(reply) { resumeAfterAssistantSpeak() }
+                return
+            }
             AssistantIntentRouter.Kind.FLASHLIGHT_ON -> {
                 val error = setFlashlight(true)
                 val reply = error ?: "जी सर, टॉर्च चालू कर दी।"
@@ -1705,6 +1857,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             AssistantIntentRouter.Kind.QUESTION,
             AssistantIntentRouter.Kind.CONVERSATION -> {
+                conversationSessionActive = true
                 val quickReply = when {
                     listOf("who are you", "what is your name", "your name", "tum kaun ho", "aap kaun ho", "tumhara naam", "apna naam").any(query::contains) ->
                         "मैं JARVIS हूँ, आपका personal voice assistant."
@@ -1719,7 +1872,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     else -> null
                 }
                 if (quickReply != null) {
-                    speakThen(quickReply) { restartWakeWordEngine(350) }
+                    speakThen(quickReply) { resumeAfterAssistantSpeak() }
                     return
                 }
                 if (requestAssistantBackend(text)) return
@@ -1727,7 +1880,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     researchQuestion(text)
                 } else {
                     val reply = "मेरी AI conversation service अभी connect नहीं है। App में AI Backend URL और access token सेट करें।"
-                    speakThen(reply) { restartWakeWordEngine(500) }
+                    speakThen(reply) { resumeAfterAssistantSpeak() }
                 }
                 return
             }
@@ -1940,6 +2093,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private fun restartWakeWordEngine(delayMs: Long) {
         alarmConversationMode = false
         alarmConversationPending = false
+        conversationSessionActive = false
+        stopListeningPulse()
         handler.removeCallbacks(restartTask)
         handler.postDelayed(restartTask, delayMs)
     }
@@ -2238,6 +2393,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         try { commandRecognizer?.destroy() } catch (_: Exception) {}
         commandRecognizer = null
         releasePocketRecognizer()
+        stopListeningPulse()
+        runCatching { listeningToneGenerator?.release() }
+        listeningToneGenerator = null
         try { tts?.stop() } catch (_: Exception) {}
         try { tts?.shutdown() } catch (_: Exception) {}
         tts = null

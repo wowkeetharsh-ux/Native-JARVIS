@@ -660,7 +660,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("नीचे JARVIS की 18 जरूरी permissions और system capabilities का status है। Android की special permissions पर आखिरी switch आपको खुद Allow करना होगा; JARVIS उन्हें bypass नहीं कर सकता।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("नीचे JARVIS की 19 जरूरी permissions और system capabilities का status है। Android की special permissions पर आखिरी switch आपको खुद Allow करना होगा; JARVIS उन्हें bypass नहीं कर सकता।", 12f, Color.rgb(158, 177, 200), false))
         permissionCenterStatus = text("", 11f, Color.WHITE, false).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
@@ -671,6 +671,7 @@ class MainActivity : Activity() {
         val actions = listOf(
             "ALLOW CORE PERMISSIONS" to { requestCorePermissions() },
             "CONTACTS + DIRECT CALL" to { requestPhonePermissions() },
+            "INCOMING CALL ANSWER" to { requestIncomingCallPermission() },
             "NOTIFICATION ACCESS" to { openNotificationAccessSettings() },
             "BATTERY / BACKGROUND" to { requestBackgroundAllowance() },
             "EXACT ALARM ACCESS" to { requestExactAlarmAccess() },
@@ -700,6 +701,7 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         val contacts = checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         val calls = checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val answerCalls = checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
         val power = getSystemService(PowerManager::class.java)
         val batteryFree = Build.VERSION.SDK_INT < 23 || (power?.isIgnoringBatteryOptimizations(packageName) == true)
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || JarvisAlarmScheduler.canScheduleExact(this)
@@ -710,19 +712,20 @@ class MainActivity : Activity() {
             "3. Android notifications — " + mark(notifications),
             "4. Contacts access — " + mark(contacts) + " (optional)",
             "5. Direct phone calls — " + mark(calls) + " (optional)",
-            "6. Notification listener — " + mark(hasNotificationAccess()),
-            "7. Notification readout mode — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "SENDER + MESSAGE TEXT" else "SENDER + APP ONLY (DEFAULT)",
-            "8. Battery optimisation exemption — " + mark(batteryFree),
-            "9. Exact alarm scheduling — " + mark(exact),
-            "10. Boot receiver for saved alarms/tasks — DECLARED",
-            "11. Foreground microphone service — DECLARED",
-            "12. Foreground media playback service — DECLARED",
-            "13. Internet access — DECLARED",
-            "14. Network status access — DECLARED",
-            "15. Wake lock / keep CPU awake — DECLARED",
-            "16. Vibration feedback — DECLARED",
-            "17. Android Clock alarm integration — DECLARED",
-            "18. Xiaomi autostart — DEVICE SETTING"
+            "6. Incoming call answer — " + mark(answerCalls) + " (optional)",
+            "7. Notification listener — " + mark(hasNotificationAccess()),
+            "8. Notification readout mode — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "SENDER + MESSAGE TEXT" else "SENDER + APP ONLY (DEFAULT)",
+            "9. Battery optimisation exemption — " + mark(batteryFree),
+            "10. Exact alarm scheduling — " + mark(exact),
+            "11. Boot receiver for saved alarms/tasks — DECLARED",
+            "12. Foreground microphone service — DECLARED",
+            "13. Foreground media playback service — DECLARED",
+            "14. Internet access — DECLARED",
+            "15. Network status access — DECLARED",
+            "16. Wake lock / keep CPU awake — DECLARED",
+            "17. Vibration feedback — DECLARED",
+            "18. Android Clock alarm integration — DECLARED",
+            "19. Xiaomi autostart — DEVICE SETTING
         )
         permissionCenterStatus?.text = rows.joinToString("\n")
     }
@@ -900,6 +903,9 @@ class MainActivity : Activity() {
         ), marginParams(top = 6, bottom = 10))
         box.addView(actionButton("GRANT CONTACTS + PHONE PERMISSION", false) {
             requestPhonePermissions()
+        }, marginParams(bottom = 7))
+        box.addView(actionButton("GRANT INCOMING CALL ANSWER", false) {
+            requestIncomingCallPermission()
         })
         return box
     }
@@ -915,6 +921,15 @@ class MainActivity : Activity() {
             showPage(4)
         } else {
             requestPermissions(missing.toTypedArray(), REQUEST_PHONE_PERMISSIONS)
+        }
+    }
+
+    private fun requestIncomingCallPermission() {
+        if (checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Incoming call answer permission पहले से Allow है।", Toast.LENGTH_LONG).show()
+            refreshPermissionCenterStatus()
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.ANSWER_PHONE_CALLS), REQUEST_INCOMING_CALL_PERMISSION)
         }
     }
 
@@ -1133,9 +1148,10 @@ class MainActivity : Activity() {
             11f, Color.rgb(158, 177, 200), false
         ))
         val savedRows = column()
-        val rowEditors = mutableListOf<Pair<EditText, CheckBox>>()
+        val rowEditors = mutableListOf<Triple<EditText, EditText, CheckBox>>()
 
-        fun addCustomRow(name: String, enabled: Boolean) {
+        fun addCustomRow(name: String, enabled: Boolean, pronunciation: String = "") {
+            val rowContainer = column()
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -1162,13 +1178,26 @@ class MainActivity : Activity() {
             }
             val remove = actionButton("×", false) {
                 rowEditors.removeAll { it.first === entry }
-                savedRows.removeView(row)
+                savedRows.removeView(rowContainer)
             }.apply { textSize = 19f; setPadding(dp(10), dp(5), dp(10), dp(5)) }
             row.addView(entry, LinearLayout.LayoutParams(0, dp(44), 1f))
             row.addView(active)
             row.addView(remove, LinearLayout.LayoutParams(dp(42), dp(42)))
-            savedRows.addView(row, marginParams(top = 5))
-            rowEditors.add(entry to active)
+            rowContainer.addView(row)
+            val pronunciationInput = EditText(this).apply {
+                setSingleLine(true)
+                hint = "Optional phonetic phones, e.g. JH AA1 R V IH0 S"
+                setText(pronunciation)
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.rgb(110, 132, 158))
+                textSize = 11f
+                inputType = InputType.TYPE_CLASS_TEXT
+                background = rounded(Color.rgb(7, 13, 27), dp(8), Color.rgb(43, 80, 108), dp(1))
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+            }
+            rowContainer.addView(pronunciationInput, marginParams(top = 4))
+            savedRows.addView(rowContainer, marginParams(top = 7))
+            rowEditors.add(Triple(entry, pronunciationInput, active))
         }
 
         val storedNames = runCatching {
@@ -1176,10 +1205,10 @@ class MainActivity : Activity() {
             (0 until array.length()).mapNotNull { index ->
                 val item = array.optJSONObject(index) ?: return@mapNotNull null
                 val name = item.optString("name").trim()
-                if (name.isBlank()) null else name to item.optBoolean("enabled", true)
+                if (name.isBlank()) null else Triple(name, item.optBoolean("enabled", true), item.optString("pronunciation"))
             }
         }.getOrDefault(emptyList())
-        storedNames.forEach { addCustomRow(it.first, it.second) }
+        storedNames.forEach { addCustomRow(it.first, it.second, it.third) }
         box.addView(savedRows)
 
         val newName = EditText(this).apply {
@@ -1208,11 +1237,26 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(54), dp(48)))
         box.addView(addRow, marginParams(top = 8))
+        val newPronunciation = EditText(this).apply {
+            hint = "Optional phonetic phones: JH AA1 R V IH0 S"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            textSize = 12f
+            inputType = InputType.TYPE_CLASS_TEXT
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+        }
+        box.addView(newPronunciation, marginParams(top = 6))
+        box.addView(text(
+            "Pronunciation केवल single-word wake name के लिए है। CMU phoneme format में लिखें; उदाहरण: Athena = AH0 TH IY1 N AH0. खाली छोड़ने पर CMU dictionary का उच्चारण इस्तेमाल होगा।",
+            10f, Color.rgb(158, 177, 200), false
+        ), marginParams(top = 5))
 
         val sensitivityLabel = text("", 11f, Color.WHITE, true)
         val sensitivity = SeekBar(this).apply {
             max = 2
-            progress = prefs.getInt(JarvisService.PREF_WAKE_SENSITIVITY, 1).coerceIn(0, 2)
+            progress = prefs.getInt(JarvisService.PREF_WAKE_SENSITIVITY, 2).coerceIn(0, 2)
         }
         fun updateSensitivityLabel() {
             sensitivityLabel.text = when (sensitivity.progress) {
@@ -1230,17 +1274,33 @@ class MainActivity : Activity() {
         box.addView(sensitivityLabel, marginParams(top = 12, bottom = 4))
         box.addView(sensitivity, LinearLayout.LayoutParams(-1, dp(42)))
         box.addView(actionButton("SAVE WAKE SETTINGS", true) {
-            if (checks.none { it.isChecked } && rowEditors.none { it.second.isChecked }) {
+            if (checks.none { it.isChecked } && rowEditors.none { it.third.isChecked }) {
                 Toast.makeText(this, "कम से कम एक wake name चालू रखें।", Toast.LENGTH_LONG).show()
                 return@actionButton
             }
+            val newPron = newPronunciation.text?.toString().orEmpty().trim().uppercase(Locale.ROOT)
+            val newWakeName = newName.text?.toString().orEmpty().trim()
+            val pronunciationPattern = Regex("[A-Z]{1,2}[0-2]?(\\s+[A-Z]{1,2}[0-2]?)*")
+            val invalidPronunciation = rowEditors.any { (entry, pronField, _) ->
+                val rowName = entry.text?.toString().orEmpty().trim()
+                val pron = pronField.text?.toString().orEmpty().trim().uppercase(Locale.ROOT)
+                pron.isNotBlank() && (rowName.contains(" ") || !pron.matches(pronunciationPattern))
+            } || (newPron.isNotBlank() &&
+                (newWakeName.contains(" ") || !newPron.matches(pronunciationPattern)))
+            if (invalidPronunciation) {
+                Toast.makeText(this, "Pronunciation के लिए एक शब्द का नाम और CMU phones लिखें, जैसे AH0 TH IY1 N AH0।", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
             val custom = JSONArray()
-            rowEditors.forEach { (entry, active) ->
+            rowEditors.forEach { (entry, pronField, active) ->
                 val name = entry.text?.toString().orEmpty().trim()
                     .replace(Regex("[^A-Za-z ]"), " ")
                     .replace(Regex("\\s+"), " ").trim()
                 if (name.length in 2..32) {
-                    custom.put(org.json.JSONObject().put("name", name).put("enabled", active.isChecked))
+                    custom.put(org.json.JSONObject()
+                        .put("name", name)
+                        .put("enabled", active.isChecked)
+                        .put("pronunciation", pronField.text?.toString().orEmpty().trim().uppercase(Locale.ROOT)))
                 }
             }
             val editor = prefs.edit()
@@ -1262,7 +1322,7 @@ class MainActivity : Activity() {
                     return@actionButton
                 }
             }
-            Toast.makeText(this, "Wake names सेव हो गए और Voice Core अपडेट हो रहा है।", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Wake names और phonetic pronunciation सेव हो गए; Voice Core update हो रहा है।", Toast.LENGTH_LONG).show()
         }, marginParams(top = 10))
         return box
     }
@@ -1907,6 +1967,12 @@ class MainActivity : Activity() {
             Toast.makeText(this, if (allowed) "Hands-free calling चालू हो गया।" else "Hands-free calling के लिए दोनों permissions Allow करें।", Toast.LENGTH_LONG).show()
             pageViews.remove(4)
             showPage(4)
+        } else if (requestCode == REQUEST_INCOMING_CALL_PERMISSION) {
+            refreshPermissionCenterStatus()
+            val granted = checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+            Toast.makeText(this, if (granted) "अब JARVIS voice command से incoming call उठा सकता है।" else "Android में Incoming Call Answer permission Allow करें।", Toast.LENGTH_LONG).show()
+            pageViews.remove(4)
+            showPage(4)
         }
     }
 
@@ -1973,5 +2039,6 @@ class MainActivity : Activity() {
         private const val REQUEST_PHONE_PERMISSIONS = 45
         private const val REQUEST_SETUP_PERMISSIONS = 46
         private const val REQUEST_NOTIFICATION_AUDIO = 47
+        private const val REQUEST_INCOMING_CALL_PERMISSION = 48
     }
 }
