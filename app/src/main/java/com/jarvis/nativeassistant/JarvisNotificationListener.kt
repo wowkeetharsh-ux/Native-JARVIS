@@ -60,7 +60,11 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             }
             val salutation = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
                 .getString(JarvisService.PREF_USER_TITLE, "बॉस").orEmpty().ifBlank { "बॉस" }
-            val phrase = NotificationAnnouncementFormatter.format(sbn.packageName, category, title, full, label, salutation) ?: return
+            val readContent = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_READ_CONTENT, false)
+            val notificationContent = listOf(body, big).filter { it.isNotBlank() }.distinct().joinToString(". ")
+            val phrase = NotificationAnnouncementFormatter.format(
+                sbn.packageName, category, title, notificationContent, label, salutation, readContent
+            ) ?: return
             val key = sbn.packageName + "|" + sbn.id + "|" + category.orEmpty() + "|" + title.hashCode() + "|" + body.hashCode() + "|" + big.hashCode()
             val now = SystemClock.elapsedRealtime()
             synchronized(seen) {
@@ -146,5 +150,6 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
     companion object {
         const val PREFS_NAME = "jarvis_notification_preferences"
         const val PREF_ENABLED = "spoken_notifications_enabled"
+        const val PREF_READ_CONTENT = "spoken_notification_read_content"
     }
 }
