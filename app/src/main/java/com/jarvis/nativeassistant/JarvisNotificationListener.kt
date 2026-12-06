@@ -1,6 +1,7 @@
 package com.jarvis.nativeassistant
 
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Intent
 import android.media.AudioAttributes
 import android.os.Bundle
@@ -12,44 +13,73 @@ import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import org.json.JSONArray
 import java.util.ArrayDeque
-import java.util.LinkedHashMap
+import java.util.LinkedHashSet
 import java.util.Locale
 
 class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private val queue = ArrayDeque<String>()
-    private val seen = LinkedHashMap<String, Long>()
+    private val recentlyAnnounced = LinkedHashSet<String>()
     private var tts: TextToSpeech? = null
     @Volatile private var ready = false
+    @Volatile private var listenerConnected = false
     private var retryPosted = false
+
+    private data class NotificationDetails(
+        val title: String,
+        val sender: String,
+        val body: String,
+        val messageTimestamp: Long
+    )
 
     override fun onCreate() {
         super.onCreate()
+        loadSeenEventKeys()
         val p = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
         val engine = p.getString(JarvisService.PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
         tts = if (engine.isBlank()) TextToSpeech(this, this) else TextToSpeech(this, this, engine)
     }
 
-    override fun onNotificationPosted(sbn: StatusBarNotification) {
+    /**
+     * Android may reconnect the listener and expose notifications that were already
+     * sitting in the shade. Save those as baseline; never speak them as new messages.
+     */
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        listenerConnected = false
         try {
-            if (sbn.packageName == packageName) return
+            getActiveNotifications()?.forEach { sbn ->
+                if (sbn.packageName != packageName) {
+                    createDetails(sbn)?.let { (details, key) -> rememberEvent(key) }
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not baseline active notifications", e)
+        }
+        listenerConnected = true
+        Log.i(TAG, "Notification listener connected; existing notifications marked as already seen")
+    }
+
+    override fun onListenerDisconnected() {
+        listenerConnected = false
+        super.onListenerDisconnected()
+    }
+
+    override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (!listenerConnected || sbn.packageName == packageName) return
+        try {
             if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_ENABLED, true)) return
+            val prepared = createDetails(sbn) ?: return
+            val (details, key) = prepared
+
+            // Persist the event key before speaking. Duplicate callbacks/restarts can
+            // therefore never enqueue the same message a second time.
+            if (!rememberEvent(key)) return
+
             val n = sbn.notification ?: return
             val category = n.category
-            val extras = n.extras ?: Bundle()
-            val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-            val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-            val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
-            val full = "$title $body $big"
-            val wa = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
-            val yt = sbn.packageName == "com.google.android.youtube"
-            val call = category == Notification.CATEGORY_CALL ||
-                Regex("(?i)\\b(incoming call|missed call|call from|is calling)\\b|इनकमिंग कॉल|मिस्ड कॉल|कॉल आ रही").containsMatchIn(full)
-            val message = category == Notification.CATEGORY_MESSAGE || category == Notification.CATEGORY_EMAIL ||
-                category == Notification.CATEGORY_SOCIAL || category == "msg"
-            if (!call && !message && !wa && !yt) return
-            if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0 && !call) return
             val label = when (sbn.packageName) {
                 "com.whatsapp", "com.whatsapp.w4b" -> "WhatsApp"
                 "com.google.android.youtube" -> "YouTube"
@@ -60,27 +90,125 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
             }
             val salutation = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
                 .getString(JarvisService.PREF_USER_TITLE, "बॉस").orEmpty().ifBlank { "बॉस" }
-            val readContent = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_READ_CONTENT, false)
-            val notificationContent = listOf(body, big).filter { it.isNotBlank() }.distinct().joinToString(". ")
+            val readContent = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getBoolean(PREF_READ_CONTENT, false)
             val phrase = NotificationAnnouncementFormatter.format(
-                sbn.packageName, category, title, notificationContent, label, salutation, readContent
+                sbn.packageName,
+                category,
+                details.title,
+                details.body,
+                label,
+                salutation,
+                readContent,
+                details.sender
             ) ?: return
-            val key = sbn.packageName + "|" + sbn.id + "|" + category.orEmpty() + "|" + title.hashCode() + "|" + body.hashCode() + "|" + big.hashCode()
-            val now = SystemClock.elapsedRealtime()
-            synchronized(seen) {
-                val old = seen[key]
-                if (old != null && now - old < 8000L) return
-                seen[key] = now
-                val iterator = seen.entries.iterator()
-                while (iterator.hasNext()) if (now - iterator.next().value > 300000L) iterator.remove()
-                while (seen.size > 80) seen.remove(seen.entries.first().key)
-            }
+
             handler.post {
-                if (queue.size >= 5) queue.removeFirst()
+                // Keep a short queue of genuinely new events only. The queue is never
+                // populated from active notifications or historic MessagingStyle items.
+                if (queue.size >= MAX_PENDING_ANNOUNCEMENTS) queue.removeFirst()
                 queue.addLast(phrase)
                 deliverNext()
             }
-        } catch (e: Exception) { Log.w("JarvisNotification", "Notification processing failed", e) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Notification processing failed", e)
+        }
+    }
+
+    /**
+     * Read only the newest MessagingStyle message; historic messages are deliberately
+     * ignored. On apps without MessagingStyle, use the current notification text only.
+     */
+    private fun createDetails(sbn: StatusBarNotification): Pair<NotificationDetails, String>? {
+        val n = sbn.notification ?: return null
+        val extras = n.extras ?: Bundle()
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty().trim()
+        val body = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty().trim()
+            .ifBlank { extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().trim() }
+
+        val latestMessage = runCatching {
+            @Suppress("DEPRECATION")
+            val bundles = extras.getParcelableArray(Notification.EXTRA_MESSAGES)
+            bundles.orEmpty()
+                .mapNotNull { it as? Bundle }
+                .mapNotNull { Notification.MessagingStyle.Message.getMessageFromBundle(it) }
+                .maxByOrNull { it.timestamp }
+        }.getOrNull()
+
+        val messageSender = latestMessage?.let { message ->
+            if (android.os.Build.VERSION.SDK_INT >= 28) message.senderPerson?.name?.toString().orEmpty()
+            else @Suppress("DEPRECATION") message.sender?.toString().orEmpty()
+        }.orEmpty().trim()
+        val sender = messageSender.ifBlank { title }
+        val messageBody = latestMessage?.text?.toString()?.trim().orEmpty().ifBlank { body }
+        val messageTimestamp = latestMessage?.timestamp ?: 0L
+        val details = NotificationDetails(title, sender, messageBody, messageTimestamp)
+
+        val full = "${details.title} ${details.sender} ${details.body}"
+        val isCall = n.category == Notification.CATEGORY_CALL ||
+            Regex("(?i)\\b(incoming call|missed call|call from|is calling)\\b|इनकमिंग कॉल|मिस्ड कॉल|कॉल आ रही")
+                .containsMatchIn(full)
+        val isWhatsApp = sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b"
+        val isYouTube = sbn.packageName == "com.google.android.youtube"
+        val isMessage = n.category == Notification.CATEGORY_MESSAGE ||
+            n.category == Notification.CATEGORY_EMAIL ||
+            n.category == Notification.CATEGORY_SOCIAL ||
+            n.category == "msg"
+        if (!isCall && !isMessage && !isWhatsApp && !isYouTube) return null
+        if ((n.flags and Notification.FLAG_ONGOING_EVENT) != 0 && !isCall) return null
+
+        // Group summary cards often contain counts/old conversation previews. Individual
+        // child notifications are the event to announce, so ignore summaries entirely.
+        if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0 && !isCall) return null
+
+        val timestamp = when {
+            messageTimestamp > 0L -> messageTimestamp
+            n.`when` > 0L -> n.`when`
+            else -> sbn.postTime
+        }
+        val key = NotificationAnnouncementFormatter.eventKey(
+            sbn.packageName,
+            sbn.tag,
+            sbn.id,
+            timestamp,
+            details.sender,
+            details.title,
+            details.body
+        )
+        return details to key
+    }
+
+    private fun loadSeenEventKeys() {
+        val saved = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_SEEN_EVENT_KEYS, "[]").orEmpty()
+        runCatching {
+            val array = JSONArray(saved)
+            synchronized(recentlyAnnounced) {
+                for (i in 0 until array.length()) {
+                    val key = array.optString(i)
+                    if (key.isNotBlank()) recentlyAnnounced.add(key)
+                }
+                while (recentlyAnnounced.size > MAX_REMEMBERED_EVENTS) {
+                    recentlyAnnounced.remove(recentlyAnnounced.first())
+                }
+            }
+        }.onFailure { Log.w(TAG, "Could not restore notification de-duplication cache", it) }
+    }
+
+    private fun rememberEvent(key: String): Boolean {
+        synchronized(recentlyAnnounced) {
+            if (key in recentlyAnnounced) return false
+            recentlyAnnounced.add(key)
+            while (recentlyAnnounced.size > MAX_REMEMBERED_EVENTS) {
+                recentlyAnnounced.remove(recentlyAnnounced.first())
+            }
+            val array = JSONArray()
+            recentlyAnnounced.forEach(array::put)
+            // commit() makes the dedupe record durable before the TTS queue is touched.
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putString(PREF_SEEN_EVENT_KEYS, array.toString()).commit()
+            return true
+        }
     }
 
     private fun coreBusy(): Boolean {
@@ -107,11 +235,17 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
                     .putExtra(JarvisService.EXTRA_NOTIFICATION_ANNOUNCEMENT, phrase))
                 handler.postDelayed({ deliverNext() }, 1800L)
                 return
-            } catch (e: Exception) { Log.w("JarvisNotification", "Voice core handoff failed", e) }
+            } catch (e: Exception) {
+                Log.w(TAG, "Voice core handoff failed", e)
+            }
         }
-        if (!ready || tts == null) { queue.addFirst(phrase); return }
-        if (tts?.speak(phrase, TextToSpeech.QUEUE_ADD, null, "jarvis-notification-" + System.nanoTime()) == TextToSpeech.ERROR)
-            Log.w("JarvisNotification", "TTS rejected notification announcement")
+        if (!ready || tts == null) {
+            queue.addFirst(phrase)
+            return
+        }
+        if (tts?.speak(phrase, TextToSpeech.QUEUE_ADD, null, "jarvis-notification-" + System.nanoTime()) == TextToSpeech.ERROR) {
+            Log.w(TAG, "TTS rejected notification announcement")
+        }
         handler.postDelayed({ deliverNext() }, 2500L)
     }
 
@@ -139,15 +273,21 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
     }
 
     override fun onDestroy() {
+        listenerConnected = false
         handler.removeCallbacksAndMessages(null)
         queue.clear()
         ready = false
-        runCatching { tts?.stop() }; runCatching { tts?.shutdown() }
+        runCatching { tts?.stop() }
+        runCatching { tts?.shutdown() }
         tts = null
         super.onDestroy()
     }
 
     companion object {
+        private const val TAG = "JarvisNotification"
+        private const val MAX_REMEMBERED_EVENTS = 600
+        private const val MAX_PENDING_ANNOUNCEMENTS = 5
+        private const val PREF_SEEN_EVENT_KEYS = "seen_notification_event_keys"
         const val PREFS_NAME = "jarvis_notification_preferences"
         const val PREF_ENABLED = "spoken_notifications_enabled"
         const val PREF_READ_CONTENT = "spoken_notification_read_content"
