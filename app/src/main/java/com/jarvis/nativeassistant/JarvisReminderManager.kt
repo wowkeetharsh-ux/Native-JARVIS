@@ -40,6 +40,12 @@ internal object JarvisReminderManager {
 
     fun schedule(context: Context, store: JarvisFeatureStore, title: String, atMillis: Long): Long {
         val id = store.addReminder(title, atMillis)
+        scheduleExisting(context, id, title, atMillis)
+        return id
+    }
+
+    fun scheduleExisting(context: Context, id: Long, title: String, atMillis: Long) {
+        if (atMillis <= System.currentTimeMillis()) return
         val intent = Intent(context, JarvisReminderReceiver::class.java).putExtra("reminder_id", id).putExtra("title", title)
         val pending = PendingIntent.getBroadcast(context, id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -50,6 +56,5 @@ internal object JarvisReminderManager {
         } else {
             alarm.setExact(AlarmManager.RTC_WAKEUP, atMillis, pending)
         }
-        return id
     }
 }
