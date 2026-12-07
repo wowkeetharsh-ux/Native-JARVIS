@@ -1767,7 +1767,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val featureStore = JarvisFeatureStore(this)
         if (featurePrefs.getBoolean("plugins_enabled", false) && query.contains("spotify") &&
             listOf("play", "bajao", "chalao", "चलाओ", "बजाओ", "चलाना").any { query.contains(it) }) {
-            val trackQuery = text.replace(Regex("(?i)jarvis|play|spotify|on|please|bajao|chalao|चलाओ|बजाओ|पर"), " ")
+            val trackQuery = text.replace(Regex("(?i)\\\\b(jarvis|play|spotify|on|please|bajao|chalao)\\\\b|चलाओ|बजाओ|पर"), " ")
                 .replace(Regex("\\s+"), " ").trim()
             if (trackQuery.isBlank()) {
                 speakThen("कौन सा song Spotify पर चलाना है?") { restartWakeWordEngine(450) }
