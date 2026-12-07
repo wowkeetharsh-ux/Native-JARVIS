@@ -1261,6 +1261,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 if (savedName.isNotBlank()) memoryParts.add("User name: $savedName")
                 if (savedTitle.isNotBlank()) memoryParts.add("Preferred form of address: $savedTitle")
                 if (savedMemory.isNotBlank()) memoryParts.add(savedMemory)
+                val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+                if (featurePrefs.getBoolean("personality_enabled", true)) {
+                    val serious = JarvisPersonalityManager.shouldStaySerious(this@JarvisService, userText)
+                    memoryParts.add(if (serious) "Use a serious, calm and respectful tone for this sensitive topic."
+                        else JarvisPersonalityManager.systemStyle(this@JarvisService))
+                }
+                if (featurePrefs.getBoolean("memory_enabled", true)) {
+                    val localMemory = JarvisFeatureStore(this@JarvisService).memoryContext(userText)
+                    if (localMemory.isNotBlank()) memoryParts.add("Relevant local memories (non-sensitive):\\n" + localMemory.take(1800))
+                }
+                if (featurePrefs.getBoolean("documents_enabled", true)) {
+                    val documentContext = JarvisDocumentIndexer(this@JarvisService, JarvisFeatureStore(this@JarvisService)).retrieve(userText)
+                    if (documentContext.text.isNotBlank()) memoryParts.add("Relevant passages from the user's local document library. Cite the document names in the answer; do not invent page numbers:\\n" + documentContext.text.take(2200))
+                }
                 val alarmContext = alarmContextOverride.ifBlank {
                     if (alarmConversationPending) alarmSessionContext else ""
                 }
@@ -1713,6 +1727,92 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+        val featureStore = JarvisFeatureStore(this)
+        val pendingMemory = getSharedPreferences("jarvis_pending_actions", MODE_PRIVATE)
+        val affirmative = listOf("yes", "confirm", "save it", "haan", "हां", "हाँ", "सेव करो", "ठीक है").any { query == it || query.contains(it) }
+
+        if (pendingMemory.getString("sensitive_memory", null) != null && affirmative) {
+            val pending = pendingMemory.getString("sensitive_memory", "").orEmpty()
+            pendingMemory.edit().remove("sensitive_memory").apply()
+            if (featurePrefs.getBoolean("memory_enabled", true)) {
+                featureStore.addMemory(pending, sensitive = true)
+                speakThen("Sensitive memory आपकी confirmation के बाद इस device पर save कर दी है।") { restartWakeWordEngine(450) }
+            } else speakThen("Memory feature अभी OFF है।") { restartWakeWordEngine(450) }
+            return
+        }
+        if (pendingMemory.getBoolean("confirm_delete_memory", false) && affirmative) {
+            pendingMemory.edit().remove("confirm_delete_memory").apply()
+            val latest = featureStore.memories(includeSensitive = true).firstOrNull()
+            if (latest != null) featureStore.deleteMemory(latest.id)
+            speakThen(if (latest != null) "आखिरी saved memory delete कर दी है।" else "Delete करने के लिए memory नहीं मिली।") { restartWakeWordEngine(450) }
+            return
+        }
+        if (listOf("yaad rakhna", "remember that", "remember this", "याद रखना", "इसे याद रखना")
+                .any { query.contains(it) }) {
+            val memoryText = text.replace(Regex("(?i)remember that|remember this|yaad rakhna|याद रखना|इसे याद रखना"), "").trim()
+            if (memoryText.isBlank()) {
+                speakThen("क्या याद रखना है बॉस?") { restartWakeWordEngine(400) }
+                return
+            }
+            if (!featurePrefs.getBoolean("memory_enabled", true)) {
+                speakThen("Long-term memory अभी OFF है। Feature Center में इसे ON करें।") { restartWakeWordEngine(450) }
+                return
+            }
+            val sensitive = listOf("password", "passcode", "otp", "pin number", "bank account", "card number",
+                "medical", "diagnosis", "दवाई", "बीमारी", "ओटीपी", "पासवर्ड", "पिन नंबर", "बैंक अकाउंट")
+                .any { memoryText.contains(it, ignoreCase = true) }
+            if (sensitive) {
+                pendingMemory.edit().putString("sensitive_memory", memoryText).apply()
+                speakThen("इसमें sensitive जानकारी हो सकती है। क्या इसे इस device पर save करूँ? हाँ या नहीं बोलें।") { restartWakeWordEngine(450) }
+            } else {
+                featureStore.addMemory(memoryText)
+                speakThen("याद रख लिया बॉस। यह जानकारी आपके device पर save है।") { restartWakeWordEngine(450) }
+            }
+            return
+        }
+        if (listOf("mere baare mein kya pata", "what do you know about me", "मेरे बारे में क्या पता", "मेरे बारे में क्या जानते")
+                .any { query.contains(it) }) {
+            val items = featureStore.memories(includeSensitive = false).take(8)
+            val reply = if (items.isEmpty()) "अभी long-term memory में कोई सामान्य जानकारी save नहीं है।"
+                else "मुझे आपके बारे में यह बातें याद हैं: " + items.joinToString("। ") { it.text }
+            speakThen(reply) { restartWakeWordEngine(500) }
+            return
+        }
+        if (listOf("ye bhool jao", "forget that", "forget this", "इसे भूल जाओ", "ये भूल जाओ", "यह भूल जाओ")
+                .any { query.contains(it) }) {
+            pendingMemory.edit().putBoolean("confirm_delete_memory", true).apply()
+            speakThen("क्या आप आखिरी saved memory delete करना चाहते हैं? हाँ या नहीं बोलें।") { restartWakeWordEngine(450) }
+            return
+        }
+        if (listOf("no", "नहीं", "cancel", "रद्द").any { query == it } &&
+            (pendingMemory.contains("sensitive_memory") || pendingMemory.getBoolean("confirm_delete_memory", false))) {
+            pendingMemory.edit().clear().apply()
+            speakThen("ठीक है, कुछ save या delete नहीं किया।") { restartWakeWordEngine(450) }
+            return
+        }
+        if (featurePrefs.getBoolean("expenses_enabled", true)) {
+            if (listOf("undo last expense", "undo expense", "पिछला खर्च हटाओ", "आखिरी खर्च हटाओ").any { query.contains(it) }) {
+                val latest = featureStore.expenses(limit = 1).firstOrNull()
+                if (latest != null) featureStore.deleteExpense(latest.id)
+                speakThen(if (latest != null) "आखिरी expense entry हटा दी।" else "कोई expense entry नहीं मिली।") { restartWakeWordEngine(450) }
+                return
+            }
+            if (listOf("expense total", "total expenses", "kitna kharch", "कितना खर्च", "कुल खर्च").any { query.contains(it) }) {
+                val total = featureStore.expenseTotal() / 100.0
+                speakThen("आपका recorded खर्च कुल ₹" + String.format(Locale.US, "%.2f", total) + " है।") { restartWakeWordEngine(450) }
+                return
+            }
+            val parsedExpense = JarvisExpenseParser.parse(text)
+            if (parsedExpense != null && (query.contains("rup") || query.contains("₹") ||
+                query.contains("chai") || query.contains("tea") || query.contains("petrol") ||
+                query.contains("रुप") || query.contains("खर्च"))) {
+                featureStore.addExpense(parsedExpense.amountPaise, parsedExpense.category, parsedExpense.note)
+                speakThen("₹" + String.format(Locale.US, "%.2f", parsedExpense.amountPaise / 100.0) +
+                    " का " + parsedExpense.category + " खर्च save कर दिया।") { restartWakeWordEngine(450) }
+                return
+            }
+        }
         if (VoiceCommandCodeManager.matchesStartRecordingCode(this, text)) {
             startVoiceRecording()
             return
