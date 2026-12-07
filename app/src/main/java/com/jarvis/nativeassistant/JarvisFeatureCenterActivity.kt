@@ -349,7 +349,29 @@ class JarvisFeatureCenterActivity : Activity() {
             val key = listOf("spotify", "google_drive", "notion", "sync")[pluginProvider.selectedItemPosition]
             JarvisPluginVault(this).remove(key); toast("Saved token हटाया गया।")
         }
+        val watchTitle = edit("Watch later title")
+        val watchUrl = edit("https://...")
+        card.addView(watchTitle); card.addView(watchUrl)
+        button("SAVE WATCH LATER", card) {
+            runCatching { store.addWatchLater(watchTitle.text.toString(), watchUrl.text.toString().trim()) }
+                .onSuccess { watchTitle.setText(""); watchUrl.setText(""); refreshWatchLater(card) }
+                .onFailure { toast("Valid title और HTTPS link डालें।") }
+        }
+        refreshWatchLater(card)
         card.addView(label("OAuth sign-in, Spotify playback, Drive/Notion API operations, and phone↔PC last-write-wins sync are not active until provider app IDs/secrets and a persistent sync database are configured on the backend.", 11f, 0xffffd18a.toInt()))
+    }
+
+    private fun refreshWatchLater(card: LinearLayout) {
+        val old = card.findViewWithTag<View>("watch_later_list")
+        if (old != null) card.removeView(old)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "watch_later_list" }
+        store.watchLater().forEach { item ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(label(item.title + "\\n" + item.url, 11f, 0xffe4edf9.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
+            button("DELETE", row) { store.deleteWatchLater(item.id); refreshWatchLater(card) }
+            list.addView(row)
+        }
+        card.addView(list)
     }
 
     private fun edit(hintText: String): EditText = EditText(this).apply {
