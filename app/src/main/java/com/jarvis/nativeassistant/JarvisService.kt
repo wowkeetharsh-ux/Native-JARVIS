@@ -1299,15 +1299,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     val localMemory = JarvisFeatureStore(this@JarvisService).memoryContext(userText)
                     if (localMemory.isNotBlank()) memoryParts.add("Relevant local memories (non-sensitive):\\n" + localMemory.take(1800))
                 }
-                if (featurePrefs.getBoolean("documents_enabled", true)) {
-                    val documentContext = JarvisDocumentIndexer(this@JarvisService, JarvisFeatureStore(this@JarvisService)).retrieve(userText)
-                    if (documentContext.text.isNotBlank()) memoryParts.add("Relevant passages from the user's local document library. Cite the document names in the answer; do not invent page numbers:\\n" + documentContext.text.take(2200))
-                }
+                val documentContext = if (featurePrefs.getBoolean("documents_enabled", true)) {
+                    JarvisDocumentIndexer(this@JarvisService, JarvisFeatureStore(this@JarvisService)).retrieve(userText)
+                } else JarvisDocumentIndexer.AnswerContext("", emptyList())
+                val groundedRequest = if (documentContext.text.isNotBlank()) {
+                    profiledRequest + "\\n\\nRelevant passages from the user's local document library (use these as source material and cite the page/section labels):\\n" +
+                        documentContext.text.take(5000) + "\\n\\nIf the passages do not contain the answer, say that clearly."
+                } else profiledRequest
                 val alarmContext = alarmContextOverride.ifBlank {
                     if (alarmConversationPending) alarmSessionContext else ""
                 }
                 val response = AssistantBackendClient.ask(
-                    endpoint, token, profiledRequest, history,
+                    endpoint, token, groundedRequest, history,
                     memoryParts.joinToString("\n").take(2500),
                     alarmContext,
                     if (featurePrefs.getBoolean("personality_enabled", true)) {
