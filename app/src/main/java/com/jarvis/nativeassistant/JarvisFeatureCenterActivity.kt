@@ -482,7 +482,7 @@ class JarvisFeatureCenterActivity : Activity() {
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "watch_later_list" }
         store.watchLater().forEach { item ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            row.addView(label(item.title + "\\n" + item.url, 11f, 0xffe4edf9.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(label(item.title + "\n" + item.url, 11f, 0xffe4edf9.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
             button("DELETE", row) { store.deleteWatchLater(item.id); refreshWatchLater(card) }
             list.addView(row)
         }
