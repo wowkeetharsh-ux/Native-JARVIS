@@ -16,6 +16,7 @@ internal class JarvisFeatureStore(context: Context) :
         db.execSQL("CREATE TABLE focus_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, package_name TEXT NOT NULL UNIQUE, daily_limit_minutes INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, trigger_at INTEGER NOT NULL, created_at INTEGER NOT NULL, completed INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE watch_later (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE budgets (category TEXT PRIMARY KEY, amount_paise INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -61,6 +62,26 @@ internal class JarvisFeatureStore(context: Context) :
         }.filter { it.second > 0 || words.isEmpty() }
             .sortedByDescending { it.second }.take(maxItems)
             .joinToString("\n") { it.first.text }
+    }
+
+
+    fun setBudget(category: String, amountPaise: Long) {
+        require(category.isNotBlank() && amountPaise > 0L)
+        writableDatabase.insertWithOnConflict("budgets", null, ContentValues().apply {
+            put("category", category.trim().take(60)); put("amount_paise", amountPaise); put("updated_at", System.currentTimeMillis())
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun budget(category: String): Long {
+        readableDatabase.query("budgets", arrayOf("amount_paise"), "category=?", arrayOf(category), null, null, null).use { c ->
+            return if (c.moveToFirst()) c.getLong(0) else 0L
+        }
+    }
+
+    fun expenseTotalForCategory(category: String, since: Long = 0L): Long {
+        readableDatabase.rawQuery("SELECT COALESCE(SUM(amount_paise),0) FROM expenses WHERE category=? AND created_at>=?", arrayOf(category, since.toString())).use { c ->
+            return if (c.moveToFirst()) c.getLong(0) else 0L
+        }
     }
 
     fun addExpense(amountPaise: Long, category: String, note: String): Long {
