@@ -1,0 +1,374 @@
+package com.jarvis.nativeassistant
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.OpenableColumns
+import android.view.Gravity
+import android.view.View
+import android.widget.*
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Dedicated UI for optional local JARVIS modules. */
+class JarvisFeatureCenterActivity : Activity() {
+    private lateinit var store: JarvisFeatureStore
+    private lateinit var root: LinearLayout
+    private lateinit var memoryInput: EditText
+    private lateinit var expenseInput: EditText
+    private lateinit var expenseSummary: TextView
+    private lateinit var documentQuestion: EditText
+    private lateinit var documentOutput: TextView
+    private lateinit var focusPackage: EditText
+    private lateinit var focusMinutes: EditText
+    private lateinit var pluginProvider: Spinner
+    private lateinit var pluginToken: EditText
+    private val prefs by lazy { getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE) }
+    private val requestDocument = 7101
+    private val requestCsv = 7102
+    private var pendingCsv = ""
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = JarvisFeatureStore(this)
+        val scroll = ScrollView(this)
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(18, 18, 18, 28)
+            setBackgroundColor(0xff07101f.toInt())
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+        root.addView(label("J.A.R.V.I.S • FEATURE CENTER", 22f, 0xffe8f3ff.toInt(), true))
+        root.addView(label("हर module अलग है। जिस feature की जरूरत हो, उसे ON रखें।", 13f, 0xff91a9c4.toInt()))
+        button("← BACK TO JARVIS SETTINGS") { finish() }
+        memorySection()
+        personalitySection()
+        expenseSection()
+        documentSection()
+        screenSection()
+        focusSection()
+        pluginSection()
+    }
+
+    private fun section(title: String, description: String, build: (LinearLayout) -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 14, 14, 14)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xff101e34.toInt()); cornerRadius = 18f
+                setStroke(1, 0xff244866.toInt())
+            }
+        }
+        card.addView(label(title, 15f, 0xff63d7ee.toInt(), true))
+        card.addView(label(description, 12f, 0xffb0c2d8.toInt()))
+        build(card)
+        root.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 14 })
+    }
+
+    private fun toggle(card: LinearLayout, key: String, title: String, default: Boolean = true) {
+        val check = CheckBox(this).apply {
+            text = title; textSize = 13f; setTextColor(0xfff1f5fb.toInt())
+            isChecked = prefs.getBoolean(key, default)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean(key, checked).apply() }
+        }
+        card.addView(check)
+    }
+
+    private fun memorySection() = section(
+        "1 • LONG-TERM MEMORY",
+        "Local private memory. Sensitive notes are stored only after confirmation."
+    ) { card ->
+        toggle(card, "memory_enabled", "Memory ON", true)
+        memoryInput = edit("क्या याद रखना है? जैसे: मेरा लक्ष्य रोज़ सुबह पढ़ाई करना है।")
+        card.addView(memoryInput)
+        val sensitive = CheckBox(this).apply {
+            text = "इसमें sensitive जानकारी है"; setTextColor(0xffffd18a.toInt()); textSize = 12f
+        }
+        card.addView(sensitive)
+        button("SAVE MEMORY", card) {
+            val value = memoryInput.text.toString().trim()
+            if (value.isBlank()) return@button
+            val save = {
+                runCatching { store.addMemory(value, sensitive.isChecked) }
+                    .onSuccess { memoryInput.setText(""); refreshMemories(card) }
+                    .onFailure { toast(it.message ?: "Memory save failed") }
+            }
+            if (sensitive.isChecked) AlertDialog.Builder(this).setTitle("Sensitive memory")
+                .setMessage("क्या आप इस sensitive जानकारी को इस device पर locally save करना चाहते हैं?")
+                .setNegativeButton("CANCEL", null).setPositiveButton("CONFIRM SAVE") { _, _ -> save() }.show()
+            else save()
+        }
+        refreshMemories(card)
+    }
+
+    private fun refreshMemories(card: LinearLayout) {
+        val old = card.findViewWithTag<View>("memory_list")
+        if (old != null) card.removeView(old)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "memory_list" }
+        store.memories(includeSensitive = true).forEach { memory ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(8, 8, 8, 8) }
+            row.addView(label((if (memory.sensitive) "🔒 " else "") + memory.text, 12f, 0xffe5edf8.toInt()))
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            button("EDIT", actions) {
+                val input = edit("Edit memory").apply { setText(memory.text) }
+                AlertDialog.Builder(this).setTitle("Edit memory").setView(input)
+                    .setNegativeButton("CANCEL", null).setPositiveButton("SAVE") { _, _ ->
+                        runCatching { store.editMemory(memory.id, input.text.toString()) }
+                        refreshMemories(card)
+                    }.show()
+            }
+            button("DELETE", actions) {
+                AlertDialog.Builder(this).setMessage("इस memory को delete करें?")
+                    .setNegativeButton("CANCEL", null).setPositiveButton("DELETE") { _, _ ->
+                        store.deleteMemory(memory.id); refreshMemories(card)
+                    }.show()
+            }
+            row.addView(actions); list.addView(row)
+        }
+        card.addView(list)
+    }
+
+    private fun personalitySection() = section(
+        "2 • PERSONALITY & VOICE",
+        "Choose how JARVIS speaks. Sensitive or serious topics always use a respectful, serious tone."
+    ) { card ->
+        toggle(card, "personality_enabled", "Personality profiles ON", true)
+        val spinner = Spinner(this)
+        spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Default", "Formal", "Funny", "Sarcastic"))
+        val modes = listOf(JarvisPersonalityManager.DEFAULT, JarvisPersonalityManager.FORMAL,
+            JarvisPersonalityManager.FUNNY, JarvisPersonalityManager.SARCASTIC)
+        spinner.setSelection(modes.indexOf(JarvisPersonalityManager.mode(this)).coerceAtLeast(0))
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                JarvisPersonalityManager.setMode(this@JarvisFeatureCenterActivity, modes[position])
+            }
+        }
+        card.addView(spinner)
+        card.addView(label("Voice switching is available separately in Voice Studio; selected system voice is retained.", 11f, 0xff91a9c4.toInt()))
+    }
+
+    private fun expenseSection() = section(
+        "3 • EXPENSE TRACKER",
+        "Examples: “200 rupaye chai pe”, “₹85 petrol”. Entries stay in local SQLite."
+    ) { card ->
+        toggle(card, "expenses_enabled", "Expense tracker ON", true)
+        expenseInput = edit("200 rupaye chai pe")
+        card.addView(expenseInput)
+        expenseSummary = label("", 14f, 0xffd6e7fa.toInt(), true)
+        card.addView(expenseSummary)
+        button("ADD EXPENSE", card) {
+            val parsed = JarvisExpenseParser.parse(expenseInput.text.toString())
+            if (parsed == null) toast("Amount समझ नहीं आया। उदाहरण: 200 rupaye chai pe")
+            else {
+                store.addExpense(parsed.amountPaise, parsed.category, parsed.note)
+                expenseInput.setText(""); refreshExpenses()
+            }
+        }
+        button("UNDO LAST EXPENSE", card) {
+            store.expenses(limit = 1).firstOrNull()?.let { store.deleteExpense(it.id); refreshExpenses() }
+                ?: toast("Undo करने के लिए expense नहीं है।")
+        }
+        button("EXPORT CSV", card) {
+            pendingCsv = buildExpenseCsv()
+            startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "text/csv"
+                putExtra(Intent.EXTRA_TITLE, "JARVIS-expenses.csv")
+            }, requestCsv)
+        }
+        refreshExpenses()
+    }
+
+    private fun refreshExpenses() {
+        val rows = store.expenses(limit = 30)
+        val total = store.expenseTotal() / 100.0
+        expenseSummary.text = "Total: ₹${"%.2f".format(Locale.US, total)}\n" +
+            rows.take(8).joinToString("\n") { "₹${"%.2f".format(Locale.US, it.amountPaise / 100.0)} • ${it.category} • ${it.note}" }
+    }
+
+    private fun buildExpenseCsv(): String {
+        val rows = store.expenses(limit = 1000).reversed()
+        return buildString {
+            append("date,amount_inr,category,note\n")
+            rows.forEach { row ->
+                val date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(row.createdAt))
+                append("\"$date\",\"${row.amountPaise / 100.0}\",\"${row.category.replace("\"", "\"\"")}\",\"${row.note.replace("\"", "\"\"")}\"\n")
+            }
+        }
+    }
+
+    private fun documentSection() = section(
+        "4 • DOCUMENT Q&A",
+        "Import TXT or PDF, keep a local text index, ask questions and see source document names."
+    ) { card ->
+        toggle(card, "documents_enabled", "Document library ON", true)
+        button("IMPORT TXT / PDF", card) {
+            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/plain", "application/pdf"))
+            }, requestDocument)
+        }
+        val note = edit("Add a note to the document library")
+        card.addView(note)
+        button("SAVE NOTE", card) {
+            if (note.text.isNotBlank()) {
+                store.saveDocument("JARVIS Note", "note:${System.currentTimeMillis()}", note.text.toString())
+                note.setText(""); refreshDocuments(card)
+            }
+        }
+        documentQuestion = edit("Ask a question about your documents")
+        card.addView(documentQuestion)
+        documentOutput = label("", 12f, 0xffe4edf9.toInt())
+        card.addView(documentOutput)
+        button("SEARCH DOCUMENTS", card) {
+            val indexer = JarvisDocumentIndexer(this, store)
+            val result = indexer.retrieve(documentQuestion.text.toString())
+            documentOutput.text = if (result.text.isBlank()) "कोई matching document passage नहीं मिला।"
+            else result.text + "\n\nSources:\n" + result.citations.joinToString("\n")
+        }
+        refreshDocuments(card)
+    }
+
+    private fun refreshDocuments(card: LinearLayout) {
+        val old = card.findViewWithTag<View>("document_list")
+        if (old != null) card.removeView(old)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; tag = "document_list" }
+        store.documents().forEach { doc ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(doc.title, 12f, 0xffe4edf9.toInt()), LinearLayout.LayoutParams(0, -2, 1f))
+            button("DELETE", row) { store.deleteDocument(doc.id); refreshDocuments(card) }
+            list.addView(row)
+        }
+        card.addView(list)
+    }
+
+    private fun screenSection() = section(
+        "5 • SCREEN UNDERSTANDING",
+        "Capture only after you explicitly tap and approve Android's screen-capture consent. No default screenshot saving."
+    ) { card ->
+        toggle(card, "screen_enabled", "Screen understanding ON", true)
+        button("UNDERSTAND CURRENT SCREEN", card) {
+            startActivity(Intent(this, JarvisScreenUnderstandingActivity::class.java))
+        }
+    }
+
+    private fun focusSection() = section(
+        "6 • FOCUS MODE",
+        "Uses Android Usage Access to measure app time. App blocking and reminders need user-approved Android controls."
+    ) { card ->
+        toggle(card, "focus_enabled", "Focus mode ON", false)
+        focusPackage = edit("Package name, e.g. com.instagram.android")
+        focusMinutes = edit("Daily limit in minutes").apply { inputType = android.text.InputType.TYPE_CLASS_NUMBER }
+        card.addView(focusPackage); card.addView(focusMinutes)
+        button("SAVE APP LIMIT", card) {
+            val minutes = focusMinutes.text.toString().toIntOrNull()
+            if (minutes == null || minutes !in 1..1440 || focusPackage.text.isBlank()) {
+                toast("Valid package name और 1–1440 minutes डालें।")
+            } else {
+                store.upsertFocusRule(focusPackage.text.toString().trim(), minutes)
+                toast("Focus rule सेव हो गया।")
+            }
+        }
+        button("GRANT USAGE ACCESS", card) {
+            JarvisFocusController(this, store).openUsageAccessSettings()
+        }
+        button("CHECK USAGE LIMITS", card) {
+            val controller = JarvisFocusController(this, store)
+            val report = store.focusRules().joinToString("\n") { rule ->
+                val mins = controller.usageToday(rule.packageName) / 60000
+                "${rule.packageName}: ${mins} / ${rule.dailyLimitMinutes} min" +
+                    if (controller.exceeded(rule.packageName)) " • LIMIT REACHED" else ""
+            }
+            AlertDialog.Builder(this).setTitle("Today's app usage")
+                .setMessage(if (controller.hasUsageAccess()) report.ifBlank { "No app limits configured." }
+                    else "Android Settings में Usage Access allow करें।")
+                .setPositiveButton("OK", null).show()
+        }
+    }
+
+    private fun pluginSection() = section(
+        "7 • PLUGINS & DEVICE SYNC",
+        "Provider tokens are encrypted in Android Keystore. OAuth and cloud sync need your own registered provider credentials and durable sync storage."
+    ) { card ->
+        toggle(card, "plugins_enabled", "Plugins ON", false)
+        pluginProvider = Spinner(this)
+        pluginProvider.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
+            listOf("Spotify", "Google Drive", "Notion", "JARVIS Sync"))
+        card.addView(pluginProvider)
+        pluginToken = edit("Paste access token only after connecting the provider")
+        card.addView(pluginToken)
+        button("SAVE ENCRYPTED TOKEN", card) {
+            val key = when (pluginProvider.selectedItemPosition) {
+                0 -> "spotify"; 1 -> "google_drive"; 2 -> "notion"; else -> "sync"
+            }
+            runCatching { JarvisPluginVault(this).save(key, pluginToken.text.toString()) }
+                .onSuccess { pluginToken.setText(""); toast("Token Android Keystore encryption के साथ सेव हुआ।") }
+                .onFailure { toast(it.message ?: "Token save failed") }
+        }
+        button("REMOVE TOKEN", card) {
+            val key = listOf("spotify", "google_drive", "notion", "sync")[pluginProvider.selectedItemPosition]
+            JarvisPluginVault(this).remove(key); toast("Saved token हटाया गया।")
+        }
+        card.addView(label("OAuth sign-in, Spotify playback, Drive/Notion API operations, and phone↔PC last-write-wins sync are not active until provider app IDs/secrets and a persistent sync database are configured on the backend.", 11f, 0xffffd18a.toInt()))
+    }
+
+    private fun edit(hintText: String): EditText = EditText(this).apply {
+        hint = hintText; textSize = 13f; setTextColor(0xfff0f5fc.toInt())
+        setHintTextColor(0xff8da3bf.toInt())
+        setPadding(12, 10, 12, 10)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xff071321.toInt()); cornerRadius = 12f; setStroke(1, 0xff294a68.toInt())
+        }
+    }
+
+    private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(2, 7, 2, 7)
+    }
+
+    private fun button(text: String, parent: LinearLayout = root, action: () -> Unit) {
+        parent.addView(Button(this).apply {
+            this.text = text; isAllCaps = false; setOnClickListener { action() }
+        })
+    }
+
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) return
+        val uri = data.data!!
+        when (requestCode) {
+            requestDocument -> importDocument(uri)
+            requestCsv -> contentResolver.openOutputStream(uri)?.use { it.write(pendingCsv.toByteArray(Charsets.UTF_8)) }
+        }
+    }
+
+    private fun importDocument(uri: Uri) {
+        val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) it.getString(0) else "Imported document"
+        } ?: "Imported document"
+        Thread {
+            try {
+                val mime = contentResolver.getType(uri).orEmpty()
+                val content = if (mime == "application/pdf" || name.endsWith(".pdf", true)) {
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("PDF नहीं पढ़ सकी।")
+                    AssistantBackendClient.extractPdfText(JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), bytes)
+                } else {
+                    contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+                }
+                store.saveDocument(name, uri.toString(), content)
+                runOnUiThread { toast("$name import और index हो गया।"); recreate() }
+            } catch (error: Exception) {
+                runOnUiThread { toast("Document import failed: ${error.message}") }
+            }
+        }.start()
+    }
+}
