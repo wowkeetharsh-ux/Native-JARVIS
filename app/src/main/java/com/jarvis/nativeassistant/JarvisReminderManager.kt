@@ -10,7 +10,7 @@ internal object JarvisReminderManager {
     data class Parsed(val title: String, val atMillis: Long)
 
     fun parse(text: String, now: Long = System.currentTimeMillis()): Parsed? {
-        val relative = Regex("(?:in|after)\\s+(\\d{1,4})\\s*(minutes?|mins?|hours?|hrs?)|(?:\\s+में)\\s*(\\d{1,4})\\s*(मिनट|घंटे)")
+        val relative = Regex("(?:in|after)\\s+(\\d{1,4})\\s*(minutes?|mins?|hours?|hrs?)|(\\d{1,4})\\s*(मिनट|घंटे)\\s*में")
             .find(text, 0) 
         if (relative != null) {
             val n = (relative.groupValues[1].ifBlank { relative.groupValues[3] }).toLongOrNull() ?: return null
