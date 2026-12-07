@@ -1765,6 +1765,42 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val query = canonicalizeCommand(text)
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
         val featureStore = JarvisFeatureStore(this)
+        if (featurePrefs.getBoolean("plugins_enabled", false) && query.contains("spotify") &&
+            listOf("play", "bajao", "chalao", "चलाओ", "बजाओ", "चलाना").any { query.contains(it) }) {
+            val trackQuery = text.replace(Regex("(?i)jarvis|play|spotify|on|please|bajao|chalao|चलाओ|बजाओ|पर"), " ")
+                .replace(Regex("\\s+"), " ").trim()
+            if (trackQuery.isBlank()) {
+                speakThen("कौन सा song Spotify पर चलाना है?") { restartWakeWordEngine(450) }
+            } else {
+                speakThen("Spotify पर song खोज रहा हूँ।")
+                Thread {
+                    try {
+                        val result = AssistantBackendClient.pluginPost(
+                            JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
+                            "/api/plugins/spotify/play", JSONObject().put("query", trackQuery)
+                        )
+                        val reply = "Spotify पर ${result.optString("name")} by ${result.optString("artist")} चला दिया।"
+                        handler.post { if (!stopped) speakThen(reply) { restartWakeWordEngine(500) } }
+                    } catch (error: Exception) {
+                        handler.post { if (!stopped) speakThen("Spotify command पूरी नहीं हुई। ${error.message}") { restartWakeWordEngine(500) } }
+                    }
+                }.start()
+            }
+            return
+        }
+        if (featurePrefs.getBoolean("plugins_enabled", false) && query.contains("spotify") &&
+            listOf("pause", "stop", "रोक", "बंद").any { query.contains(it) }) {
+            Thread {
+                try {
+                    AssistantBackendClient.pluginPost(JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
+                        "/api/plugins/spotify/pause", JSONObject())
+                    handler.post { if (!stopped) speakThen("Spotify रोक दिया।") { restartWakeWordEngine(450) } }
+                } catch (error: Exception) {
+                    handler.post { if (!stopped) speakThen("Spotify pause नहीं हो पाया।") { restartWakeWordEngine(450) } }
+                }
+            }.start()
+            return
+        }
         if (featurePrefs.getBoolean("plugins_enabled", false) &&
             (query.contains("watch later") || query.contains("बाद में देखना"))) {
             val url = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text)?.value
