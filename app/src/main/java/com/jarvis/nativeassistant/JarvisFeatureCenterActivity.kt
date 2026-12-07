@@ -214,9 +214,9 @@ class JarvisFeatureCenterActivity : Activity() {
                 "$category budget: ₹${"%.2f".format(Locale.US, spent / 100.0)} / ₹${"%.2f".format(Locale.US, budget / 100.0)}"
             }
         }
-        expenseSummary.text = "This month: ₹${"%.2f".format(Locale.US, monthly)} • All time: ₹${"%.2f".format(Locale.US, allTime)}\\n" +
-            budgetLines.joinToString("\\n") + "\\n" +
-            rows.take(8).joinToString("\\n") { "₹${"%.2f".format(Locale.US, it.amountPaise / 100.0)} • ${it.category} • ${it.note}" }
+        expenseSummary.text = "This month: ₹${"%.2f".format(Locale.US, monthly)} • All time: ₹${"%.2f".format(Locale.US, allTime)}\n" +
+            budgetLines.joinToString("\n") + "\n" +
+            rows.take(8).joinToString("\n") { "₹${"%.2f".format(Locale.US, it.amountPaise / 100.0)} • ${it.category} • ${it.note}" }
     }
 
     private fun buildExpenseCsv(): String {
@@ -264,14 +264,14 @@ class JarvisFeatureCenterActivity : Activity() {
                     try {
                         val answer = AssistantBackendClient.ask(
                             JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
-                            question + "\\n\\nAnswer only from these local document passages. Cite their page/section labels and source document names. If the answer is not present, say so clearly.\\n" + result.text,
+                            question + "\n\nAnswer only from these local document passages. Cite their page/section labels and source document names. If the answer is not present, say so clearly.\n" + result.text,
                             org.json.JSONArray()
                         ).optString("reply", result.text)
                         runOnUiThread {
-                            documentOutput.text = answer + "\\n\\nSources:\\n" + result.citations.joinToString("\\n")
+                            documentOutput.text = answer + "\n\nSources:\n" + result.citations.joinToString("\n")
                         }
                     } catch (error: Exception) {
-                        runOnUiThread { documentOutput.text = "AI answer नहीं बन सका: ${error.message}\\n\\n" + result.text }
+                        runOnUiThread { documentOutput.text = "AI answer नहीं बन सका: ${error.message}\n\n" + result.text }
                     }
                 }.start()
             }
