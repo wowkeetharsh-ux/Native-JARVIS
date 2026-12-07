@@ -362,6 +362,36 @@ class JarvisFeatureCenterActivity : Activity() {
         pluginProvider.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf("Spotify", "Google Drive", "Notion", "JARVIS Sync"))
         card.addView(pluginProvider)
+        val spotifyQuery = edit("Spotify song / artist")
+        card.addView(spotifyQuery)
+        button("PLAY SEARCH RESULT ON SPOTIFY", card) {
+            val query = spotifyQuery.text.toString().trim()
+            if (query.isBlank()) toast("Song या artist का नाम डालें।")
+            else Thread {
+                try {
+                    val result = AssistantBackendClient.pluginPost(
+                        JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
+                        "/api/plugins/spotify/play", org.json.JSONObject().put("query", query)
+                    )
+                    runOnUiThread { toast("Spotify: " + result.optString("name") + " • " + result.optString("artist")) }
+                } catch (error: Exception) {
+                    runOnUiThread { toast("Spotify playback: " + error.message) }
+                }
+            }.start()
+        }
+        button("PAUSE SPOTIFY", card) {
+            Thread {
+                try {
+                    AssistantBackendClient.pluginPost(
+                        JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
+                        "/api/plugins/spotify/pause", org.json.JSONObject()
+                    )
+                    runOnUiThread { toast("Spotify playback paused.") }
+                } catch (error: Exception) {
+                    runOnUiThread { toast("Spotify: " + error.message) }
+                }
+            }.start()
+        }
         button("CONNECT SELECTED ACCOUNT", card) {
             val provider = listOf("spotify", "google_drive", "notion")[pluginProvider.selectedItemPosition]
             Thread {
