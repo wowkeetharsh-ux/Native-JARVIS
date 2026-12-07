@@ -42,16 +42,27 @@ internal class JarvisFocusController(private val context: Context, private val s
     fun foregroundPackage(): String? {
         if (!hasUsageAccess()) return null
         val manager = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
-        val events = manager.queryEvents(System.currentTimeMillis() - 120_000L, System.currentTimeMillis())
+        val startOfDay = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val events = manager.queryEvents(startOfDay, System.currentTimeMillis())
         val event = UsageEvents.Event()
         var latest: String? = null
         var latestTime = 0L
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if ((event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
-                event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) && event.timeStamp >= latestTime) {
+            if (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND ||
+                event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                if (event.timeStamp >= latestTime) {
+                    latestTime = event.timeStamp
+                    latest = event.packageName
+                }
+            } else if ((event.eventType == UsageEvents.Event.MOVE_TO_BACKGROUND ||
+                event.eventType == UsageEvents.Event.ACTIVITY_PAUSED) && event.packageName == latest &&
+                event.timeStamp >= latestTime) {
                 latestTime = event.timeStamp
-                latest = event.packageName
+                latest = null
             }
         }
         return latest
