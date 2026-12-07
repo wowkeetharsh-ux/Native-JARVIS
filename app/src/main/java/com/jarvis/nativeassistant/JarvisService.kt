@@ -1309,7 +1309,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val response = AssistantBackendClient.ask(
                     endpoint, token, profiledRequest, history,
                     memoryParts.joinToString("\n").take(2500),
-                    alarmContext
+                    alarmContext,
+                    if (featurePrefs.getBoolean("personality_enabled", true)) {
+                        if (JarvisPersonalityManager.shouldStaySerious(this@JarvisService, userText))
+                            "Serious, calm, respectful, no humour or sarcasm."
+                        else JarvisPersonalityManager.systemStyle(this@JarvisService)
+                    } else ""
                 )
                 handler.post {
                     if (!stopped) handleAssistantBackendResponse(userText, response)
