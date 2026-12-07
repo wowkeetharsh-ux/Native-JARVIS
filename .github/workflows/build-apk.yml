@@ -93,12 +93,17 @@ jobs:
           11. General AI conversation के जवाब के बाद microphone अपने आप फिर खुलेगा; अगली बात के लिए wake name दोहराने की जरूरत नहीं. 6 सेकंड तक चुप रहने पर conversation pause होकर wake word फिर सुनने लगेगा.
           12. सुनने के दौरान हर 2.4 सेकंड पर एक हल्की beep pulse आएगी; बोलना पूरा होने पर pulse बंद हो जाएगी.
           13. Home screen पर full-screen black cinematic Energy Core दिखेगा. Core स्थिर रहेगा; status और START/STOP Voice Core स्क्रीन के नीचे overlay में रहेंगे. Quick Actions नीचे scroll करने पर मिलेंगे.
-          14. Settings > Voice Code & Recording में अपना 2–8 digit start code सेव करें (default 112).
-          15. “Jarvis 112” (या अपना चुना हुआ code) बोलने पर visible audio recording शुरू होगी. हर 5 मिनट में अलग M4A file Music/JARVIS Recordings में सेव होगी.
-          16. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Stop करने के लिए notification में Stop recording या Settings वाला STOP RECORDING दबाएँ. Recording बंद होने पर PocketSphinx फिर चालू होगा.
-          17. Recording के दौरान voice stop-code नहीं सुना जा सकता क्योंकि MediaRecorder microphone इस्तेमाल करता है; stop control notification/Settings में है.
-          18. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
-          सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
+          14. Settings > Feature Center में सात optional modules अलग-अलग ON/OFF करें: Memory, Personality, Expenses, Screen Understanding, Document Q&A, Plugins/Sync और Focus Mode.
+          15. Memory: “yaad rakhna …”, “mere baare mein kya pata hai?”, “ye bhool jao”; sensitive memory के लिए confirmation मांगी जाएगी.
+          16. Expenses: “200 rupaye chai pe”, “kitna kharch”, “undo last expense”; Feature Center में monthly category budgets और CSV export हैं.
+          17. Screen Understanding: “Jarvis, screen samjho” बोलें और Android capture permission approve करें. Screenshot disk/gallery में save नहीं होता.
+          18. Document Q&A में TXT/PDF import करें; PDF extraction के लिए Gemini backend और internet चाहिए. Answers local indexed passages से grounded हैं.
+          19. Focus Mode में Usage Access दें, package name और daily limit सेट करें. Nudges hourly cap के भीतर आते हैं; 30-minute snooze उपलब्ध है.
+          20. Spotify/Drive/Notion OAuth और cross-device sync के लिए Render environment variables और backend/SUPABASE_SCHEMA.sql setup करें.
+          21. Settings > Voice Code & Recording में 2–8 digit start code सेव करें (default 112). “Jarvis 112” से visible recording शुरू होगी; हर 5 मिनट अलग M4A file Music/JARVIS Recordings में सेव होगी.
+          22. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Stop के लिए notification या Settings में STOP RECORDING दबाएँ. Voice stop-code mic busy होने पर नहीं सुना जा सकता.
+          23. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
+          सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
           zip -qr ../JARVIS-2.17.0-Final.zip JARVIS-2.17.0.apk Native-JARVIS-2.17.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
