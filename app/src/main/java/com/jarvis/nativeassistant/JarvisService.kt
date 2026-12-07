@@ -1297,7 +1297,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 }
                 if (featurePrefs.getBoolean("memory_enabled", true)) {
                     val localMemory = JarvisFeatureStore(this@JarvisService).memoryContext(userText)
-                    if (localMemory.isNotBlank()) memoryParts.add("Relevant local memories (non-sensitive):\\n" + localMemory.take(1800))
+                    if (localMemory.isNotBlank()) memoryParts.add("Relevant local memories (non-sensitive):\n" + localMemory.take(1800))
                 }
                 val documentContext = if (featurePrefs.getBoolean("documents_enabled", true)) {
                     JarvisDocumentIndexer(this@JarvisService, JarvisFeatureStore(this@JarvisService)).retrieve(userText)
