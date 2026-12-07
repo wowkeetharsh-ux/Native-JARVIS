@@ -12,6 +12,12 @@ class JarvisReminderManagerTest {
         assertEquals("to call home", result.title)
     }
 
+    @Test fun parsesHindiRelativeReminder() {
+        val now = 1_800_000_000_000L
+        val result = JarvisReminderManager.parse("20 मिनट में दवाई लेना", now)!!
+        assertEquals(now + 20 * 60_000L, result.atMillis)
+    }
+
     @Test fun parsesTomorrowEveningReminder() {
         val now = java.util.Calendar.getInstance().apply {
             set(2026, java.util.Calendar.DECEMBER, 7, 10, 0, 0)
