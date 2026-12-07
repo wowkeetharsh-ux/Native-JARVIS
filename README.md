@@ -1,13 +1,13 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.17.0 — Personal Intelligence Feature Pack**
+**J.A.R.V.I.S 2.18.0 — Personal Intelligence Feature Pack**
 
 ## Seven optional modules
 
 1. **Long-term Memory** — Private SQLite memory, edit/delete, sensitive-memory confirmation, relevant retrieval, voice commands and date reminders.
 2. **Personality** — Default, formal, funny and sarcastic styles; serious subjects always override humour. Existing Voice Studio retains selected Android TTS voices.
 3. **Expenses** — Hindi/English phrase parser, SQLite ledger, totals, undo, monthly category budgets and CSV export.
-4. **Screen Understanding** — Explicit one-shot Android MediaProjection consent, Gemini visual/OCR interpretation, no automatic screenshots or disk saving.
+4. **Screen Understanding** — Explicit one-shot Android MediaProjection consent and Android 14 mediaProjection foreground service, Gemini visual/OCR interpretation, no automatic screenshots or disk saving.
 5. **Document Q&A** — TXT/PDF/notes import, local text indexing, question retrieval and Gemini answers grounded in local passages with source document names.
 6. **Plugins & Sync** — Spotify, Google Drive and Notion OAuth/API routes, encrypted server-side tokens, Android Keystore token vault, Watch Later list and timestamp-based last-write-wins sync.
 7. **Focus Mode** — Usage Access-based daily app limits, personality-aware reminders, snooze and configurable maximum nudges per hour.
