@@ -16,3 +16,25 @@ services:
         value: gemini-3.5-flash-lite
       - key: JARVIS_CLIENT_TOKEN
         generateValue: true
+      - key: JARVIS_PUBLIC_URL
+        value: https://jarvis-ai-backend-us.onrender.com
+      - key: JARVIS_OAUTH_STATE_SECRET
+        sync: false
+      - key: JARVIS_TOKEN_ENCRYPTION_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SPOTIFY_CLIENT_ID
+        sync: false
+      - key: SPOTIFY_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: NOTION_OAUTH_CLIENT_ID
+        sync: false
+      - key: NOTION_OAUTH_CLIENT_SECRET
+        sync: false
