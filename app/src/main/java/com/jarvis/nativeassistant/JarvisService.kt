@@ -1755,6 +1755,17 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE).getBoolean("screen_enabled", true) &&
+            listOf("understand screen", "read my screen", "what is on screen", "screen par kya hai", "screen samjho", "स्क्रीन समझो", "स्क्रीन पर क्या है")
+                .any { query.contains(it) }) {
+            try {
+                startActivity(Intent(this, JarvisScreenUnderstandingActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                speakThen("Android screen capture permission approve करें, फिर मैं screen पढ़ूँगा।") { restartWakeWordEngine(700) }
+            } catch (error: Exception) {
+                speakThen("Screen understanding window नहीं खुल सकी। JARVIS app खोलकर Feature Center से शुरू करें।") { restartWakeWordEngine(500) }
+            }
+            return
+        }
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
         val featureStore = JarvisFeatureStore(this)
         val pendingMemory = getSharedPreferences("jarvis_pending_actions", MODE_PRIVATE)
