@@ -387,6 +387,8 @@ class MainActivity : Activity() {
         body.addView(wakeWordsCard())
         body.addView(sectionTitle("AI MEMORY & BEHAVIOUR"))
         body.addView(aiMemoryCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("VOICE CODE & RECORDING"))
+        body.addView(voiceCodeRecordingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("HANDS-FREE CONTACT CALLING"))
         body.addView(phoneCallingCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
@@ -408,6 +410,47 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun voiceCodeRecordingCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "अपना numeric voice code सेट करें। उदाहरण: “Jarvis 112” बोलने पर audio recording शुरू होगी।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        val code = EditText(this).apply {
+            setSingleLine(true)
+            hint = "112"
+            setText(VoiceCommandCodeManager.startRecordingCode(this@MainActivity))
+            inputType = InputType.TYPE_CLASS_NUMBER
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(110, 132, 158))
+            background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        box.addView(text("START RECORDING CODE (2–8 DIGITS)", 10f, Color.rgb(74, 199, 224), true),
+            marginParams(top = 10, bottom = 5))
+        box.addView(code, LinearLayout.LayoutParams(-1, dp(48)))
+        box.addView(actionButton("SAVE VOICE CODE", true) {
+            val saved = VoiceCommandCodeManager.saveStartRecordingCode(this@MainActivity, code.text?.toString().orEmpty())
+            Toast.makeText(
+                this@MainActivity,
+                if (saved) "Recording voice code सेव हो गया।" else "2 से 8 अंकों का code डालें।",
+                Toast.LENGTH_LONG
+            ).show()
+        }, marginParams(top = 9))
+        box.addView(text(
+            "Recording के दौरान PocketSphinx mic छोड़ देगा। हर 5 मिनट में audio file Music/JARVIS Recordings में सेव होगी। Android का mic indicator और ongoing notification चालू रहेंगे। Recording रोकने के लिए notification में Stop recording दबाएँ।",
+            11f, Color.rgb(205, 172, 122), false
+        ), marginParams(top = 10))
+        box.addView(actionButton("STOP RECORDING", false) {
+            startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_STOP_RECORDING))
+        }, marginParams(top = 9))
+        return box
+    }
 
     private fun appStoreEntryCard(): View {
         val box = column().apply {
