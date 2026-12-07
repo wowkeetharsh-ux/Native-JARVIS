@@ -4,10 +4,15 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** Private, on-device storage for long-term memories, expenses, documents and focus rules. */
 internal class JarvisFeatureStore(context: Context) :
     SQLiteOpenHelper(context.applicationContext, "jarvis_features.db", null, 1) {
+    private val appContext = context.applicationContext
+    private fun touch() { appContext.getSharedPreferences("jarvis_sync_state", Context.MODE_PRIVATE).edit().putLong("local_modified_at", System.currentTimeMillis()).apply() }
+    fun lastModified(): Long = appContext.getSharedPreferences("jarvis_sync_state", Context.MODE_PRIVATE).getLong("local_modified_at", 0L)
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, sensitive INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, reminder_at INTEGER NOT NULL DEFAULT 0)")
@@ -29,10 +34,11 @@ internal class JarvisFeatureStore(context: Context) :
     fun addMemory(text: String, sensitive: Boolean = false, reminderAt: Long = 0L): Long {
         val clean = text.trim().take(4000)
         require(clean.isNotBlank())
-        return writableDatabase.insertOrThrow("memories", null, ContentValues().apply {
+        val id = writableDatabase.insertOrThrow("memories", null, ContentValues().apply {
             put("text", clean); put("sensitive", if (sensitive) 1 else 0)
             put("created_at", System.currentTimeMillis()); put("reminder_at", reminderAt)
         })
+        touch(); return id
     }
 
     fun memories(includeSensitive: Boolean = false): List<Memory> {
@@ -47,11 +53,14 @@ internal class JarvisFeatureStore(context: Context) :
     fun editMemory(id: Long, text: String): Boolean {
         val clean = text.trim().take(4000)
         require(clean.isNotBlank())
-        return writableDatabase.update("memories", ContentValues().apply { put("text", clean) }, "id=?", arrayOf(id.toString())) > 0
+        val changed = writableDatabase.update("memories", ContentValues().apply { put("text", clean) }, "id=?", arrayOf(id.toString())) > 0
+        if (changed) touch(); return changed
     }
 
-    fun deleteMemory(id: Long): Boolean =
-        writableDatabase.delete("memories", "id=?", arrayOf(id.toString())) > 0
+    fun deleteMemory(id: Long): Boolean {
+        val changed = writableDatabase.delete("memories", "id=?", arrayOf(id.toString())) > 0
+        if (changed) touch(); return changed
+    }
 
     fun memoryContext(query: String, maxItems: Int = 8): String {
         val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
@@ -70,6 +79,7 @@ internal class JarvisFeatureStore(context: Context) :
         writableDatabase.insertWithOnConflict("budgets", null, ContentValues().apply {
             put("category", category.trim().take(60)); put("amount_paise", amountPaise); put("updated_at", System.currentTimeMillis())
         }, SQLiteDatabase.CONFLICT_REPLACE)
+        touch()
     }
 
     fun budget(category: String): Long {
@@ -86,10 +96,11 @@ internal class JarvisFeatureStore(context: Context) :
 
     fun addExpense(amountPaise: Long, category: String, note: String): Long {
         require(amountPaise > 0L)
-        return writableDatabase.insertOrThrow("expenses", null, ContentValues().apply {
+        val id = writableDatabase.insertOrThrow("expenses", null, ContentValues().apply {
             put("amount_paise", amountPaise); put("category", category.take(60))
             put("note", note.take(240)); put("created_at", System.currentTimeMillis())
         })
+        touch(); return id
     }
 
     fun expenses(since: Long = 0L, limit: Int = 100): List<Expense> {
@@ -100,8 +111,10 @@ internal class JarvisFeatureStore(context: Context) :
         return result
     }
 
-    fun deleteExpense(id: Long): Boolean =
-        writableDatabase.delete("expenses", "id=?", arrayOf(id.toString())) > 0
+    fun deleteExpense(id: Long): Boolean {
+        val changed = writableDatabase.delete("expenses", "id=?", arrayOf(id.toString())) > 0
+        if (changed) touch(); return changed
+    }
 
     fun expenseTotal(since: Long = 0L): Long {
         readableDatabase.rawQuery("SELECT COALESCE(SUM(amount_paise),0) FROM expenses WHERE created_at>=?", arrayOf(since.toString())).use { c ->
@@ -121,8 +134,8 @@ internal class JarvisFeatureStore(context: Context) :
         }
         return if (existing > 0) {
             writableDatabase.update("documents", values, "id=?", arrayOf(existing.toString()))
-            existing
-        } else writableDatabase.insertOrThrow("documents", null, values)
+            touch(); existing
+        } else writableDatabase.insertOrThrow("documents", null, values).also { touch() }
     }
 
     fun documents(): List<Document> {
@@ -133,8 +146,10 @@ internal class JarvisFeatureStore(context: Context) :
         return result
     }
 
-    fun deleteDocument(id: Long): Boolean =
-        writableDatabase.delete("documents", "id=?", arrayOf(id.toString())) > 0
+    fun deleteDocument(id: Long): Boolean {
+        val changed = writableDatabase.delete("documents", "id=?", arrayOf(id.toString())) > 0
+        if (changed) touch(); return changed
+    }
 
     fun searchDocuments(question: String, maxChunks: Int = 5): List<Pair<Document, String>> {
         val words = question.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
@@ -152,13 +167,95 @@ internal class JarvisFeatureStore(context: Context) :
 
 
 
+
+    fun exportSnapshot(): JSONObject {
+        val payload = JSONObject()
+        payload.put("memories", JSONArray().apply {
+            memories(false).take(100).forEach { put(JSONObject().put("text", it.text).put("createdAt", it.createdAt)) }
+        })
+        payload.put("expenses", JSONArray().apply {
+            expenses(limit = 1000).forEach { put(JSONObject().put("amountPaise", it.amountPaise).put("category", it.category).put("note", it.note).put("createdAt", it.createdAt)) }
+        })
+        payload.put("documents", JSONArray().apply {
+            documents().take(20).forEach { put(JSONObject().put("title", it.title).put("sourceUri", it.sourceUri).put("content", it.content.take(50000)).put("indexedAt", it.indexedAt)) }
+        })
+        payload.put("watchLater", JSONArray().apply {
+            watchLater().take(100).forEach { put(JSONObject().put("title", it.title).put("url", it.url).put("createdAt", it.createdAt)) }
+        })
+        payload.put("focusRules", JSONArray().apply {
+            focusRules().forEach { put(JSONObject().put("packageName", it.packageName).put("dailyLimitMinutes", it.dailyLimitMinutes).put("enabled", it.enabled)) }
+        })
+        payload.put("budgets", JSONArray().apply {
+            listOf("Food", "Fuel", "Travel", "Bills", "Other").forEach { category ->
+                val amount = budget(category)
+                if (amount > 0) put(JSONObject().put("category", category).put("amountPaise", amount))
+            }
+        })
+        return payload
+    }
+
+    /** Replaces syncable data only; sensitive memories are deliberately excluded. */
+    fun importSnapshot(payload: JSONObject) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            listOf("memories", "expenses", "documents", "watch_later", "focus_rules", "budgets").forEach { db.delete(it, null, null) }
+            val memories = payload.optJSONArray("memories") ?: JSONArray()
+            for (i in 0 until memories.length()) memories.optJSONObject(i)?.let { item ->
+                db.insert("memories", null, ContentValues().apply {
+                    put("text", item.optString("text").take(4000)); put("sensitive", 0)
+                    put("created_at", item.optLong("createdAt", System.currentTimeMillis())); put("reminder_at", 0)
+                })
+            }
+            val expenses = payload.optJSONArray("expenses") ?: JSONArray()
+            for (i in 0 until expenses.length()) expenses.optJSONObject(i)?.let { item ->
+                db.insert("expenses", null, ContentValues().apply {
+                    put("amount_paise", item.optLong("amountPaise")); put("category", item.optString("category"))
+                    put("note", item.optString("note")); put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
+                })
+            }
+            val documents = payload.optJSONArray("documents") ?: JSONArray()
+            for (i in 0 until documents.length()) documents.optJSONObject(i)?.let { item ->
+                db.insert("documents", null, ContentValues().apply {
+                    put("title", item.optString("title")); put("source_uri", "sync:" + item.optString("sourceUri") + ":" + i)
+                    put("content", item.optString("content").take(50000)); put("indexed_at", item.optLong("indexedAt", System.currentTimeMillis()))
+                })
+            }
+            val watch = payload.optJSONArray("watchLater") ?: JSONArray()
+            for (i in 0 until watch.length()) watch.optJSONObject(i)?.let { item ->
+                db.insert("watch_later", null, ContentValues().apply {
+                    put("title", item.optString("title")); put("url", item.optString("url")); put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
+                })
+            }
+            val rules = payload.optJSONArray("focusRules") ?: JSONArray()
+            for (i in 0 until rules.length()) rules.optJSONObject(i)?.let { item ->
+                db.insert("focus_rules", null, ContentValues().apply {
+                    put("package_name", item.optString("packageName")); put("daily_limit_minutes", item.optInt("dailyLimitMinutes", 60))
+                    put("enabled", if (item.optBoolean("enabled", true)) 1 else 0)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            val budgets = payload.optJSONArray("budgets") ?: JSONArray()
+            for (i in 0 until budgets.length()) budgets.optJSONObject(i)?.let { item ->
+                db.insert("budgets", null, ContentValues().apply {
+                    put("category", item.optString("category")); put("amount_paise", item.optLong("amountPaise"))
+                    put("updated_at", System.currentTimeMillis())
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+            touch()
+        }
+    }
+
     data class WatchLater(val id: Long, val title: String, val url: String, val createdAt: Long)
 
     fun addWatchLater(title: String, url: String): Long {
         require(title.isNotBlank() && url.startsWith("https://"))
-        return writableDatabase.insertOrThrow("watch_later", null, ContentValues().apply {
+        val id = writableDatabase.insertOrThrow("watch_later", null, ContentValues().apply {
             put("title", title.take(180)); put("url", url.take(2048)); put("created_at", System.currentTimeMillis())
         })
+        touch(); return id
     }
 
     fun watchLater(): List<WatchLater> {
@@ -169,14 +266,17 @@ internal class JarvisFeatureStore(context: Context) :
         return result
     }
 
-    fun deleteWatchLater(id: Long): Boolean =
-        writableDatabase.delete("watch_later", "id=?", arrayOf(id.toString())) > 0
+    fun deleteWatchLater(id: Long): Boolean {
+        val changed = writableDatabase.delete("watch_later", "id=?", arrayOf(id.toString())) > 0
+        if (changed) touch(); return changed
+    }
 
     fun addReminder(title: String, triggerAt: Long): Long {
         require(title.isNotBlank() && triggerAt > System.currentTimeMillis())
-        return writableDatabase.insertOrThrow("reminders", null, ContentValues().apply {
+        val id = writableDatabase.insertOrThrow("reminders", null, ContentValues().apply {
             put("title", title.trim().take(240)); put("trigger_at", triggerAt); put("created_at", System.currentTimeMillis())
         })
+        touch(); return id
     }
 
     fun pendingReminders(): List<Pair<Long, Pair<String, Long>>> {
@@ -188,7 +288,7 @@ internal class JarvisFeatureStore(context: Context) :
     }
 
     fun completeReminder(id: Long) {
-        writableDatabase.update("reminders", ContentValues().apply { put("completed", 1) }, "id=?", arrayOf(id.toString()))
+        writableDatabase.update("reminders", ContentValues().apply { put("completed", 1) }, "id=?", arrayOf(id.toString())); touch()
     }
 
     fun upsertFocusRule(packageName: String, minutes: Int, enabled: Boolean = true) {
@@ -197,6 +297,7 @@ internal class JarvisFeatureStore(context: Context) :
             put("package_name", packageName); put("daily_limit_minutes", minutes)
             put("enabled", if (enabled) 1 else 0)
         }, SQLiteDatabase.CONFLICT_REPLACE)
+        touch()
     }
 
     fun focusRules(): List<FocusRule> {
