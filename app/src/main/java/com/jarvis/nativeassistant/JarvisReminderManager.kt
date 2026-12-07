@@ -43,8 +43,13 @@ internal object JarvisReminderManager {
         val intent = Intent(context, JarvisReminderReceiver::class.java).putExtra("reminder_id", id).putExtra("title", title)
         val pending = PendingIntent.getBroadcast(context, id.toInt(), intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (android.os.Build.VERSION.SDK_INT >= 23) alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
-        else alarm.setExact(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        if (android.os.Build.VERSION.SDK_INT >= 31 && !alarm.canScheduleExactAlarms()) {
+            alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        } else if (android.os.Build.VERSION.SDK_INT >= 23) {
+            alarm.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        } else {
+            alarm.setExact(AlarmManager.RTC_WAKEUP, atMillis, pending)
+        }
         return id
     }
 }
