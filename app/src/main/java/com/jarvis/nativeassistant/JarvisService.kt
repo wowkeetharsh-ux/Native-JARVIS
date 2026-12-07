@@ -1857,6 +1857,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 speakThen(if (latest != null) "आखिरी expense entry हटा दी।" else "कोई expense entry नहीं मिली।") { restartWakeWordEngine(450) }
                 return
             }
+            if (listOf("set budget", "budget set", "बजट सेट", "बजट लगाओ").any { query.contains(it) }) {
+                val amount = Regex("(\\\\d+(?:[.,]\\\\d{1,2})?)").find(text)?.value?.replace(",", ".")?.toDoubleOrNull()
+                val category = when {
+                    listOf("food", "chai", "खाना", "चाय").any { query.contains(it) } -> "Food"
+                    listOf("fuel", "petrol", "पेट्रोल").any { query.contains(it) } -> "Fuel"
+                    listOf("travel", "यात्रा", "ट्रैवल").any { query.contains(it) } -> "Travel"
+                    listOf("bill", "बिल", "recharge").any { query.contains(it) } -> "Bills"
+                    else -> "Other"
+                }
+                if (amount != null && amount > 0) {
+                    featureStore.setBudget(category, (amount * 100).toLong())
+                    speakThen("$category का budget ₹${amount.toLong()} सेट कर दिया।") { restartWakeWordEngine(450) }
+                } else speakThen("Budget amount साफ़ नहीं मिला।") { restartWakeWordEngine(450) }
+                return
+            }
             if (listOf("expense total", "total expenses", "kitna kharch", "कितना खर्च", "कुल खर्च").any { query.contains(it) }) {
                 val total = featureStore.expenseTotal() / 100.0
                 speakThen("आपका recorded खर्च कुल ₹" + String.format(Locale.US, "%.2f", total) + " है।") { restartWakeWordEngine(450) }
