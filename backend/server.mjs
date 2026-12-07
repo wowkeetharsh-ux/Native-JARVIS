@@ -1,5 +1,6 @@
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
+import { handlePluginRequest } from "./plugin-sync.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -91,6 +92,7 @@ async function geminiRequest(requestBody) {
 
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "jarvis-ai-backend", aiConfigured: Boolean(GEMINI_API_KEY), model: GEMINI_MODEL, provider: "google-gemini" });
+  if (await handlePluginRequest(req, res)) return;
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
     if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
