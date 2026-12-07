@@ -197,9 +197,16 @@ internal class JarvisFeatureStore(context: Context) :
     /** Replaces syncable data only; sensitive memories are deliberately excluded. */
     fun importSnapshot(payload: JSONObject) {
         val db = writableDatabase
+        val localSensitiveMemories = memories(includeSensitive = true).filter { it.sensitive }
         db.beginTransaction()
         try {
             listOf("memories", "expenses", "documents", "watch_later", "focus_rules", "budgets").forEach { db.delete(it, null, null) }
+            localSensitiveMemories.forEach { memory ->
+                db.insert("memories", null, ContentValues().apply {
+                    put("text", memory.text); put("sensitive", 1)
+                    put("created_at", memory.createdAt); put("reminder_at", memory.reminderAt)
+                })
+            }
             val memories = payload.optJSONArray("memories") ?: JSONArray()
             for (i in 0 until memories.length()) memories.optJSONObject(i)?.let { item ->
                 db.insert("memories", null, ContentValues().apply {
