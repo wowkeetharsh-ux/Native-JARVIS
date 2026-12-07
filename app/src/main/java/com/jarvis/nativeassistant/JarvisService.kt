@@ -1875,6 +1875,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
+        if (getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE).getBoolean("memory_enabled", true) &&
+            listOf("remind me", "reminder", "yaad dilana", "याद दिलाना", "रिमाइंडर").any { query.contains(it) }) {
+            val parsedReminder = JarvisReminderManager.parse(text)
+            if (parsedReminder != null && parsedReminder.atMillis > System.currentTimeMillis()) {
+                JarvisReminderManager.schedule(this, featureStore, parsedReminder.title, parsedReminder.atMillis)
+                val whenText = java.text.SimpleDateFormat("dd MMM, hh:mm a", Locale.US).format(java.util.Date(parsedReminder.atMillis))
+                speakThen("ठीक है बॉस, reminder $whenText के लिए लगा दिया।") { restartWakeWordEngine(450) }
+            } else {
+                speakThen("Reminder का समय साफ़ नहीं समझ आया। बोलें: remind me in 20 minutes to call home, या remind me tomorrow at 5 pm to study।") { restartWakeWordEngine(450) }
+            }
+            return
+        }
         val timerReply = createVoiceTaskTimer(text)
         if (timerReply != null) {
             addConversationMessage("user", text)
