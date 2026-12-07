@@ -226,11 +226,28 @@ class JarvisFeatureCenterActivity : Activity() {
         card.addView(documentQuestion)
         documentOutput = label("", 12f, 0xffe4edf9.toInt())
         card.addView(documentOutput)
-        button("SEARCH DOCUMENTS", card) {
-            val indexer = JarvisDocumentIndexer(this, store)
-            val result = indexer.retrieve(documentQuestion.text.toString())
-            documentOutput.text = if (result.text.isBlank()) "कोई matching document passage नहीं मिला।"
-            else result.text + "\n\nSources:\n" + result.citations.joinToString("\n")
+        button("ASK JARVIS ABOUT DOCUMENTS", card) {
+            val question = documentQuestion.text.toString().trim()
+            val result = JarvisDocumentIndexer(this, store).retrieve(question)
+            if (result.text.isBlank()) {
+                documentOutput.text = "कोई matching document passage नहीं मिला।"
+            } else {
+                documentOutput.text = "Relevant passages मिल गए। JARVIS answer बना रहा है…"
+                Thread {
+                    try {
+                        val answer = AssistantBackendClient.ask(
+                            JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
+                            question, org.json.JSONArray(),
+                            "Use only these local document passages to answer. Cite document names. If answer is not in the passages, say so.\\n" + result.text
+                        ).optString("reply", result.text)
+                        runOnUiThread {
+                            documentOutput.text = answer + "\\n\\nSources:\\n" + result.citations.joinToString("\\n")
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread { documentOutput.text = "AI answer नहीं बन सका: ${error.message}\\n\\n" + result.text }
+                    }
+                }.start()
+            }
         }
         refreshDocuments(card)
     }
