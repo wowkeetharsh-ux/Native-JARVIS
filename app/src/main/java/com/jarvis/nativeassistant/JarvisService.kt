@@ -70,6 +70,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var conversationSessionActive = false
     @Volatile private var listeningPulseActive = false
     private var listeningToneGenerator: ToneGenerator? = null
+    private var voiceRecorder: JarvisVoiceRecorder? = null
     private val listeningPulseTask = object : Runnable {
         override fun run() {
             if (!listeningPulseActive || stopped) return
@@ -190,16 +191,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             this, 72, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-
-        return Notification.Builder(this, CHANNEL_ID)
+        val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openPending)
             .setCategory(Notification.CATEGORY_SERVICE)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop", stopPending)
-            .build()
+        if (voiceRecorder?.isRecording == true) {
+            val recordingStopIntent = Intent(this, JarvisService::class.java).setAction(ACTION_STOP_RECORDING)
+            val recordingStopPending = PendingIntent.getService(
+                this, 73, recordingStopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(android.R.drawable.ic_media_pause, "Stop recording", recordingStopPending)
+        }
+        builder.addAction(android.R.drawable.ic_delete, "Stop JARVIS", stopPending)
+        return builder.build()
     }
 
     private fun startForegroundCompat() {
@@ -932,6 +939,65 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (message.isBlank()) return null
         return phone to message
     }
+    private fun startVoiceRecording() {
+        if (voiceRecorder?.isRecording == true) {
+            sendStatus("स्थिति: Recording पहले से चालू है", "इसे रोकने के लिए JARVIS notification में Stop recording दबाएँ।")
+            return
+        }
+        handler.removeCallbacks(restartTask)
+        finishCommandRecognizer()
+        releasePocketRecognizer()
+        stopListeningPulse()
+        handlingWakeWord.set(true)
+
+        val recorder = JarvisVoiceRecorder(this) { message ->
+            handler.post {
+                val active = voiceRecorder?.isRecording == true
+                sendStatus(
+                    if (active) "स्थिति: Audio recording चालू है" else "स्थिति: Recording status",
+                    message
+                )
+                updateNotification(
+                    if (active) "RECORDING • Audio file हर 5 मिनट में सेव होगी" else message
+                )
+            }
+        }
+        voiceRecorder = recorder
+        if (!recorder.start()) {
+            voiceRecorder = null
+            handlingWakeWord.set(false)
+            sendStatus("स्थिति: Recording शुरू नहीं हुई", "Microphone permission और उपलब्ध storage जाँचें।")
+            restartWakeWordEngine(700)
+            return
+        }
+        sendStatus(
+            "स्थिति: AUDIO RECORDING चालू है",
+            "Android का microphone indicator और ongoing notification दिखाई देंगे। हर 5 मिनट में Music/JARVIS Recordings में अलग file सेव होगी। रोकने के लिए notification में Stop recording दबाएँ।"
+        )
+        updateNotification("RECORDING • 5-minute audio segments • Tap Stop recording to finish")
+    }
+
+    private fun stopVoiceRecording() {
+        val activeRecorder = voiceRecorder
+        if (activeRecorder == null) {
+            sendStatus("स्थिति: कोई recording चालू नहीं है", "JARVIS wake-word listening पर वापस जा रहा है।")
+            handlingWakeWord.set(false)
+            restartWakeWordEngine(450)
+            return
+        }
+        val count = activeRecorder.stop()
+        voiceRecorder = null
+        sendStatus(
+            "स्थिति: Audio recording बंद",
+            "$count audio segment सेव हुई। Android Files app के Music/JARVIS Recordings folder में देखें।"
+        )
+        updateNotification("JARVIS listening — say Jarvis")
+        speakThen("Recording बंद कर दी है बॉस। $count audio files सेव हो गई हैं।") {
+            handlingWakeWord.set(false)
+            restartWakeWordEngine(650)
+        }
+    }
+
     private fun startListeningPulse() {
         stopListeningPulse()
         listeningToneGenerator = listeningToneGenerator ?: runCatching {
@@ -1647,6 +1713,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (VoiceCommandCodeManager.matchesStartRecordingCode(this, text)) {
+            startVoiceRecording()
+            return
+        }
         if (listOf("end conversation", "stop conversation", "conversation stop", "बातचीत बंद", "कन्वर्सेशन बंद", "बात खत्म")
                 .any { query.contains(it) }) {
             conversationSessionActive = false
@@ -2366,6 +2436,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_START_RECORDING) {
+            handler.post { if (!stopped) startVoiceRecording() }
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_STOP_RECORDING) {
+            handler.post { if (!stopped) stopVoiceRecording() }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_NOTIFICATION_ANNOUNCEMENT) {
             val announcement = intent.getStringExtra(EXTRA_NOTIFICATION_ANNOUNCEMENT).orEmpty().trim()
             if (announcement.isNotBlank()) handler.post {
@@ -2445,6 +2523,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopped = true
+        voiceRecorder?.stop()
+        voiceRecorder = null
         speechQueue.clear()
         speechCallbacks.clear()
         try { commandRecognizer?.cancel() } catch (_: Exception) {}
@@ -2478,6 +2558,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_VISUAL_MODE = "visual_mode"
         const val EXTRA_VISUAL_LEVEL = "visual_level"
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
+        const val ACTION_START_RECORDING = "com.jarvis.nativeassistant.ACTION_START_RECORDING"
+        const val ACTION_STOP_RECORDING = "com.jarvis.nativeassistant.ACTION_STOP_RECORDING"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"
