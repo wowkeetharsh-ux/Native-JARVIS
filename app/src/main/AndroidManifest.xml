@@ -70,6 +70,12 @@
         <service android:name=".JarvisTaskTimerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <receiver android:name=".JarvisReminderReceiver" android:enabled="true" android:exported="false" />
+        <receiver android:name=".JarvisReminderBootReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <receiver android:name=".JarvisTaskReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".JarvisTaskBootReceiver" android:enabled="true" android:exported="true">
