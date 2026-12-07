@@ -14,6 +14,7 @@ internal class JarvisFeatureStore(context: Context) :
         db.execSQL("CREATE TABLE expenses (id INTEGER PRIMARY KEY AUTOINCREMENT, amount_paise INTEGER NOT NULL, category TEXT NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, source_uri TEXT NOT NULL, content TEXT NOT NULL, indexed_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE focus_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, package_name TEXT NOT NULL UNIQUE, daily_limit_minutes INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, trigger_at INTEGER NOT NULL, created_at INTEGER NOT NULL, completed INTEGER NOT NULL DEFAULT 0)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -125,6 +126,26 @@ internal class JarvisFeatureStore(context: Context) :
                 }
         }.filter { it.third > 0 }.sortedByDescending { it.third }.take(maxChunks)
             .map { it.first to it.second }
+    }
+
+
+    fun addReminder(title: String, triggerAt: Long): Long {
+        require(title.isNotBlank() && triggerAt > System.currentTimeMillis())
+        return writableDatabase.insertOrThrow("reminders", null, ContentValues().apply {
+            put("title", title.trim().take(240)); put("trigger_at", triggerAt); put("created_at", System.currentTimeMillis())
+        })
+    }
+
+    fun pendingReminders(): List<Pair<Long, Pair<String, Long>>> {
+        val result = mutableListOf<Pair<Long, Pair<String, Long>>>()
+        readableDatabase.query("reminders", null, "completed=0", null, null, null, "trigger_at ASC").use { c ->
+            while (c.moveToNext()) result += c.getLong(0) to (c.getString(1) to c.getLong(2))
+        }
+        return result
+    }
+
+    fun completeReminder(id: Long) {
+        writableDatabase.update("reminders", ContentValues().apply { put("completed", 1) }, "id=?", arrayOf(id.toString()))
     }
 
     fun upsertFocusRule(packageName: String, minutes: Int, enabled: Boolean = true) {
