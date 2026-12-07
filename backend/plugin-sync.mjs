@@ -162,6 +162,25 @@ async function pluginApi(provider, endpoint, query = "") {
   let url, headers = { Authorization: "Bearer " + token.access_token };
   if (provider === "spotify" && endpoint === "devices") url = "https://api.spotify.com/v1/me/player/devices";
   else if (provider === "spotify" && endpoint === "search") url = "https://api.spotify.com/v1/search?type=track&limit=10&q=" + encodeURIComponent(query);
+  else if (provider === "spotify" && endpoint === "play") {
+    if (!query.trim()) throw new Error("Song or artist name is required.");
+    const searchResponse = await fetch("https://api.spotify.com/v1/search?type=track&limit=1&q=" + encodeURIComponent(query), { headers });
+    const searchData = await searchResponse.json();
+    if (!searchResponse.ok) throw new Error("Spotify search failed: " + JSON.stringify(searchData).slice(0, 250));
+    const track = searchData.tracks?.items?.[0];
+    if (!track?.uri) throw new Error("No matching Spotify track was found.");
+    const playResponse = await fetch("https://api.spotify.com/v1/me/player/play", {
+      method: "PUT", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({ uris: [track.uri] })
+    });
+    if (!playResponse.ok) throw new Error("Spotify playback failed: " + (playResponse.status === 404 ? "Open Spotify on an active device first." : "HTTP " + playResponse.status));
+    return { ok: true, name: track.name, artist: (track.artists || []).map(x => x.name).join(", "), uri: track.uri };
+  }
+  else if (provider === "spotify" && endpoint === "pause") {
+    const response = await fetch("https://api.spotify.com/v1/me/player/pause", { method: "PUT", headers });
+    if (!response.ok) throw new Error("Spotify pause failed: HTTP " + response.status);
+    return { ok: true };
+  }
   else if (provider === "google_drive" && endpoint === "files") url = "https://www.googleapis.com/drive/v3/files?pageSize=30&fields=files(id,name,mimeType,webViewLink,modifiedTime)";
   else if (provider === "notion" && endpoint === "search") {
     url = "https://api.notion.com/v1/search"; headers["Notion-Version"] = "2022-06-28";
@@ -222,6 +241,18 @@ export async function handlePluginRequest(req, res) {
       });
       return send(res, 200, rows[0] || { ok: true, updated_at: incoming });
     } catch (error) { return send(res, 503, { error: error.message }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/plugins/spotify/play") {
+    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    try {
+      const body = await readBody(req);
+      return send(res, 200, await pluginApi("spotify", "play", String(body.query || "")));
+    } catch (error) { return send(res, 503, { error: error.message }); }
+  }
+  if (req.method === "POST" && url.pathname === "/api/plugins/spotify/pause") {
+    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    try { return send(res, 200, await pluginApi("spotify", "pause")); }
+    catch (error) { return send(res, 503, { error: error.message }); }
   }
   const pluginMatch = url.pathname.match(/^\/api\/plugins\/(spotify|google_drive|notion)\/(devices|search|files)$/);
   if (req.method === "GET" && pluginMatch) {
