@@ -30,7 +30,7 @@ internal object VoiceCommandCodeManager {
     internal fun spokenCodeToDigits(spoken: String): String {
         val normalized = Normalizer.normalize(spoken.lowercase(Locale.ROOT), Normalizer.Form.NFKC)
             .replace(Regex("[,।.!?]"), " ")
-            .replace(Regex("\\b(jarvis|jervis|charvis|code|कोड)\\b"), " ")
+            .replace(Regex("jarvis|jervis|charvis|जार्विस|जर्विस|code|कोड"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
         Regex("(?<!\\d)(\\d{2,8})(?!\\d)").find(normalized)?.let { return it.groupValues[1] }
