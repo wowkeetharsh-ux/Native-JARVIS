@@ -127,12 +127,18 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: JARVIS-v2.17.0
-          name: J.A.R.V.I.S 2.17.0 — Full-screen Reference Core
+          name: J.A.R.V.I.S 2.17.0 — Personal Intelligence Feature Pack
           body: |
-            Adds a configurable numeric recording start code in Settings > Voice Code & Recording (default 112).
-            Saying “Jarvis 112” starts a user-visible audio recording session. Audio is finalized as a separate M4A file every five minutes in Music/JARVIS Recordings.
-            Android microphone privacy indicator and persistent foreground notification remain visible. The notification and Settings page provide Stop recording controls.
-            PocketSphinx releases the microphone while MediaRecorder is active and resumes after recording stops. No hidden or stealth recording.
+            Seven optional modules in Settings > Feature Center:
+            1. Long-term local memory with edit/delete, sensitive-memory confirmation and Hindi/English voice commands.
+            2. Formal, funny, sarcastic and default response styles; serious topics override humour.
+            3. SQLite expense tracker, Hindi/English amount parsing, undo, monthly category budgets and CSV export.
+            4. Explicit one-shot MediaProjection screen understanding with Android consent; captures are not saved to disk.
+            5. TXT/PDF/notes library, local passage retrieval and Gemini answers grounded in indexed passages with source document names.
+            6. Spotify, Google Drive and Notion OAuth/API support, encrypted provider tokens and last-write-wins device/cloud sync. Requires provider credentials and Supabase setup listed in backend/.env.example and backend/SUPABASE_SCHEMA.sql.
+            7. UsageStats-based focus limits with personality-aware nudges, snooze and a configurable hourly nudge cap.
+            Also includes configurable voice recording code (default 112), visible microphone recording and separate M4A segments every five minutes.
+            Recording is never hidden. Screen capture and document upload are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
             release/package/JARVIS-2.17.0.apk
             release/JARVIS-2.17.0-Final.zip
