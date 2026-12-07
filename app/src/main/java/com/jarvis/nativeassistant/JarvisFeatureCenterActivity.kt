@@ -278,6 +278,23 @@ class JarvisFeatureCenterActivity : Activity() {
         button("GRANT USAGE ACCESS", card) {
             JarvisFocusController(this, store).openUsageAccessSettings()
         }
+        val maxNudges = edit("Maximum nudges per hour (0–12)").apply {
+            setText(getSharedPreferences("jarvis_focus_policy", MODE_PRIVATE).getInt("max_nudges_per_hour", 2).toString())
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        card.addView(maxNudges)
+        button("SAVE HOURLY NUDGE LIMIT", card) {
+            val value = maxNudges.text.toString().toIntOrNull()
+            if (value == null || value !in 0..12) toast("0 से 12 के बीच number डालें।")
+            else {
+                getSharedPreferences("jarvis_focus_policy", MODE_PRIVATE).edit().putInt("max_nudges_per_hour", value).apply()
+                toast("Hourly nudge limit सेव हो गई।")
+            }
+        }
+        button("SNOOZE FOCUS NUDGES • 30 MIN", card) {
+            JarvisFocusController(this, store).snooze(30)
+            toast("Focus nudges 30 मिनट के लिए snooze हैं।")
+        }
         button("CHECK USAGE LIMITS", card) {
             val controller = JarvisFocusController(this, store)
             val report = store.focusRules().joinToString("\n") { rule ->
