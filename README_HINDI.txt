@@ -39,11 +39,11 @@ AI setup: README_AI_BACKEND.md
 Android Notification Access और special permissions user को system settings से Allow करनी होंगी. Android/Xiaomi की background और force-stop restrictions लागू रहती हैं.
 
 
-J.A.R.V.I.S 2.17.0 — सात optional modules:
+J.A.R.V.I.S 2.18.0 — सात optional modules:
 1. Long-term Memory: local SQLite, edit/delete, sensitive data confirmation, voice commands और reminders.
 2. Personality: Default, Formal, Funny, Sarcastic; serious topics पर हमेशा respectful tone.
 3. Expenses: Hindi/English voice amount parser, undo, monthly budgets और CSV.
-4. Screen Understanding: हर बार Android screen-capture permission; screenshot disk पर save नहीं.
+4. Screen Understanding: हर बार Android screen-capture permission और Android 14 foreground capture service; screenshot disk पर save नहीं.
 5. Document Q&A: TXT/PDF/notes, local index और Gemini grounded answer.
 6. Plugins/Sync: Spotify, Drive, Notion OAuth, encrypted tokens, Watch Later और cloud sync.
 7. Focus Mode: Usage Access, daily limits, snooze और hourly nudge cap.
