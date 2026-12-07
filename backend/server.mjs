@@ -107,7 +107,7 @@ const server = http.createServer(async (req, res) => {
         return send(res, 400, { error: "Unsupported or oversized media payload." });
       }
       const prompt = isDocument
-        ? "Extract all readable document text faithfully. Preserve headings, lists, tables in readable text, and page numbers when visible. Do not summarize or invent missing content. Return plain text only."
+        ? "Extract all readable document text faithfully. Preserve headings, lists and tables. Before each page's extracted text, write an exact standalone marker in the form Page 1, Page 2, etc. Do not summarize or invent missing content. Return plain text only."
         : "Describe the current device screen for the user. Read visible text accurately (OCR), identify app/page and visible controls, and explain the current state. Do not infer hidden information or perform actions. Return concise Hindi/Hinglish if the visible UI is Hindi, otherwise match the screen language.";
       const raw = await geminiRequest({
         systemInstruction: { parts: [{ text: prompt }] },
