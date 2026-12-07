@@ -264,8 +264,8 @@ class JarvisFeatureCenterActivity : Activity() {
                     try {
                         val answer = AssistantBackendClient.ask(
                             JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
-                            question, org.json.JSONArray(),
-                            "Use only these local document passages to answer. Cite document names. If answer is not in the passages, say so.\\n" + result.text
+                            question + "\\n\\nAnswer only from these local document passages. Cite their page/section labels and source document names. If the answer is not present, say so clearly.\\n" + result.text,
+                            org.json.JSONArray()
                         ).optString("reply", result.text)
                         runOnUiThread {
                             documentOutput.text = answer + "\\n\\nSources:\\n" + result.citations.joinToString("\\n")
