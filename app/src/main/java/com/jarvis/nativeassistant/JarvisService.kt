@@ -1303,8 +1303,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     JarvisDocumentIndexer(this@JarvisService, JarvisFeatureStore(this@JarvisService)).retrieve(userText)
                 } else JarvisDocumentIndexer.AnswerContext("", emptyList())
                 val groundedRequest = if (documentContext.text.isNotBlank()) {
-                    profiledRequest + "\\n\\nRelevant passages from the user's local document library (use these as source material and cite the page/section labels):\\n" +
-                        documentContext.text.take(5000) + "\\n\\nIf the passages do not contain the answer, say that clearly."
+                    profiledRequest + "\n\nRelevant passages from the user's local document library (use these as source material and cite the page/section labels):\n" +
+                        documentContext.text.take(5000) + "\n\nIf the passages do not contain the answer, say that clearly."
                 } else profiledRequest
                 val alarmContext = alarmContextOverride.ifBlank {
                     if (alarmConversationPending) alarmSessionContext else ""
