@@ -15,7 +15,8 @@ internal object AssistantBackendClient {
         text: String,
         history: JSONArray,
         memory: String = "",
-        alarmContext: String = ""
+        alarmContext: String = "",
+        personalityStyle: String = ""
     ): JSONObject {
         val base = endpoint.trim().trimEnd('/')
         require(base.startsWith("https://")) { "AI backend URL must use HTTPS." }
@@ -35,6 +36,7 @@ internal object AssistantBackendClient {
                 .put("history", history)
                 .put("memory", memory.take(4000))
                 .put("alarmContext", alarmContext.take(1200))
+                .put("personalityStyle", personalityStyle.take(500))
                 .put("platform", "android")
                 .put("language", "hi-IN,en-IN")
             connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
