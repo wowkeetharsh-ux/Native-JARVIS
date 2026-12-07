@@ -231,7 +231,7 @@ class JarvisFeatureCenterActivity : Activity() {
     }
 
     private fun documentSection() = section(
-        "4 • DOCUMENT Q&A",
+        "5 • DOCUMENT Q&A",
         "Import TXT or PDF, keep a local text index, ask questions and see source document names."
     ) { card ->
         toggle(card, "documents_enabled", "Document library ON", true)
@@ -293,7 +293,7 @@ class JarvisFeatureCenterActivity : Activity() {
     }
 
     private fun screenSection() = section(
-        "5 • SCREEN UNDERSTANDING",
+        "4 • SCREEN UNDERSTANDING",
         "Capture only after you explicitly tap and approve Android's screen-capture consent. No default screenshot saving."
     ) { card ->
         toggle(card, "screen_enabled", "Screen understanding ON", true)
@@ -303,7 +303,7 @@ class JarvisFeatureCenterActivity : Activity() {
     }
 
     private fun focusSection() = section(
-        "6 • FOCUS MODE",
+        "7 • FOCUS MODE",
         "Uses Android Usage Access to measure app time. App blocking and reminders need user-approved Android controls."
     ) { card ->
         toggle(card, "focus_enabled", "Focus mode ON", false)
@@ -354,7 +354,7 @@ class JarvisFeatureCenterActivity : Activity() {
     }
 
     private fun pluginSection() = section(
-        "7 • PLUGINS & DEVICE SYNC",
+        "6 • PLUGINS & DEVICE SYNC",
         "Provider tokens are encrypted in Android Keystore. OAuth and cloud sync need your own registered provider credentials and durable sync storage."
     ) { card ->
         toggle(card, "plugins_enabled", "Plugins ON", false)
