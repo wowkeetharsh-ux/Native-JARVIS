@@ -91,8 +91,12 @@ jobs:
           11. General AI conversation के जवाब के बाद microphone अपने आप फिर खुलेगा; अगली बात के लिए wake name दोहराने की जरूरत नहीं. 6 सेकंड तक चुप रहने पर conversation pause होकर wake word फिर सुनने लगेगा.
           12. सुनने के दौरान हर 2.4 सेकंड पर एक हल्की beep pulse आएगी; बोलना पूरा होने पर pulse बंद हो जाएगी.
           13. Home screen पर full-screen black cinematic Energy Core दिखेगा. Core स्थिर रहेगा; status और START/STOP Voice Core स्क्रीन के नीचे overlay में रहेंगे. Quick Actions नीचे scroll करने पर मिलेंगे.
-          14. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
-          सुरक्षा: Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
+          14. Settings > Voice Code & Recording में अपना 2–8 digit start code सेव करें (default 112).
+          15. “Jarvis 112” (या अपना चुना हुआ code) बोलने पर visible audio recording शुरू होगी. हर 5 मिनट में अलग M4A file Music/JARVIS Recordings में सेव होगी.
+          16. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Stop करने के लिए notification में Stop recording या Settings वाला STOP RECORDING दबाएँ. Recording बंद होने पर PocketSphinx फिर चालू होगा.
+          17. Recording के दौरान voice stop-code नहीं सुना जा सकता क्योंकि MediaRecorder microphone इस्तेमाल करता है; stop control notification/Settings में है.
+          18. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
+          सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
           zip -qr ../JARVIS-2.16.0-Final.zip JARVIS-2.16.0.apk Native-JARVIS-2.16.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
@@ -123,7 +127,10 @@ jobs:
           tag_name: JARVIS-v2.16.0
           name: J.A.R.V.I.S 2.16.0 — Full-screen Reference Core
           body: |
-            Rebuilds the Home screen as a black, edge-to-edge cinematic voice display. The amber Energy Core fills the available screen, with the status and main Voice Core control overlaid at the bottom. Removes the old small framed hero and heading block; quick actions remain below the fold.
+            Adds a configurable numeric recording start code in Settings > Voice Code & Recording (default 112).
+            Saying “Jarvis 112” starts a user-visible audio recording session. Audio is finalized as a separate M4A file every five minutes in Music/JARVIS Recordings.
+            Android microphone privacy indicator and persistent foreground notification remain visible. The notification and Settings page provide Stop recording controls.
+            PocketSphinx releases the microphone while MediaRecorder is active and resumes after recording stops. No hidden or stealth recording.
           files: |
             release/package/JARVIS-2.16.0.apk
             release/JARVIS-2.16.0-Final.zip
