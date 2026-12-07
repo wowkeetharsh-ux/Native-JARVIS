@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.util.Log
 import java.io.File
@@ -30,6 +31,7 @@ internal class JarvisVoiceRecorder(
     private var recorder: MediaRecorder? = null
     private var currentUri: Uri? = null
     private var currentFile: File? = null
+    private var currentDescriptor: ParcelFileDescriptor? = null
     private var legacyOutput = false
     private var segmentNumber = 0
     private var savedSegments = 0
@@ -74,6 +76,7 @@ internal class JarvisVoiceRecorder(
     private fun startSegment(): Boolean {
         var uri: Uri? = null
         var outputFile: File? = null
+        var outputDescriptor: ParcelFileDescriptor? = null
         var newRecorder: MediaRecorder? = null
         var useLegacy = false
         try {
@@ -90,7 +93,7 @@ internal class JarvisVoiceRecorder(
                 }
                 uri = resolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("MediaStore audio file नहीं बना पाया।")
-                val descriptor = resolver.openFileDescriptor(uri, "w")
+                outputDescriptor = resolver.openFileDescriptor(uri, "w")
                     ?: throw IllegalStateException("Audio file खोल नहीं पाई।")
                 newRecorder = MediaRecorder()
                 newRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
@@ -98,10 +101,9 @@ internal class JarvisVoiceRecorder(
                 newRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
                 newRecorder.setAudioSamplingRate(44100)
                 newRecorder.setAudioEncodingBitRate(128000)
-                newRecorder.setOutputFile(descriptor.fileDescriptor)
+                newRecorder.setOutputFile(outputDescriptor!!.fileDescriptor)
                 newRecorder.prepare()
                 newRecorder.start()
-                descriptor.close()
             } else {
                 useLegacy = true
                 val directory = File(appContext.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "JARVIS Recordings")
@@ -123,17 +125,20 @@ internal class JarvisVoiceRecorder(
             recorder = newRecorder
             currentUri = uri
             currentFile = outputFile
+            currentDescriptor = outputDescriptor
             legacyOutput = useLegacy
             onStatus("Audio segment #$segmentNumber शुरू हो गई।")
             return true
         } catch (error: Exception) {
             Log.e(TAG, "Could not start recording segment", error)
             runCatching { newRecorder?.release() }
+            runCatching { outputDescriptor?.close() }
             if (uri != null) runCatching { resolver.delete(uri, null, null) }
             if (outputFile != null) runCatching { outputFile.delete() }
             recorder = null
             currentUri = null
             currentFile = null
+            currentDescriptor = null
             legacyOutput = false
             onStatus("Recording शुरू नहीं हुई: ${error.message ?: "Microphone error"}")
             return false
@@ -145,10 +150,12 @@ internal class JarvisVoiceRecorder(
         val activeRecorder = recorder
         val uri = currentUri
         val outputFile = currentFile
+        val outputDescriptor = currentDescriptor
         val wasLegacy = legacyOutput
         recorder = null
         currentUri = null
         currentFile = null
+        currentDescriptor = null
         legacyOutput = false
         if (activeRecorder == null) return
 
@@ -161,6 +168,7 @@ internal class JarvisVoiceRecorder(
         } finally {
             runCatching { activeRecorder.reset() }
             runCatching { activeRecorder.release() }
+            runCatching { outputDescriptor?.close() }
         }
 
         if (wasLegacy) {
