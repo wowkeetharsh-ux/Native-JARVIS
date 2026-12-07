@@ -385,6 +385,8 @@ class MainActivity : Activity() {
         body.addView(profileCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("WAKE WORDS"))
         body.addView(wakeWordsCard())
+        body.addView(sectionTitle("FEATURE CENTER • 7 MODULES"))
+        body.addView(featureCenterEntryCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("AI MEMORY & BEHAVIOUR"))
         body.addView(aiMemoryCard(), marginParams(bottom = 14))
         body.addView(sectionTitle("VOICE CODE & RECORDING"))
@@ -410,6 +412,21 @@ class MainActivity : Activity() {
     }
 
 
+
+    private fun featureCenterEntryCard(): View {
+        val box = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        box.addView(text(
+            "Long-term memory, personality, expense tracker, document Q&A, screen understanding, focus mode और plugins/sync को अलग-अलग manage करें।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
+        box.addView(actionButton("OPEN FEATURE CENTER  →", true) {
+            startActivity(Intent(this, JarvisFeatureCenterActivity::class.java))
+        }, marginParams(top = 10))
+        return box
+    }
 
     private fun voiceCodeRecordingCard(): View {
         val box = column().apply {
