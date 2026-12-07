@@ -1760,9 +1760,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+        val featureStore = JarvisFeatureStore(this)
         if (featurePrefs.getBoolean("plugins_enabled", false) &&
             (query.contains("watch later") || query.contains("बाद में देखना"))) {
-            val url = Regex("https?://\\\\S+", RegexOption.IGNORE_CASE).find(text)?.value
+            val url = Regex("https?://\\S+", RegexOption.IGNORE_CASE).find(text)?.value
             if (url != null) {
                 runCatching { featureStore.addWatchLater(text.removePrefix(url).trim().ifBlank { "Saved link" }, url) }
                     .onSuccess { speakThen("Watch Later में सेव कर दिया।") { restartWakeWordEngine(450) } }
@@ -1786,8 +1788,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
-        val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
-        val featureStore = JarvisFeatureStore(this)
         val pendingMemory = getSharedPreferences("jarvis_pending_actions", MODE_PRIVATE)
         val affirmative = listOf("yes", "confirm", "save it", "haan", "हां", "हाँ", "सेव करो", "ठीक है").any { query == it || query.contains(it) }
 
