@@ -1,5 +1,14 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
+**J.A.R.V.I.S 2.16.0 — Voice Code & Segmented Recording**
+
+- Settings > Voice Code & Recording lets you choose a 2–8 digit start code (default 112).
+- Say “Jarvis 112” (or your chosen code) to begin a visible recording session.
+- The recorder creates a new AAC/M4A file every five minutes in Music/JARVIS Recordings.
+- Recording is not hidden: Android’s microphone indicator and a persistent foreground-service notification remain visible. Stop from that notification or Settings.
+- PocketSphinx releases the microphone while MediaRecorder owns it, so a second spoken stop code cannot be heard during recording.
+
+
 **J.A.R.V.I.S 2.14.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI, alarms, timers, once-only notifications, custom notification audio per app, and an animated voice-reactive Energy Core.
 
 ## 2.14.0 — Full-screen Cinematic Energy Core
