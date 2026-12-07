@@ -1,6 +1,13 @@
-J.A.R.V.I.S 2.11.0 — App Store + Per-App TTS Switch
+J.A.R.V.I.S 2.13.0 — Reactive Energy Core + App Store
 
-नई सुविधा:
+नई Energy Core सुविधा:
+- Home screen पर screenshots जैसा amber गोल core, चमकता nucleus, घूमते orbit rings और बाहर orbit करते sparks दिखेंगे.
+- Voice Core सुनते समय microphone की RMS आवाज़ से core की pulse/shake बदलेगी.
+- JARVIS TTS बोलते समय synthesized PCM audio level से core react करेगा.
+- Listening, Speaking, Processing और Standby के अलग-अलग rotation/animation modes होंगे.
+- यह static image नहीं; Android Canvas से native animation है.
+
+पुरानी App Store सुविधा:
 - Settings में अब पूरी app list नहीं दिखाई जाएगी. वहाँ सिर्फ APP STORE का एक option होगा.
 - APP STORE पर tap करने से अलग screen खुलेगी. यहाँ installed apps की list मिलेगी.
 - हर app के सामने ATTACH AUDIO, CHANGE AUDIO, TEST और REMOVE विकल्प होंगे.
@@ -19,7 +26,7 @@ J.A.R.V.I.S 2.11.0 — App Store + Per-App TTS Switch
 - Default mode sender + app का नाम बोलता है; message text पढ़ने के लिए अलग opt-in setting है.
 
 Setup:
-1. GitHub Release से JARVIS-2.11.0.apk install करें.
+1. GitHub Release से JARVIS-2.13.0.apk install करें.
 2. Settings खोलें और APP STORE पर tap करें.
 3. App चुनें, ATTACH AUDIO दबाकर ElevenLabs audio चुनें.
 4. TEST से audio जाँचें.

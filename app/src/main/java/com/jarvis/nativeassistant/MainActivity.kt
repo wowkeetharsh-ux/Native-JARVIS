@@ -11,6 +11,8 @@ import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
@@ -66,14 +68,35 @@ class MainActivity : Activity() {
     private var pendingNotificationAudioPackage: String? = null
     private var notificationAudioPreviewPlayer: MediaPlayer? = null
 
+    private fun inferOrbModeFromStatus(state: String): String {
+        return when {
+            state.contains("बोल रहा") || state.contains("TTS playback") -> "SPEAKING"
+            state.contains("सुन रहा") || state.contains("सक्रिय") || state.contains("Listening") -> "LISTENING"
+            state.contains("समझ") || state.contains("जवाब दे रहा") || state.contains("Command मिल गई") ||
+                state.contains("Research") || state.contains("research") || state.contains("लोड हो रहा") -> "THINKING"
+            state.contains("बंद") || state.contains("त्रुटि") -> "IDLE"
+            else -> "IDLE"
+        }
+    }
+
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action != JarvisService.ACTION_STATUS) return
+            when (intent?.action) {
+                JarvisService.ACTION_VISUAL -> {
+                    orb.setVisualState(
+                        intent.getStringExtra(JarvisService.EXTRA_VISUAL_MODE) ?: "IDLE",
+                        intent.getFloatExtra(JarvisService.EXTRA_VISUAL_LEVEL, 0f)
+                    )
+                    return
+                }
+                JarvisService.ACTION_STATUS -> Unit
+                else -> return
+            }
             val state = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
             status.text = state
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
             serviceActive = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false) || state.contains("बोल रहा")
-            orb.setListening(serviceActive)
+            orb.setVisualState(inferOrbModeFromStatus(state), 0f)
             micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
         }
     }
@@ -215,7 +238,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(15), dp(14), dp(17))
         }
         orb = VoiceOrbView(this)
-        hero.addView(orb, LinearLayout.LayoutParams(dp(174), dp(174)))
+        hero.addView(orb, LinearLayout.LayoutParams(dp(205), dp(205)))
         hero.addView(pill("VOICE CORE"))
         status = text("स्थिति: बंद", 16f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
@@ -1905,7 +1928,9 @@ class MainActivity : Activity() {
             .putBoolean("visible", true)
             .putInt("visible_pid", android.os.Process.myPid())
             .apply()
-        val filter = IntentFilter(JarvisService.ACTION_STATUS)
+        val filter = IntentFilter(JarvisService.ACTION_STATUS).apply {
+            addAction(JarvisService.ACTION_VISUAL)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -1924,7 +1949,7 @@ class MainActivity : Activity() {
             status.text = "स्थिति: JARVIS बंद है"
             detail.text = "Android ने JARVIS को रोक दिया था। दोबारा सुनवाने के लिए START VOICE CORE दबाएँ।"
         }
-        orb.setListening(serviceActive)
+        orb.setVisualState(inferOrbModeFromStatus(status.text?.toString().orEmpty()), 0f)
         micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
     }
 
@@ -1997,39 +2022,166 @@ class MainActivity : Activity() {
 
     private inner class VoiceOrbView(context: Context) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var listening = false
+        private var mode = "IDLE"
+        private var audioLevel = 0f
+        private val startedAtMs = System.currentTimeMillis()
 
         fun setListening(active: Boolean) {
-            listening = active
+            setVisualState(if (active) "LISTENING" else "IDLE", 0f)
+        }
+
+        fun setVisualState(nextMode: String, level: Float) {
+            mode = nextMode.uppercase(Locale.ROOT).let {
+                if (it in setOf("LISTENING", "SPEAKING", "THINKING", "IDLE")) it else "IDLE"
+            }
+            audioLevel = level.coerceIn(0f, 1f)
             invalidate()
+        }
+
+        private fun drawGlow(canvas: Canvas, cx: Float, cy: Float, radius: Float, strength: Float) {
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(
+                cx, cy, radius,
+                intArrayOf(
+                    Color.argb((100 * strength).toInt().coerceIn(0, 120), 255, 190, 65),
+                    Color.argb((48 * strength).toInt().coerceIn(0, 70), 255, 116, 18),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, radius, paint)
+            paint.shader = null
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            if (width <= 0 || height <= 0) return
+
+            val now = (System.currentTimeMillis() - startedAtMs) / 1000f
             val cx = width / 2f
             val cy = height / 2f
-            val base = minOf(width, height) * 0.42f
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb(34, 31, 207, 244)
-            canvas.drawCircle(cx, cy, base * 1.28f, paint)
-            paint.color = Color.argb(45, 31, 207, 244)
-            canvas.drawCircle(cx, cy, base * 1.08f, paint)
+            val base = minOf(width, height) * 0.27f
+            val speaking = mode == "SPEAKING"
+            val listening = mode == "LISTENING"
+            val thinking = mode == "THINKING"
+
+            // TTS audio callbacks provide synthesized-audio energy; use a soft organic
+            // pulse as a fallback on engines that do not emit audio chunks.
+            val syntheticSpeech = if (speaking) {
+                (0.16f + 0.30f * kotlin.math.abs(kotlin.math.sin(now * 9.1f)) +
+                    0.24f * kotlin.math.abs(kotlin.math.sin(now * 15.7f + 0.8f))).coerceIn(0f, 1f)
+            } else 0f
+            val reaction = when {
+                speaking -> maxOf(audioLevel, syntheticSpeech)
+                listening -> maxOf(audioLevel, 0.035f + 0.025f * kotlin.math.abs(kotlin.math.sin(now * 2.8f)))
+                thinking -> 0.13f + 0.06f * kotlin.math.abs(kotlin.math.sin(now * 3.5f))
+                else -> 0.025f + 0.018f * kotlin.math.abs(kotlin.math.sin(now * 1.15f))
+            }
+            val pulse = 1f + reaction * 0.19f + 0.025f * kotlin.math.sin(now * if (speaking) 17f else 3.2f)
+            val spinSpeed = when {
+                speaking -> 1.35f
+                listening -> -0.62f
+                thinking -> 0.32f
+                else -> 0.12f
+            }
+            val rotation = now * spinSpeed
+            val density = resources.displayMetrics.density
+            val shake = if (speaking || (listening && audioLevel > 0.18f)) reaction * base * 0.045f else 0f
+            val drawX = cx + kotlin.math.sin(now * 23f) * shake
+            val drawY = cy + kotlin.math.cos(now * 19f) * shake * 0.72f
+
+            drawGlow(canvas, drawX, drawY, base * 1.58f * pulse, if (speaking) 1.35f else if (listening) 1.05f else 0.72f)
+
+            // Three tilted orbit tracks, each rotating at a different angle.
+            for (layer in 0..2) {
+                canvas.save()
+                val direction = if (layer == 1) -1f else 1f
+                canvas.rotate(rotation * (42f + layer * 23f) * direction + layer * 47f, drawX, drawY)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = density * if (layer == 0) 1.5f else 1f
+                paint.color = Color.argb(
+                    if (speaking) 220 else if (listening) 190 else 125,
+                    255, if (layer == 1) 206 else 153, 52
+                )
+                canvas.drawOval(
+                    drawX - base * (0.96f + layer * 0.07f),
+                    drawY - base * (0.48f + layer * 0.11f),
+                    drawX + base * (0.96f + layer * 0.07f),
+                    drawY + base * (0.48f + layer * 0.11f),
+                    paint
+                )
+                canvas.restore()
+            }
+
+            // Fine radial energy lines that stretch and vibrate with the voice.
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1).toFloat()
-            paint.color = if (listening) Color.rgb(65, 239, 232) else Color.rgb(38, 115, 151)
-            canvas.drawCircle(cx, cy, base, paint)
-            canvas.drawCircle(cx, cy, base * 0.78f, paint)
+            for (i in 0 until 18) {
+                val angle = rotation * 0.85f + i * (Math.PI.toFloat() * 2f / 18f)
+                val inner = base * (0.77f + 0.05f * kotlin.math.sin(now * 5f + i))
+                val outer = base * (1.20f + reaction * 0.30f + 0.07f * kotlin.math.sin(now * 7f + i * 1.7f))
+                paint.strokeWidth = density * if (i % 4 == 0) 1.4f else 0.7f
+                paint.color = Color.argb(
+                    (95 + reaction * 125).toInt().coerceIn(0, 220),
+                    255, if (i % 3 == 0) 220 else 160, 55
+                )
+                canvas.drawLine(
+                    drawX + kotlin.math.cos(angle) * inner,
+                    drawY + kotlin.math.sin(angle) * inner,
+                    drawX + kotlin.math.cos(angle) * outer,
+                    drawY + kotlin.math.sin(angle) * outer,
+                    paint
+                )
+            }
+
+            // Orbiting sparks and particles.
             paint.style = Paint.Style.FILL
-            paint.color = Color.rgb(9, 46, 72)
-            canvas.drawCircle(cx, cy, base * 0.68f, paint)
-            paint.color = Color.WHITE
+            for (i in 0 until 54) {
+                val angle = i * 2.39996f + rotation * (if (speaking) 1.4f else 0.55f)
+                val orbit = base * (1.08f + 0.30f * (0.5f + 0.5f * kotlin.math.sin(now * 2.2f + i * 1.91f)))
+                val x = drawX + kotlin.math.cos(angle) * orbit
+                val y = drawY + kotlin.math.sin(angle) * orbit
+                val flicker = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(now * 5.5f + i * 0.73f))
+                val alpha = ((75f + reaction * 150f) * flicker).toInt().coerceIn(0, 220)
+                paint.color = Color.argb(alpha, 255, if (i % 4 == 0) 235 else 170, 64)
+                val dot = density * (if (i % 7 == 0) 2f else 1f) * (0.7f + reaction * 0.8f)
+                canvas.drawCircle(x, y, dot, paint)
+            }
+
+            // Dense inner rings and the bright energy nucleus.
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density
+            paint.color = Color.argb(205, 255, 196, 66)
+            canvas.drawCircle(drawX, drawY, base * 0.82f * pulse, paint)
+            paint.color = Color.argb(175, 255, 131, 35)
+            canvas.drawCircle(drawX, drawY, base * 0.65f * pulse, paint)
+
+            val coreRadius = base * 0.38f * pulse
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(
+                drawX - coreRadius * 0.22f, drawY - coreRadius * 0.25f, coreRadius * 1.35f,
+                intArrayOf(Color.WHITE, Color.rgb(255, 238, 160), Color.rgb(255, 153, 36), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.28f, 0.67f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(drawX, drawY, coreRadius * 1.35f, paint)
+            paint.shader = null
+            paint.color = Color.argb(235, 255, 247, 205)
+            canvas.drawCircle(drawX, drawY, coreRadius * 0.18f, paint)
+
             paint.textAlign = Paint.Align.CENTER
             paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            paint.textSize = base * 0.56f
-            canvas.drawText("J", cx, cy + paint.textSize * 0.34f, paint)
             paint.textSize = dp(8).toFloat()
-            paint.color = Color.rgb(90, 221, 238)
-            canvas.drawText(if (listening) "LISTENING" else "STANDBY", cx, cy + base * 0.50f, paint)
+            paint.color = Color.rgb(255, 198, 84)
+            val label = when (mode) {
+                "SPEAKING" -> "SPEAKING"
+                "LISTENING" -> "LISTENING"
+                "THINKING" -> "PROCESSING"
+                else -> "STANDBY"
+            }
+            canvas.drawText(label, cx, cy + base * 1.62f, paint)
+
+            postInvalidateDelayed(if (mode == "IDLE") 100L else 32L)
         }
     }
 

@@ -92,6 +92,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var recognizerRetries = 0
     @Volatile private var commandCaptureRetries = 0
     @Volatile private var wakeDetectedAtMs = 0L
+    @Volatile private var lastVisualBroadcastAtMs = 0L
 
     // One single, cancellable "re-enable wake word" task. Old code posted a new anonymous task every time,
     // so a stale task could fire in the middle of a command and steal the microphone.
@@ -107,6 +108,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val pocketListener = object : PocketRecognitionListener {
         override fun onBeginningOfSpeech() {
             sendStatus("स्थिति: Jarvis सुन रहा है", "Wake word सुनने के लिए बोलें: Jarvis")
+            sendVisualState("LISTENING", 0.16f)
         }
 
         override fun onEndOfSpeech() {}
@@ -646,6 +648,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     val elapsed = if (wakeDetectedAtMs > 0L) SystemClock.elapsedRealtime() - wakeDetectedAtMs else -1L
                     Log.i(TAG, "Command microphone ready ${elapsed}ms after wake word")
                     sendStatus("स्थिति: अब बोलिए — JARVIS सुन रहा है", "अपना सवाल या command पूरा बोलें।")
+                    sendVisualState("LISTENING", 0.08f)
                     updateNotification("Listening for your question or command")
                     startListeningPulse()
                     runCatching {
@@ -658,11 +661,20 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
                 override fun onBeginningOfSpeech() {
                     startListeningPulse()
+                    sendVisualState("LISTENING", 0.30f)
                 }
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastVisualBroadcastAtMs >= 55L) {
+                        lastVisualBroadcastAtMs = now
+                        val level = ((rmsdB + 2f) / 14f).coerceIn(0f, 1f)
+                        sendVisualState("LISTENING", level)
+                    }
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() {
                     stopListeningPulse()
+                    sendVisualState("THINKING", 0.12f)
                     sendStatus("स्थिति: आपकी आवाज़ समझ रहा हूँ", "Speech recognition परिणाम का इंतज़ार है।")
                 }
 
@@ -730,6 +742,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     // Android already orders alternatives by confidence. Do not skip the best
                     // transcript merely because it does not contain one of a hard-coded keywords.
                     val spoken = candidates?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+                    sendVisualState("THINKING", 0.24f)
                     finishCommandRecognizer()
                     commandCaptureRetries = 0
                     wakeDetectedAtMs = 0L
@@ -752,7 +765,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 override fun onPartialResults(partialResults: Bundle?) {
                     val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-                    if (partial.isNotBlank()) sendStatus("स्थिति: आपकी बात सुन रहा हूँ", "अभी तक सुना: $partial")
+                    if (partial.isNotBlank()) {
+                        sendVisualState("LISTENING", 0.28f)
+                        sendStatus("स्थिति: आपकी बात सुन रहा हूँ", "अभी तक सुना: $partial")
+                    }
                 }
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
@@ -2245,12 +2261,37 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         handler.post {
+                            sendVisualState("SPEAKING", 0.28f)
                             sendStatus("स्थिति: JARVIS बोल रहा है", "Text-to-Speech ने आवाज़ शुरू कर दी है।")
+                        }
+                    }
+
+                    override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                        val pcm = audio ?: return
+                        if (pcm.size < 2) return
+                        var sumSquares = 0.0
+                        var samples = 0
+                        var index = 0
+                        while (index + 1 < pcm.size) {
+                            val sample = ((pcm[index + 1].toInt() shl 8) or (pcm[index].toInt() and 0xff)).toShort().toInt()
+                            sumSquares += sample.toDouble() * sample.toDouble()
+                            samples++
+                            index += 2
+                        }
+                        if (samples > 0) {
+                            val rms = kotlin.math.sqrt(sumSquares / samples.toDouble()).toFloat()
+                            val level = (rms / 11000f).coerceIn(0.06f, 1f)
+                            val now = SystemClock.elapsedRealtime()
+                            if (now - lastVisualBroadcastAtMs >= 55L) {
+                                lastVisualBroadcastAtMs = now
+                                sendVisualState("SPEAKING", level)
+                            }
                         }
                     }
 
                     override fun onDone(utteranceId: String?) {
                         handler.post {
+                            sendVisualState("IDLE", 0f)
                             sendStatus("स्थिति: JARVIS ने जवाब बोल दिया", "अगला आदेश देने के लिए “Jarvis” बोलें।")
                             if (utteranceId != null) {
                                 val callback = speechCallbacks.remove(utteranceId)
@@ -2261,6 +2302,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
                     override fun onError(utteranceId: String?) {
                         handler.post {
+                            sendVisualState("IDLE", 0f)
                             sendStatus("स्थिति: आवाज़ निकालने में त्रुटि", "Android TTS ने इस वाक्य को बोलने से मना किया। Hindi/English voice data और Media volume जाँचें।")
                             if (utteranceId != null) {
                                 val callback = speechCallbacks.remove(utteranceId)
@@ -2289,7 +2331,23 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
     }
 
+    private fun sendVisualState(mode: String, level: Float = 0f) {
+        val intent = Intent(ACTION_VISUAL).setPackage(packageName)
+            .putExtra(EXTRA_VISUAL_MODE, mode)
+            .putExtra(EXTRA_VISUAL_LEVEL, level.coerceIn(0f, 1f))
+        sendBroadcast(intent)
+    }
+
     private fun sendStatus(state: String, description: String) {
+        val lowerState = state.lowercase(Locale.ROOT)
+        val visualMode = when {
+            state.contains("बोल रहा") -> "SPEAKING"
+            state.contains("सुन रहा") || state.contains("सक्रिय") -> "LISTENING"
+            state.contains("समझ") || state.contains("जवाब दे रहा") || state.contains("Command मिल गई") ||
+                lowerState.contains("research") || lowerState.contains("processing") || state.contains("लोड हो रहा") -> "THINKING"
+            else -> "IDLE"
+        }
+        sendVisualState(visualMode, if (visualMode == "LISTENING") 0.06f else if (visualMode == "THINKING") 0.10f else 0f)
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
             .putString(PREF_STATUS, state)
             .putString(PREF_DETAIL, description)
@@ -2416,6 +2474,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         private const val WAKE_WORD = "jarvis"
 
         const val ACTION_STATUS = "com.jarvis.nativeassistant.ACTION_STATUS"
+        const val ACTION_VISUAL = "com.jarvis.nativeassistant.ACTION_VISUAL"
+        const val EXTRA_VISUAL_MODE = "visual_mode"
+        const val EXTRA_VISUAL_LEVEL = "visual_level"
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"

@@ -73,12 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.12.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.12.0-source/ HEAD -o release/package/Native-JARVIS-2.12.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.13.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.13.0-source/ HEAD -o release/package/Native-JARVIS-2.13.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.12.0 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.12.0.apk को Android device में install करें.
+          J.A.R.V.I.S 2.13.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.13.0.apk को Android device में install करें.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
@@ -90,40 +90,41 @@ jobs:
           10. “Jarvis, sound 2” = लगभग 20%, “Jarvis, sound 10” = full media volume. Volume command सीधे Media stream बदलता है.
           11. General AI conversation के जवाब के बाद microphone अपने आप फिर खुलेगा; अगली बात के लिए wake name दोहराने की जरूरत नहीं. 6 सेकंड तक चुप रहने पर conversation pause होकर wake word फिर सुनने लगेगा.
           12. सुनने के दौरान हर 2.4 सेकंड पर एक हल्की beep pulse आएगी; बोलना पूरा होने पर pulse बंद हो जाएगी.
-          13. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
+          13. Home screen पर animated amber Energy Core दिखेगा. Listening के दौरान microphone voice level से core react करेगा; JARVIS की TTS आवाज़ के दौरान synthesized audio energy से rings, sparks और pulse animate होंगे.
+          14. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
           सुरक्षा: Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. GEMINI_API_KEY केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.12.0-Final.zip JARVIS-2.12.0.apk Native-JARVIS-2.12.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.13.0-Final.zip JARVIS-2.13.0.apk Native-JARVIS-2.13.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.12.0-APK
-          path: release/package/JARVIS-2.12.0.apk
+          name: JARVIS-2.13.0-APK
+          path: release/package/JARVIS-2.13.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.12.0-Source
-          path: release/package/Native-JARVIS-2.12.0-source.zip
+          name: JARVIS-2.13.0-Source
+          path: release/package/Native-JARVIS-2.13.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.12.0-Final-ZIP
-          path: release/JARVIS-2.12.0-Final.zip
+          name: JARVIS-2.13.0-Final-ZIP
+          path: release/JARVIS-2.13.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.12.0
-          name: J.A.R.V.I.S 2.12.0 — Wake, Voice Control & Conversation
+          tag_name: JARVIS-v2.13.0
+          name: J.A.R.V.I.S 2.13.0 — Reactive Energy Core
           body: |
-            Improves PocketSphinx wake-word sensitivity wiring and custom-name pronunciation overrides using CMU phonemes. Adds direct 1–10 media volume control, voice-based incoming-call answering after Android permission, multi-turn AI conversation with automatic microphone re-open, and subtle microphone-active beep pulses. Existing App Store and per-app notification audio features remain intact.
+            Adds a larger animated amber Energy Core on the Home screen inspired by the supplied reference images: rotating tilted orbit rings, radial energy lines, orbiting sparks and a bright pulsing nucleus. While listening, the animation responds to microphone RMS voice input; while speaking, Android TTS synthesized PCM audio energy drives the core pulse and shake. Listening, speaking, thinking and standby have distinct rotation/pulse modes. Existing wake-word, volume, incoming-call, conversation and App Store features remain intact.
           files: |
-            release/package/JARVIS-2.12.0.apk
-            release/JARVIS-2.12.0-Final.zip
+            release/package/JARVIS-2.13.0.apk
+            release/JARVIS-2.13.0-Final.zip
           fail_on_unmatched_files: true
