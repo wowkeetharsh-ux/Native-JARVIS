@@ -129,7 +129,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const body = await readJson(req);
-    const userText = String(body.text || "").trim().slice(0, 2000);
+    const userText = String(body.text || "").trim().slice(0, 10000);
     if (!userText) return send(res, 400, { error: "Text is required." });
     const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
     const context = history.map((item) => {
