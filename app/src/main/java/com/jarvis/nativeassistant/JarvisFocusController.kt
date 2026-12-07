@@ -30,7 +30,7 @@ internal class JarvisFocusController(private val context: Context, private val s
             set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }.timeInMillis
         return manager.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, start, now)
-            .firstOrNull { it.packageName == packageName }?.totalTimeInForeground ?: 0L
+            .filter { it.packageName == packageName }.sumOf { it.totalTimeInForeground }
     }
 
     fun exceeded(packageName: String): Boolean {
