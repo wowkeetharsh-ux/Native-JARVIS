@@ -108,6 +108,11 @@ internal object AssistantBackendClient {
         return requestJson(endpoint, clientToken, path, "GET", null)
     }
 
+    fun pluginPost(endpoint: String, clientToken: String, path: String, payload: JSONObject): JSONObject {
+        require(path.startsWith("/api/plugins/"))
+        return requestJson(endpoint, clientToken, path, "POST", payload)
+    }
+
     private fun requestJson(endpoint: String, clientToken: String, path: String, method: String, payload: JSONObject?): JSONObject {
         val base = endpoint.trim().trimEnd('/')
         require(base.startsWith("https://")) { "AI backend URL must use HTTPS." }
