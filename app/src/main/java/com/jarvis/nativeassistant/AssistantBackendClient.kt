@@ -51,4 +51,40 @@ internal object AssistantBackendClient {
         }
     }
 
+    fun extractPdfText(endpoint: String, clientToken: String, bytes: ByteArray): String {
+        require(bytes.isNotEmpty() && bytes.size <= 7_000_000) { "PDF file 7 MB से छोटा होना चाहिए।" }
+        return postMedia(endpoint, clientToken, "/api/document/extract", "application/pdf", bytes, "text")
+    }
+
+    fun analyzeScreen(endpoint: String, clientToken: String, jpeg: ByteArray): String {
+        require(jpeg.isNotEmpty() && jpeg.size <= 3_500_000) { "Screen image बहुत बड़ी है।" }
+        return postMedia(endpoint, clientToken, "/api/screen/understand", "image/jpeg", jpeg, "description")
+    }
+
+    private fun postMedia(endpoint: String, clientToken: String, path: String, mime: String, bytes: ByteArray, resultKey: String): String {
+        val base = endpoint.trim().trimEnd('/')
+        require(base.startsWith("https://")) { "AI backend URL must use HTTPS." }
+        val url = URL(base + path)
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"; connectTimeout = 10000; readTimeout = 60000; doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            if (clientToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $clientToken")
+        }
+        try {
+            val payload = JSONObject().put("mimeType", mime)
+                .put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+            connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
+                throw IllegalStateException("HTTP $status: " + detail.ifBlank { "Media analysis failed." })
+            }
+            return JSONObject(body).optString(resultKey).trim().ifBlank { throw IllegalStateException("Backend returned empty media text.") }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
 }
