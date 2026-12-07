@@ -393,6 +393,10 @@ class JarvisFeatureCenterActivity : Activity() {
             }.start()
         }
         button("CONNECT SELECTED ACCOUNT", card) {
+            if (pluginProvider.selectedItemPosition == 3) {
+                toast("JARVIS Sync के लिए नीचे SYNC THIS DEVICE ↔ CLOUD दबाएँ।")
+                return@button
+            }
             val provider = listOf("spotify", "google_drive", "notion")[pluginProvider.selectedItemPosition]
             Thread {
                 try {
@@ -407,7 +411,8 @@ class JarvisFeatureCenterActivity : Activity() {
             val providerPath = when (pluginProvider.selectedItemPosition) {
                 0 -> "/api/plugins/spotify/devices"
                 1 -> "/api/plugins/google_drive/files"
-                else -> "/api/plugins/notion/search?q="
+                2 -> "/api/plugins/notion/search?q="
+                else -> "/api/plugins/google_drive/files"
             }
             Thread {
                 try {
