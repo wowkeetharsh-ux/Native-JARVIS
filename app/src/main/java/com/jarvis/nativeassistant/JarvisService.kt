@@ -1760,6 +1760,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (featurePrefs.getBoolean("plugins_enabled", false) &&
+            (query.contains("watch later") || query.contains("बाद में देखना"))) {
+            val url = Regex("https?://\\\\S+", RegexOption.IGNORE_CASE).find(text)?.value
+            if (url != null) {
+                runCatching { featureStore.addWatchLater(text.removePrefix(url).trim().ifBlank { "Saved link" }, url) }
+                    .onSuccess { speakThen("Watch Later में सेव कर दिया।") { restartWakeWordEngine(450) } }
+                    .onFailure { speakThen("Link सेव नहीं हो पाया।") { restartWakeWordEngine(450) } }
+            } else {
+                val latest = featureStore.watchLater().take(5)
+                val reply = if (latest.isEmpty()) "Watch Later में अभी कोई link नहीं है।"
+                    else "आपकी saved links: " + latest.joinToString("। ") { it.title }
+                speakThen(reply) { restartWakeWordEngine(450) }
+            }
+            return
+        }
         if (getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE).getBoolean("screen_enabled", true) &&
             listOf("understand screen", "read my screen", "what is on screen", "screen par kya hai", "screen samjho", "स्क्रीन समझो", "स्क्रीन पर क्या है")
                 .any { query.contains(it) }) {
