@@ -5,7 +5,7 @@ const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
-const MAX_BODY = 32 * 1024;
+const MAX_BODY = 12 * 1024 * 1024;
 const requestsByIp = new Map();
 let dailyWindow = new Date().toISOString().slice(0, 10);
 let dailyRequestCount = 0;
@@ -75,8 +75,51 @@ function extractText(data) {
   return (data.candidates?.[0]?.content?.parts || []).map((part) => typeof part.text === "string" ? part.text : "").join("\n").trim();
 }
 
+async function geminiRequest(requestBody) {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(GEMINI_API_KEY)}`,
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(requestBody), signal: AbortSignal.timeout(45_000) }
+  );
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(data?.error?.message || `Gemini returned HTTP ${response.status}.`);
+    error.statusCode = response.status;
+    throw error;
+  }
+  return data;
+}
+
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "jarvis-ai-backend", aiConfigured: Boolean(GEMINI_API_KEY), model: GEMINI_MODEL, provider: "google-gemini" });
+  if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
+    if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
+    if (!GEMINI_API_KEY) return send(res, 503, { error: "GEMINI_API_KEY is not configured on the backend." });
+    try {
+      const body = await readJson(req);
+      const isDocument = req.url === "/api/document/extract";
+      const mimeType = String(body.mimeType || "").toLowerCase();
+      const allowed = isDocument ? new Set(["application/pdf"]) : new Set(["image/jpeg", "image/png"]);
+      const data = String(body.data || "").replace(/^data:[^,]+,/, "");
+      if (!allowed.has(mimeType) || !/^[A-Za-z0-9+/=]+$/.test(data) || data.length > (isDocument ? 10_000_000 : 5_000_000)) {
+        return send(res, 400, { error: "Unsupported or oversized media payload." });
+      }
+      const prompt = isDocument
+        ? "Extract all readable document text faithfully. Preserve headings, lists, tables in readable text, and page numbers when visible. Do not summarize or invent missing content. Return plain text only."
+        : "Describe the current device screen for the user. Read visible text accurately (OCR), identify app/page and visible controls, and explain the current state. Do not infer hidden information or perform actions. Return concise Hindi/Hinglish if the visible UI is Hindi, otherwise match the screen language.";
+      const raw = await geminiRequest({
+        systemInstruction: { parts: [{ text: prompt }] },
+        contents: [{ role: "user", parts: [{ text: isDocument ? "Extract the PDF content." : "Understand this user-requested screen capture." }, { inlineData: { mimeType, data } }] }],
+        generationConfig: { maxOutputTokens: isDocument ? 8192 : 1200, thinkingConfig: { thinkingLevel: "MINIMAL" } }
+      });
+      const output = extractText(raw);
+      if (!output) return send(res, 502, { error: "Gemini returned no readable content." });
+      return send(res, 200, isDocument ? { text: output } : { description: output });
+    } catch (error) {
+      console.error("JARVIS media analysis failed:", error);
+      return send(res, 500, { error: error.message || "Media analysis failed." });
+    }
+  }
   if (req.method !== "POST" || req.url !== "/api/assistant") return send(res, 404, { error: "Route not found." });
   if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
   if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
