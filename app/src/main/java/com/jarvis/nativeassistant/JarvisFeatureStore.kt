@@ -229,14 +229,14 @@ internal class JarvisFeatureStore(context: Context) :
             }
             val rules = payload.optJSONArray("focusRules") ?: JSONArray()
             for (i in 0 until rules.length()) rules.optJSONObject(i)?.let { item ->
-                db.insert("focus_rules", null, ContentValues().apply {
+                db.insertWithOnConflict("focus_rules", null, ContentValues().apply {
                     put("package_name", item.optString("packageName")); put("daily_limit_minutes", item.optInt("dailyLimitMinutes", 60))
                     put("enabled", if (item.optBoolean("enabled", true)) 1 else 0)
                 }, SQLiteDatabase.CONFLICT_REPLACE)
             }
             val budgets = payload.optJSONArray("budgets") ?: JSONArray()
             for (i in 0 until budgets.length()) budgets.optJSONObject(i)?.let { item ->
-                db.insert("budgets", null, ContentValues().apply {
+                db.insertWithOnConflict("budgets", null, ContentValues().apply {
                     put("category", item.optString("category")); put("amount_paise", item.optLong("amountPaise"))
                     put("updated_at", System.currentTimeMillis())
                 }, SQLiteDatabase.CONFLICT_REPLACE)
