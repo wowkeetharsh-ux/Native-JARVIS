@@ -89,4 +89,50 @@ internal object AssistantBackendClient {
         }
     }
 
+    fun startOAuth(endpoint: String, clientToken: String, provider: String): String {
+        val response = requestJson(endpoint, clientToken, "/api/oauth/start", "POST",
+            JSONObject().put("provider", provider))
+        return response.optString("authorizationUrl").takeIf { it.startsWith("https://") }
+            ?: throw IllegalStateException("OAuth authorization URL नहीं मिला।")
+    }
+
+    fun getSyncSnapshot(endpoint: String, clientToken: String): JSONObject =
+        requestJson(endpoint, clientToken, "/api/sync", "GET", null)
+
+    fun putSyncSnapshot(endpoint: String, clientToken: String, payload: JSONObject, updatedAt: Long): JSONObject =
+        requestJson(endpoint, clientToken, "/api/sync", "PUT",
+            JSONObject().put("payload", payload).put("updatedAt", java.time.Instant.ofEpochMilli(updatedAt).toString()))
+
+    fun pluginGet(endpoint: String, clientToken: String, path: String): JSONObject {
+        require(path.startsWith("/api/plugins/"))
+        return requestJson(endpoint, clientToken, path, "GET", null)
+    }
+
+    private fun requestJson(endpoint: String, clientToken: String, path: String, method: String, payload: JSONObject?): JSONObject {
+        val base = endpoint.trim().trimEnd('/')
+        require(base.startsWith("https://")) { "AI backend URL must use HTTPS." }
+        val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method; connectTimeout = 10000; readTimeout = 30000
+            setRequestProperty("Accept", "application/json")
+            if (clientToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $clientToken")
+            if (payload != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (payload != null) connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                val detail = runCatching { JSONObject(body).optString("error") }.getOrDefault("")
+                throw IllegalStateException("HTTP $status: " + detail.ifBlank { "JARVIS backend request failed." })
+            }
+            return JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
 }
