@@ -15,6 +15,7 @@ internal class JarvisFeatureStore(context: Context) :
         db.execSQL("CREATE TABLE documents (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, source_uri TEXT NOT NULL, content TEXT NOT NULL, indexed_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE focus_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, package_name TEXT NOT NULL UNIQUE, daily_limit_minutes INTEGER NOT NULL, enabled INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, trigger_at INTEGER NOT NULL, created_at INTEGER NOT NULL, completed INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE watch_later (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, url TEXT NOT NULL, created_at INTEGER NOT NULL)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
@@ -128,6 +129,27 @@ internal class JarvisFeatureStore(context: Context) :
             .map { it.first to it.second }
     }
 
+
+
+    data class WatchLater(val id: Long, val title: String, val url: String, val createdAt: Long)
+
+    fun addWatchLater(title: String, url: String): Long {
+        require(title.isNotBlank() && url.startsWith("https://"))
+        return writableDatabase.insertOrThrow("watch_later", null, ContentValues().apply {
+            put("title", title.take(180)); put("url", url.take(2048)); put("created_at", System.currentTimeMillis())
+        })
+    }
+
+    fun watchLater(): List<WatchLater> {
+        val result = mutableListOf<WatchLater>()
+        readableDatabase.query("watch_later", null, null, null, null, null, "created_at DESC").use { c ->
+            while (c.moveToNext()) result += WatchLater(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3))
+        }
+        return result
+    }
+
+    fun deleteWatchLater(id: Long): Boolean =
+        writableDatabase.delete("watch_later", "id=?", arrayOf(id.toString())) > 0
 
     fun addReminder(title: String, triggerAt: Long): Long {
         require(title.isNotBlank() && triggerAt > System.currentTimeMillis())
