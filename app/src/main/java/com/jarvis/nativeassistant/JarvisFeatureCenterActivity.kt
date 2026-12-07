@@ -362,6 +362,59 @@ class JarvisFeatureCenterActivity : Activity() {
         pluginProvider.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf("Spotify", "Google Drive", "Notion", "JARVIS Sync"))
         card.addView(pluginProvider)
+        button("CONNECT SELECTED ACCOUNT", card) {
+            val provider = listOf("spotify", "google_drive", "notion")[pluginProvider.selectedItemPosition]
+            Thread {
+                try {
+                    val url = AssistantBackendClient.startOAuth(JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), provider)
+                    runOnUiThread { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                } catch (error: Exception) {
+                    runOnUiThread { toast("OAuth setup: " + error.message) }
+                }
+            }.start()
+        }
+        button("TEST SELECTED PROVIDER", card) {
+            val providerPath = when (pluginProvider.selectedItemPosition) {
+                0 -> "/api/plugins/spotify/devices"
+                1 -> "/api/plugins/google_drive/files"
+                else -> "/api/plugins/notion/search?q="
+            }
+            Thread {
+                try {
+                    val result = AssistantBackendClient.pluginGet(
+                        JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), providerPath
+                    )
+                    runOnUiThread {
+                        AlertDialog.Builder(this).setTitle("Provider API response")
+                            .setMessage(result.toString(2).take(3500)).setPositiveButton("OK", null).show()
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread { toast("Provider API: " + error.message) }
+                }
+            }.start()
+        }
+        button("SYNC THIS DEVICE ↔ CLOUD", card) {
+            Thread {
+                try {
+                    val endpoint = JarvisAiSettings.endpoint(this)
+                    val token = JarvisAiSettings.token(this)
+                    val remote = AssistantBackendClient.getSyncSnapshot(endpoint, token)
+                    val remoteAt = runCatching { java.time.Instant.parse(remote.optString("updated_at")).toEpochMilli() }.getOrDefault(0L)
+                    val localAt = store.lastModified()
+                    val remotePayload = remote.optJSONObject("payload")
+                    if (remotePayload != null && remoteAt > localAt) {
+                        store.importSnapshot(remotePayload)
+                        runOnUiThread { toast("Cloud का newer snapshot इस device पर sync हो गया।") }
+                    } else {
+                        val stamp = if (localAt > 0L) localAt else System.currentTimeMillis()
+                        val pushed = AssistantBackendClient.putSyncSnapshot(endpoint, token, store.exportSnapshot(), stamp)
+                        runOnUiThread { toast("Sync complete • " + pushed.optString("updated_at", "saved")) }
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread { toast("Cloud sync failed: " + error.message) }
+                }
+            }.start()
+        }
         pluginToken = edit("Paste access token only after connecting the provider")
         card.addView(pluginToken)
         button("SAVE ENCRYPTED TOKEN", card) {
@@ -385,7 +438,7 @@ class JarvisFeatureCenterActivity : Activity() {
                 .onFailure { toast("Valid title और HTTPS link डालें।") }
         }
         refreshWatchLater(card)
-        card.addView(label("OAuth sign-in, Spotify playback, Drive/Notion API operations, and phone↔PC last-write-wins sync are not active until provider app IDs/secrets and a persistent sync database are configured on the backend.", 11f, 0xffffd18a.toInt()))
+        card.addView(label("OAuth sign-in and provider API calls use server-side credentials. Configure the listed Render environment variables and run backend/SUPABASE_SCHEMA.sql in Supabase before connecting. Cloud sync uses last-write-wins timestamps; sensitive memories are excluded from sync.", 11f, 0xffffd18a.toInt()))
     }
 
     private fun refreshWatchLater(card: LinearLayout) {
