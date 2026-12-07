@@ -71,6 +71,33 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var listeningPulseActive = false
     private var listeningToneGenerator: ToneGenerator? = null
     private var voiceRecorder: JarvisVoiceRecorder? = null
+    private val focusMonitorTask = object : Runnable {
+        override fun run() {
+            if (stopped) return
+            val flags = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+            if (flags.getBoolean("focus_enabled", false) && voiceRecorder?.isRecording != true &&
+                !handlingWakeWord.get() && speechQueue.isEmpty()) {
+                runCatching {
+                    val store = JarvisFeatureStore(this@JarvisService)
+                    val controller = JarvisFocusController(this@JarvisService, store)
+                    val foreground = controller.foregroundPackage()
+                    if (foreground != null && foreground != packageName && controller.exceeded(foreground) && controller.shouldNudge()) {
+                        controller.recordNudge()
+                        val mode = JarvisPersonalityManager.mode(this@JarvisService)
+                        val line = when (mode) {
+                            JarvisPersonalityManager.FORMAL -> "आपका निर्धारित app time पूरा हो चुका है। कृपया अपने काम पर लौटें।"
+                            JarvisPersonalityManager.FUNNY -> "Boss, app ने आपका काफी समय ले लिया। अब असली mission पर लौटें?"
+                            JarvisPersonalityManager.SARCASTIC -> "Scrolling का quota पूरा हुआ। अब कुछ productive भी कर लें?"
+                            else -> "Boss, इस app की daily limit पूरी हो गई है। अब अपने जरूरी काम पर लौटें।"
+                        }
+                        speakThen(line) { restartWakeWordEngine(500) }
+                    }
+                }.onFailure { Log.w(TAG, "Focus monitor check failed", it) }
+            }
+            handler.postDelayed(this, 60_000L)
+        }
+    }
+
     private val listeningPulseTask = object : Runnable {
         override fun run() {
             if (!listeningPulseActive || stopped) return
@@ -163,6 +190,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         createNotificationChannel()
         startForegroundCompat()
         acquireWakeLock()
+        handler.postDelayed(focusMonitorTask, 60_000L)
 
         val voicePreferences = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
         val selectedEnginePackage = voicePreferences.getString(PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
@@ -2623,6 +2651,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopped = true
+        handler.removeCallbacks(focusMonitorTask)
         voiceRecorder?.stop()
         voiceRecorder = null
         speechQueue.clear()
