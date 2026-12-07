@@ -228,50 +228,76 @@ class MainActivity : Activity() {
         return scroll
     }
 
-    private fun homePage(): View = page(
-        "ENERGY CORE",
-        "Personal voice intelligence • Native local wake"
-    ) { body ->
+    private fun homePage(): View {
+        // Full-viewport cinematic core: no small framed card or heading block.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(Color.BLACK)
+        }
+        val body = column().apply {
+            setPadding(0, 0, 0, dp(18))
+            setBackgroundColor(Color.BLACK)
+        }
+        fun insetParams(top: Int = 0, bottom: Int = 0) =
+            LinearLayout.LayoutParams(-1, -2).apply {
+                leftMargin = dp(16); rightMargin = dp(16)
+                topMargin = dp(top); bottomMargin = dp(bottom)
+            }
+
         val hero = FrameLayout(this).apply {
-            background = rounded(Color.rgb(2, 5, 12), dp(24), Color.rgb(48, 68, 80), dp(1))
+            setBackgroundColor(Color.BLACK)
             clipChildren = true
             clipToPadding = true
         }
         orb = VoiceOrbView(this)
-        hero.addView(orb, FrameLayout.LayoutParams(-1, dp(448)))
+        hero.addView(orb, FrameLayout.LayoutParams(-1, -1))
 
         val voiceStatus = column().apply {
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(184, 3, 10, 20), dp(18), Color.argb(85, 255, 185, 72), dp(1))
-            setPadding(dp(14), dp(9), dp(14), dp(10))
+            background = rounded(Color.argb(178, 2, 5, 12), dp(16), Color.argb(90, 255, 173, 53), dp(1))
+            setPadding(dp(16), dp(8), dp(16), dp(9))
         }
-        voiceStatus.addView(pill("VOICE CORE"))
+        voiceStatus.addView(pill("J.A.R.V.I.S  •  VOICE CORE"))
         status = text("स्थिति: बंद", 16f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, dp(3))
+            setPadding(0, dp(6), 0, dp(2))
         }
         voiceStatus.addView(status)
-        detail = text("Microphone permission दें और Voice Core शुरू करें।", 12f, Color.rgb(192, 201, 216), false).apply {
+        detail = text("बोलिए — JARVIS सुन रहा है", 12f, Color.rgb(214, 207, 191), false).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), 0)
         }
         voiceStatus.addView(detail)
         hero.addView(
             voiceStatus,
             FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
-                setMargins(dp(12), 0, dp(12), dp(12))
+                setMargins(dp(18), 0, dp(18), dp(104))
             }
         )
-        body.addView(hero, LinearLayout.LayoutParams(-1, dp(470)))
 
         micButton = actionButton("START VOICE CORE", true) {
             if (serviceActive) stopJarvisService() else requestPermissionsAndStart()
         }
-        body.addView(micButton, matchParams().apply { topMargin = dp(9) })
+        hero.addView(
+            micButton,
+            FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM).apply {
+                setMargins(dp(18), 0, dp(18), dp(34))
+            }
+        )
+        body.addView(hero, LinearLayout.LayoutParams(-1, dp(560)))
+        hero.post {
+            val available = pageHost.height
+            if (available > 0) {
+                hero.layoutParams = hero.layoutParams.apply { height = available }
+                hero.requestLayout()
+            }
+        }
 
         val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setBackgroundColor(Color.rgb(3, 7, 14))
         }
         quick.addView(actionButton("🎙 MANUAL MIC", false) { startManualListening() },
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
@@ -279,14 +305,16 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
         quick.addView(actionButton("🔋 BACKGROUND", false) { requestBackgroundAllowance() },
             LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4) })
-        body.addView(quick, marginParams(top = 8, bottom = 10))
-        body.addView(sectionTitle("QUICK ACTIONS"))
-        body.addView(actionGrid())
-        body.addView(sectionTitle("DEVICE CONTROL SHORTCUTS"))
-        body.addView(powerActionsCard(), marginParams(bottom = 12))
-        body.addView(permissionSetupCard(), marginParams(bottom = 12))
+        body.addView(quick)
+        body.addView(sectionTitle("QUICK ACTIONS"), insetParams(top = 14))
+        body.addView(actionGrid(), insetParams())
+        body.addView(sectionTitle("DEVICE CONTROL SHORTCUTS"), insetParams(top = 14))
+        body.addView(powerActionsCard(), insetParams(bottom = 12))
+        body.addView(permissionSetupCard(), insetParams(bottom = 12))
         body.addView(text("Wake phrase: Jarvis • Hello Jarvis • Hi Jarvis • Wake up Jarvis", 11f, Color.rgb(125, 190, 174), false),
-            marginParams(top = 12))
+            insetParams(top = 12))
+        scroll.addView(body)
+        return scroll
     }
 
     private fun alarmPage(): View = page(
@@ -2071,7 +2099,7 @@ class MainActivity : Activity() {
             val cx = width / 2f
             val cy = height * 0.45f
             val density = resources.displayMetrics.density
-            val base = minOf(width * 0.47f, height * 0.39f)
+            val base = minOf(width * 0.49f, height * 0.43f)
             val speaking = mode == "SPEAKING"
             val listening = mode == "LISTENING"
             val thinking = mode == "THINKING"
