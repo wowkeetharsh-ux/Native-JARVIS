@@ -161,6 +161,20 @@ class JarvisFeatureCenterActivity : Activity() {
         toggle(card, "expenses_enabled", "Expense tracker ON", true)
         expenseInput = edit("200 rupaye chai pe")
         card.addView(expenseInput)
+        val budgetInput = edit("Monthly budget ₹ (optional)")
+        budgetInput.inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+        card.addView(budgetInput)
+        val categorySpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@JarvisFeatureCenterActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Food", "Fuel", "Travel", "Bills", "Other"))
+        }
+        card.addView(categorySpinner)
+        button("SAVE MONTHLY CATEGORY BUDGET", card) {
+            val rupees = budgetInput.text.toString().toDoubleOrNull()
+            if (rupees == null || rupees <= 0) toast("Valid monthly budget डालें।")
+            else store.setBudget(categorySpinner.selectedItem.toString(), (rupees * 100).toLong())
+            refreshExpenses()
+        }
         expenseSummary = label("", 14f, 0xffd6e7fa.toInt(), true)
         card.addView(expenseSummary)
         button("ADD EXPENSE", card) {
@@ -187,9 +201,22 @@ class JarvisFeatureCenterActivity : Activity() {
 
     private fun refreshExpenses() {
         val rows = store.expenses(limit = 30)
-        val total = store.expenseTotal() / 100.0
-        expenseSummary.text = "Total: ₹${"%.2f".format(Locale.US, total)}\n" +
-            rows.take(8).joinToString("\n") { "₹${"%.2f".format(Locale.US, it.amountPaise / 100.0)} • ${it.category} • ${it.note}" }
+        val monthStart = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val monthly = store.expenseTotal(monthStart) / 100.0
+        val allTime = store.expenseTotal() / 100.0
+        val budgetLines = listOf("Food", "Fuel", "Travel", "Bills", "Other").mapNotNull { category ->
+            val budget = store.budget(category)
+            if (budget <= 0L) null else {
+                val spent = store.expenseTotalForCategory(category, monthStart)
+                "$category budget: ₹${"%.2f".format(Locale.US, spent / 100.0)} / ₹${"%.2f".format(Locale.US, budget / 100.0)}"
+            }
+        }
+        expenseSummary.text = "This month: ₹${"%.2f".format(Locale.US, monthly)} • All time: ₹${"%.2f".format(Locale.US, allTime)}\\n" +
+            budgetLines.joinToString("\\n") + "\\n" +
+            rows.take(8).joinToString("\\n") { "₹${"%.2f".format(Locale.US, it.amountPaise / 100.0)} • ${it.category} • ${it.note}" }
     }
 
     private fun buildExpenseCsv(): String {
