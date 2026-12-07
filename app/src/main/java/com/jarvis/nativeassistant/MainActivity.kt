@@ -229,32 +229,45 @@ class MainActivity : Activity() {
     }
 
     private fun homePage(): View = page(
-        "COMMAND CENTER",
-        "Voice Core और रोज़ के quick commands एक ही जगह।"
+        "ENERGY CORE",
+        "Personal voice intelligence • Native local wake"
     ) { body ->
-        val hero = column().apply {
-            gravity = Gravity.CENTER
-            background = rounded(Color.rgb(15, 27, 49), dp(24), Color.rgb(31, 75, 105), dp(1))
-            setPadding(dp(14), dp(15), dp(14), dp(17))
+        val hero = FrameLayout(this).apply {
+            background = rounded(Color.rgb(2, 5, 12), dp(24), Color.rgb(48, 68, 80), dp(1))
+            clipChildren = true
+            clipToPadding = true
         }
         orb = VoiceOrbView(this)
-        hero.addView(orb, LinearLayout.LayoutParams(dp(205), dp(205)))
-        hero.addView(pill("VOICE CORE"))
+        hero.addView(orb, FrameLayout.LayoutParams(-1, dp(448)))
+
+        val voiceStatus = column().apply {
+            gravity = Gravity.CENTER
+            background = rounded(Color.argb(184, 3, 10, 20), dp(18), Color.argb(85, 255, 185, 72), dp(1))
+            setPadding(dp(14), dp(9), dp(14), dp(10))
+        }
+        voiceStatus.addView(pill("VOICE CORE"))
         status = text("स्थिति: बंद", 16f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(5))
+            setPadding(0, dp(7), 0, dp(3))
         }
-        hero.addView(status)
-        detail = text("Microphone permission दें और Voice Core शुरू करें।", 12f, Color.rgb(158, 177, 200), false).apply {
+        voiceStatus.addView(status)
+        detail = text("Microphone permission दें और Voice Core शुरू करें।", 12f, Color.rgb(192, 201, 216), false).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), dp(3))
+            setPadding(dp(8), 0, dp(8), 0)
         }
-        hero.addView(detail)
-        body.addView(hero)
+        voiceStatus.addView(detail)
+        hero.addView(
+            voiceStatus,
+            FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM).apply {
+                setMargins(dp(12), 0, dp(12), dp(12))
+            }
+        )
+        body.addView(hero, LinearLayout.LayoutParams(-1, dp(470)))
+
         micButton = actionButton("START VOICE CORE", true) {
             if (serviceActive) stopJarvisService() else requestPermissionsAndStart()
         }
-        body.addView(micButton, matchParams().apply { topMargin = dp(10) })
+        body.addView(micButton, matchParams().apply { topMargin = dp(9) })
 
         val quick = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2024,7 +2037,6 @@ class MainActivity : Activity() {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var mode = "IDLE"
         private var audioLevel = 0f
-        private val startedAtMs = System.currentTimeMillis()
 
         fun setListening(active: Boolean) {
             setVisualState(if (active) "LISTENING" else "IDLE", 0f)
@@ -2038,19 +2050,17 @@ class MainActivity : Activity() {
             invalidate()
         }
 
-        private fun drawGlow(canvas: Canvas, cx: Float, cy: Float, radius: Float, strength: Float) {
+        private fun radialGlow(
+            canvas: Canvas,
+            x: Float,
+            y: Float,
+            radius: Float,
+            colors: IntArray,
+            stops: FloatArray
+        ) {
             paint.style = Paint.Style.FILL
-            paint.shader = RadialGradient(
-                cx, cy, radius,
-                intArrayOf(
-                    Color.argb((100 * strength).toInt().coerceIn(0, 120), 255, 190, 65),
-                    Color.argb((48 * strength).toInt().coerceIn(0, 70), 255, 116, 18),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0f, 0.48f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(cx, cy, radius, paint)
+            paint.shader = RadialGradient(x, y, radius, colors, stops, Shader.TileMode.CLAMP)
+            canvas.drawCircle(x, y, radius, paint)
             paint.shader = null
         }
 
@@ -2058,130 +2068,168 @@ class MainActivity : Activity() {
             super.onDraw(canvas)
             if (width <= 0 || height <= 0) return
 
-            val now = (System.currentTimeMillis() - startedAtMs) / 1000f
             val cx = width / 2f
-            val cy = height / 2f
-            val base = minOf(width, height) * 0.27f
+            val cy = height * 0.45f
+            val density = resources.displayMetrics.density
+            val base = minOf(width * 0.47f, height * 0.39f)
             val speaking = mode == "SPEAKING"
             val listening = mode == "LISTENING"
             val thinking = mode == "THINKING"
 
-            // TTS audio callbacks provide synthesized-audio energy; use a soft organic
-            // pulse as a fallback on engines that do not emit audio chunks.
-            val syntheticSpeech = if (speaking) {
-                (0.16f + 0.30f * kotlin.math.abs(kotlin.math.sin(now * 9.1f)) +
-                    0.24f * kotlin.math.abs(kotlin.math.sin(now * 15.7f + 0.8f))).coerceIn(0f, 1f)
-            } else 0f
-            val reaction = when {
-                speaking -> maxOf(audioLevel, syntheticSpeech)
-                listening -> maxOf(audioLevel, 0.035f + 0.025f * kotlin.math.abs(kotlin.math.sin(now * 2.8f)))
-                thinking -> 0.13f + 0.06f * kotlin.math.abs(kotlin.math.sin(now * 3.5f))
-                else -> 0.025f + 0.018f * kotlin.math.abs(kotlin.math.sin(now * 1.15f))
-            }
-            val pulse = 1f + reaction * 0.19f + 0.025f * kotlin.math.sin(now * if (speaking) 17f else 3.2f)
-            val spinSpeed = when {
-                speaking -> 1.35f
-                listening -> -0.62f
-                thinking -> 0.32f
-                else -> 0.12f
-            }
-            val rotation = now * spinSpeed
-            val density = resources.displayMetrics.density
-            val shake = if (speaking || (listening && audioLevel > 0.18f)) reaction * base * 0.045f else 0f
-            val drawX = cx + kotlin.math.sin(now * 23f) * shake
-            val drawY = cy + kotlin.math.cos(now * 19f) * shake * 0.72f
+            // Keep the reactor still and photographic at rest. Only its light bloom
+            // responds to the live voice level; no fast spinning or bouncing geometry.
+            val response = when {
+                speaking || listening -> audioLevel
+                thinking -> 0.18f
+                else -> 0.035f
+            }.coerceIn(0f, 1f)
+            val pulse = 1f + response * 0.025f
+            val nucleusX = cx
+            val nucleusY = cy
 
-            drawGlow(canvas, drawX, drawY, base * 1.58f * pulse, if (speaking) 1.35f else if (listening) 1.05f else 0.72f)
+            radialGlow(
+                canvas, cx, cy, base * 1.65f,
+                intArrayOf(Color.argb(80, 255, 157, 33), Color.argb(34, 255, 117, 23), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.46f, 1f)
+            )
+            radialGlow(
+                canvas, cx, cy, base * 1.18f,
+                intArrayOf(Color.argb(68, 255, 190, 62), Color.argb(22, 255, 123, 30), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.52f, 1f)
+            )
 
-            // Three tilted orbit tracks, each rotating at a different angle.
-            for (layer in 0..2) {
-                canvas.save()
-                val direction = if (layer == 1) -1f else 1f
-                canvas.rotate(rotation * (42f + layer * 23f) * direction + layer * 47f, drawX, drawY)
-                paint.style = Paint.Style.STROKE
-                paint.strokeWidth = density * if (layer == 0) 1.5f else 1f
+            // Fine rays, like hot plasma filaments around a contained reactor.
+            paint.style = Paint.Style.STROKE
+            for (i in 0 until 40) {
+                val angle = i * (Math.PI.toFloat() * 2f / 40f)
+                val inner = base * (0.68f + ((i * 17) % 13) * 0.012f)
+                val outer = base * (1.05f + ((i * 29) % 17) * 0.026f)
+                paint.strokeWidth = density * if (i % 5 == 0) 1.25f else 0.55f
                 paint.color = Color.argb(
-                    if (speaking) 220 else if (listening) 190 else 125,
-                    255, if (layer == 1) 206 else 153, 52
+                    (65 + response * 80 + if (i % 5 == 0) 42 else 0).toInt().coerceIn(0, 190),
+                    255, if (i % 3 == 0) 221 else 164, 76
                 )
+                canvas.drawLine(
+                    nucleusX + kotlin.math.cos(angle) * inner,
+                    nucleusY + kotlin.math.sin(angle) * inner * 0.88f,
+                    nucleusX + kotlin.math.cos(angle) * outer,
+                    nucleusY + kotlin.math.sin(angle) * outer * 0.88f,
+                    paint
+                )
+            }
+
+            // A layered gyroscopic cage. The tracks are fixed at different inclinations,
+            // so it reads as depth rather than a set of flat rotating circles.
+            val ringAngles = floatArrayOf(-31f, 18f, 63f, 108f, 146f, 202f)
+            val ringWidths = floatArrayOf(1.8f, 1.15f, 0.85f, 1.2f, 0.7f, 1f)
+            for (i in ringAngles.indices) {
+                canvas.save()
+                canvas.rotate(ringAngles[i], nucleusX, nucleusY)
+                val scaleX = if (i % 2 == 0) 1f else 0.86f
+                val scaleY = when (i % 3) {
+                    0 -> 0.56f
+                    1 -> 0.72f
+                    else -> 0.42f
+                }
+                val rect = android.graphics.RectF(
+                    nucleusX - base * 0.98f * scaleX,
+                    nucleusY - base * scaleY,
+                    nucleusX + base * 0.98f * scaleX,
+                    nucleusY + base * scaleY
+                )
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = density * (ringWidths[i] + response * 0.18f)
+                paint.color = Color.argb(if (i % 2 == 0) 175 else 112, 255, if (i % 2 == 0) 190 else 139, 55)
+                canvas.drawOval(rect, paint)
+                paint.strokeWidth = density * 0.5f
+                paint.color = Color.argb(72, 255, 231, 153)
                 canvas.drawOval(
-                    drawX - base * (0.96f + layer * 0.07f),
-                    drawY - base * (0.48f + layer * 0.11f),
-                    drawX + base * (0.96f + layer * 0.07f),
-                    drawY + base * (0.48f + layer * 0.11f),
+                    rect.left + density * 3f,
+                    rect.top + density * 2f,
+                    rect.right - density * 3f,
+                    rect.bottom - density * 2f,
                     paint
                 )
                 canvas.restore()
             }
 
-            // Fine radial energy lines that stretch and vibrate with the voice.
-            paint.style = Paint.Style.STROKE
-            for (i in 0 until 18) {
-                val angle = rotation * 0.85f + i * (Math.PI.toFloat() * 2f / 18f)
-                val inner = base * (0.77f + 0.05f * kotlin.math.sin(now * 5f + i))
-                val outer = base * (1.20f + reaction * 0.30f + 0.07f * kotlin.math.sin(now * 7f + i * 1.7f))
-                paint.strokeWidth = density * if (i % 4 == 0) 1.4f else 0.7f
-                paint.color = Color.argb(
-                    (95 + reaction * 125).toInt().coerceIn(0, 220),
-                    255, if (i % 3 == 0) 220 else 160, 55
+            // Short arcs and orbital highlights create hot spots around the ring cage.
+            for (i in 0 until 10) {
+                canvas.save()
+                canvas.rotate(i * 36f - 13f, nucleusX, nucleusY)
+                paint.style = Paint.Style.STROKE
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = density * if (i % 3 == 0) 3.2f else 1.7f
+                paint.color = Color.argb(if (i % 3 == 0) 208 else 122, 255, 203, 94)
+                val arcRect = android.graphics.RectF(
+                    nucleusX - base * 0.91f,
+                    nucleusY - base * 0.49f,
+                    nucleusX + base * 0.91f,
+                    nucleusY + base * 0.49f
                 )
-                canvas.drawLine(
-                    drawX + kotlin.math.cos(angle) * inner,
-                    drawY + kotlin.math.sin(angle) * inner,
-                    drawX + kotlin.math.cos(angle) * outer,
-                    drawY + kotlin.math.sin(angle) * outer,
-                    paint
-                )
+                canvas.drawArc(arcRect, 204f, 38f + (i % 4) * 15f, false, paint)
+                canvas.restore()
             }
 
-            // Orbiting sparks and particles.
+            // Fine sparks at different apparent depths, fixed in the image and lit by the voice.
             paint.style = Paint.Style.FILL
-            for (i in 0 until 54) {
-                val angle = i * 2.39996f + rotation * (if (speaking) 1.4f else 0.55f)
-                val orbit = base * (1.08f + 0.30f * (0.5f + 0.5f * kotlin.math.sin(now * 2.2f + i * 1.91f)))
-                val x = drawX + kotlin.math.cos(angle) * orbit
-                val y = drawY + kotlin.math.sin(angle) * orbit
-                val flicker = 0.35f + 0.65f * kotlin.math.abs(kotlin.math.sin(now * 5.5f + i * 0.73f))
-                val alpha = ((75f + reaction * 150f) * flicker).toInt().coerceIn(0, 220)
-                paint.color = Color.argb(alpha, 255, if (i % 4 == 0) 235 else 170, 64)
-                val dot = density * (if (i % 7 == 0) 2f else 1f) * (0.7f + reaction * 0.8f)
-                canvas.drawCircle(x, y, dot, paint)
+            for (i in 0 until 150) {
+                val angle = i * 2.39996f
+                val depth = ((i * 37) % 100) / 100f
+                val radius = base * (0.98f + depth * 0.48f)
+                val x = cx + kotlin.math.cos(angle) * radius
+                val y = cy + kotlin.math.sin(angle) * radius * 0.83f
+                val alpha = (42 + depth * 78 + response * 55).toInt().coerceIn(0, 180)
+                paint.color = Color.argb(alpha, 255, if (i % 5 == 0) 235 else 185, 96)
+                val size = density * (if (i % 13 == 0) 2.1f else if (i % 4 == 0) 1.2f else 0.6f)
+                canvas.drawCircle(x, y, size, paint)
             }
 
-            // Dense inner rings and the bright energy nucleus.
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = density
-            paint.color = Color.argb(205, 255, 196, 66)
-            canvas.drawCircle(drawX, drawY, base * 0.82f * pulse, paint)
-            paint.color = Color.argb(175, 255, 131, 35)
-            canvas.drawCircle(drawX, drawY, base * 0.65f * pulse, paint)
-
-            val coreRadius = base * 0.38f * pulse
-            paint.style = Paint.Style.FILL
+            // Glowing center: layered orange corona, hot gold shell, near-white nucleus.
+            radialGlow(
+                canvas, cx, cy, base * 0.58f * pulse,
+                intArrayOf(Color.argb(90, 255, 129, 22), Color.argb(135, 255, 169, 48), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.58f, 1f)
+            )
+            val nucleusRadius = base * 0.29f * pulse
             paint.shader = RadialGradient(
-                drawX - coreRadius * 0.22f, drawY - coreRadius * 0.25f, coreRadius * 1.35f,
-                intArrayOf(Color.WHITE, Color.rgb(255, 238, 160), Color.rgb(255, 153, 36), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.28f, 0.67f, 1f),
+                cx - nucleusRadius * 0.22f,
+                cy - nucleusRadius * 0.28f,
+                nucleusRadius * 1.55f,
+                intArrayOf(
+                    Color.WHITE,
+                    Color.rgb(255, 245, 190),
+                    Color.rgb(255, 199, 73),
+                    Color.rgb(248, 111, 22),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.21f, 0.48f, 0.76f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(drawX, drawY, coreRadius * 1.35f, paint)
+            paint.style = Paint.Style.FILL
+            canvas.drawCircle(cx, cy, nucleusRadius * 1.55f, paint)
             paint.shader = null
-            paint.color = Color.argb(235, 255, 247, 205)
-            canvas.drawCircle(drawX, drawY, coreRadius * 0.18f, paint)
 
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density * 1.1f
+            paint.color = Color.argb(185, 255, 221, 128)
+            canvas.drawCircle(cx, cy, nucleusRadius * 0.93f, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.argb(235, 255, 255, 222)
+            canvas.drawCircle(cx - nucleusRadius * 0.04f, cy - nucleusRadius * 0.05f, nucleusRadius * 0.12f, paint)
+
+            // Status is subtle and kept clear of the center.
             paint.textAlign = Paint.Align.CENTER
-            paint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            paint.textSize = dp(8).toFloat()
-            paint.color = Color.rgb(255, 198, 84)
+            paint.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            paint.textSize = dp(9).toFloat()
+            paint.color = Color.argb(220, 255, 210, 125)
             val label = when (mode) {
                 "SPEAKING" -> "SPEAKING"
                 "LISTENING" -> "LISTENING"
                 "THINKING" -> "PROCESSING"
                 else -> "STANDBY"
             }
-            canvas.drawText(label, cx, cy + base * 1.62f, paint)
-
-            postInvalidateDelayed(if (mode == "IDLE") 100L else 32L)
+            canvas.drawText(label, cx, cy + base * 1.48f, paint)
         }
     }
 

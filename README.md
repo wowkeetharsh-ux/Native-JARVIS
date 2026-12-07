@@ -1,12 +1,12 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.13.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI, alarms, timers, once-only notifications, custom notification audio per app, and an animated voice-reactive Energy Core.
+**J.A.R.V.I.S 2.14.0** is a native Android Hindi/English voice assistant with local wake-word detection, Gemini AI, alarms, timers, once-only notifications, custom notification audio per app, and an animated voice-reactive Energy Core.
 
-## 2.13.0 — Reactive Energy Core
+## 2.14.0 — Full-screen Cinematic Energy Core
 
-- Home screen uses a larger amber energy core inspired by the supplied reference: rotating tilted orbit rings, radial rays, orbiting sparks, and a bright nucleus.
-- During listening, the core changes its pulse and shake in response to microphone RMS input.
-- During JARVIS speech, synthesized Android TTS PCM energy drives the core pulse; different rotation and motion styles distinguish listening, speaking, thinking, and standby.
+- Home screen now gives the golden energy core a tall, nearly full-width visual stage inspired by the supplied reference.
+- Layered gyroscope rings, fine plasma rays, dense sparks and a bright volumetric nucleus create a more photographic cinematic look.
+- Rapid spinning and bouncing are removed. Only subtle light bloom responds to microphone input and synthesized JARVIS TTS audio energy.
 - The core is drawn natively with Android Canvas; it is not a static screenshot or video.
 
 ## 2.11.0 — App Store and separate TTS control

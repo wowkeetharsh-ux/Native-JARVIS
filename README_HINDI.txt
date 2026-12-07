@@ -1,11 +1,10 @@
-J.A.R.V.I.S 2.13.0 — Reactive Energy Core + App Store
+J.A.R.V.I.S 2.14.0 — Full-screen Cinematic Energy Core + App Store
 
 नई Energy Core सुविधा:
-- Home screen पर screenshots जैसा amber गोल core, चमकता nucleus, घूमते orbit rings और बाहर orbit करते sparks दिखेंगे.
-- Voice Core सुनते समय microphone की RMS आवाज़ से core की pulse/shake बदलेगी.
-- JARVIS TTS बोलते समय synthesized PCM audio level से core react करेगा.
-- Listening, Speaking, Processing और Standby के अलग-अलग rotation/animation modes होंगे.
-- यह static image नहीं; Android Canvas से native animation है.
+- Home screen पर energy core छोटा icon नहीं, बल्कि लगभग पूरी चौड़ाई और अधिक ऊँचाई में दिखाई देगा.
+- Golden gyroscope rings, fine plasma rays, ज्यादा sparks और चमकता volumetric nucleus रहेंगे.
+- तेज spinning और bouncing हटाए गए हैं; microphone या JARVIS TTS की आवाज़ पर केवल बहुत हल्का glow बदलेगा.
+- Listening, Speaking और Processing के status अलग रहेंगे.
 
 पुरानी App Store सुविधा:
 - Settings में अब पूरी app list नहीं दिखाई जाएगी. वहाँ सिर्फ APP STORE का एक option होगा.
