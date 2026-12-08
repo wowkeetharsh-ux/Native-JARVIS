@@ -29,7 +29,7 @@ internal object AssistantIntentRouter {
             "good morning", "good evening", "thank you", "thanks",
             "who are you", "what is your name", "your name", "what can you do",
             "tum kaun ho", "aap kaun ho", "tumhara naam", "apna naam"
-        ).any { q.contains(it) }
+        ).any { JarvisTextTokenizer.containsPhrase(q, it) }
         if (greetingOrConversation) return Route(Kind.CONVERSATION, normalized = q)
 
         val answerCall = listOf(
@@ -39,9 +39,9 @@ internal object AssistantIntentRouter {
         ).any { q.contains(it) }
         if (answerCall) return Route(Kind.ANSWER_CALL, normalized = q)
 
-        val englishTorchMention = Regex("""\b(torch|torchlight|flashlight|flash light)\b""").containsMatchIn(q)
+        val englishTorchMention = listOf("torch", "torchlight", "flashlight", "flash light").any { JarvisTextTokenizer.containsPhrase(q, it) }
         val hindiTorchMention = listOf("टॉर्च", "टोर्च").any { q.contains(it) }
-        val explicitLightAction = q.contains("light") && listOf(
+        val explicitLightAction = JarvisTextTokenizer.containsPhrase(q, "light") && listOf(
             "turn on", "switch on", "light on", "turn off", "switch off", "light off",
             "chalu", "jala", "band", "bujha", "चालू", "जलाओ", "जला", "बंद", "बुझा", "ऑफ", "ऑन"
         ).any { q.contains(it) }
@@ -54,8 +54,8 @@ internal object AssistantIntentRouter {
         if (casualConversation) return Route(Kind.CONVERSATION, normalized = q)
         if (questionCue && !explicitLightAction && (englishTorchMention || hindiTorchMention)) return Route(Kind.QUESTION, normalized = q)
         if (englishTorchMention || hindiTorchMention || explicitLightAction || impliesTorch) {
-            val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { q.contains(it) }
-            val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any { q.contains(it) }
+            val off = listOf("turn off", "switch off", "light off", "torch off", "band", "bujha", "बंद", "बुझा", "ऑफ").any { JarvisTextTokenizer.containsPhrase(q, it) }
+            val on = listOf("turn on", "switch on", "light on", "torch on", "chalu", "jala", "चालू", "जलाओ", "जला", "ऑन").any { JarvisTextTokenizer.containsPhrase(q, it) }
             return when {
                 off -> Route(Kind.FLASHLIGHT_OFF, normalized = q)
                 on || impliesTorch -> Route(Kind.FLASHLIGHT_ON, normalized = q)
@@ -128,7 +128,7 @@ internal object AssistantIntentRouter {
         }
 
         val app = detectApp(q)
-        val hasOpenVerb = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) || listOf("खोल", "ओपन", "kholo", "khol", "chalao", "चला दो", "चला").any { q.contains(it) }
+        val hasOpenVerb = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) || listOf("खोल", "ओपन", "kholo", "khol", "chalao", "चला दो", "चला").any { JarvisTextTokenizer.containsPhrase(q, it) }
         if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
         if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
 
@@ -146,7 +146,7 @@ internal object AssistantIntentRouter {
         }
 
         val question = q.contains("?") ||
-            listOf("who ", "what ", "why ", "when ", "where ", "how ", "which ", "tell me", "explain ", "kya ", "kaun ", "kyun ", "kab ", "kahan ", "kaise ", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any { q.contains(it) }
+            listOf("who", "what", "why", "when", "where", "how", "which", "tell me", "explain", "kya", "kaun", "kyun", "kab", "kahan", "kaise", "batao", "बताओ", "कौन", "क्या", "क्यों", "कैसे", "कहाँ", "कब").any { JarvisTextTokenizer.containsPhrase(q, it) }
         return if (question) Route(Kind.QUESTION, normalized = q) else Route(Kind.CONVERSATION, normalized = q)
     }
 
@@ -184,7 +184,7 @@ internal object AssistantIntentRouter {
     private fun looksLikeMath(q: String): Boolean = VoiceMathEngine.isMathRequest(q)
 
     private fun isStop(q: String): Boolean =
-        listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any { q.contains(it) }
+        listOf("stop listening", "stop jarvis", "shutdown jarvis", "बंद हो जाओ", "बंद हो जा", "जार्विस बंद", "jarvis band", "jarvis stop").any { JarvisTextTokenizer.containsPhrase(q, it) }
 
     private fun normalize(value: String): String {
         return Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFC)

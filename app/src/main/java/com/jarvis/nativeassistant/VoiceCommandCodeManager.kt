@@ -1,17 +1,23 @@
 package com.jarvis.nativeassistant
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.Normalizer
 import java.util.Locale
 
-/** Voice-triggered numeric macros. Only the explicitly configured start code is recognized. */
+/** Numeric voice macros with a strict allow-list of built-in actions. */
 internal object VoiceCommandCodeManager {
     private const val PREFS = "jarvis_profile"
     private const val START_RECORDING_CODE = "voice_code_start_recording"
+    private const val MACRO_LIST = "voice_command_macros_v2"
+    private const val MAX_MACROS = 12
+
+    data class VoiceMacro(val code: String, val label: String, val action: String, val target: String)
 
     fun startRecordingCode(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(START_RECORDING_CODE, "112").orEmpty()
+            .getString(START_RECORDING_CODE, "").orEmpty()
 
     fun saveStartRecordingCode(context: Context, code: String): Boolean {
         val clean = code.filter(Char::isDigit)
@@ -25,6 +31,66 @@ internal object VoiceCommandCodeManager {
         val configured = startRecordingCode(context)
         val heard = spokenCodeToDigits(spoken)
         return configured.isNotBlank() && heard == configured
+    }
+
+    fun macros(context: Context): List<VoiceMacro> {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(MACRO_LIST, "[]").orEmpty()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { i ->
+                val item = array.optJSONObject(i) ?: return@mapNotNull null
+                val macro = VoiceMacro(
+                    item.optString("code"),
+                    item.optString("label"),
+                    item.optString("action"),
+                    item.optString("target")
+                )
+                macro.takeIf { isValidMacro(it.code, it.label, it.action, it.target) }
+            }.distinctBy { it.code }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveMacro(context: Context, code: String, label: String, action: String, target: String): Boolean {
+        val macro = VoiceMacro(code.filter(Char::isDigit), label.trim().take(50), action, target.trim().take(180))
+        if (!isValidMacro(macro.code, macro.label, macro.action, macro.target)) return false
+        val current = macros(context).toMutableList()
+        if (current.any { it.code == macro.code }) return false
+        if (current.size >= MAX_MACROS) return false
+        current.add(macro)
+        val array = JSONArray()
+        current.forEach { array.put(JSONObject()
+            .put("code", it.code).put("label", it.label).put("action", it.action).put("target", it.target)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(MACRO_LIST, array.toString()).apply()
+        return true
+    }
+
+    fun removeMacro(context: Context, code: String): Boolean {
+        val remaining = macros(context).filterNot { it.code == code }
+        if (remaining.size == macros(context).size) return false
+        val array = JSONArray()
+        remaining.forEach { array.put(JSONObject()
+            .put("code", it.code).put("label", it.label).put("action", it.action).put("target", it.target)) }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(MACRO_LIST, array.toString()).apply()
+        return true
+    }
+
+    fun matchingMacro(context: Context, spoken: String): VoiceMacro? {
+        val code = spokenCodeToDigits(spoken)
+        return macros(context).firstOrNull { it.code == code }
+    }
+
+    fun isValidMacro(code: String, label: String, action: String, target: String): Boolean {
+        if (!code.matches(Regex("""\d{2,8}""")) || label.isBlank()) return false
+        return when (action) {
+            "start_recording" -> target.isBlank()
+            "call_number" -> {
+                val digits = target.filter(Char::isDigit)
+                digits.length in 7..15 && (target.startsWith("+") || target.all { it.isDigit() || it.isWhitespace() || it == '-' })
+            }
+            "open_app" -> target.isNotBlank() && target.length <= 80
+            else -> false
+        }
     }
 
     internal fun spokenCodeToDigits(spoken: String): String {

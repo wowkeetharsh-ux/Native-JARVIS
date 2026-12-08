@@ -4,7 +4,20 @@ package com.jarvis.nativeassistant
 internal object JarvisExpenseParser {
     data class ParsedExpense(val amountPaise: Long, val category: String, val note: String)
 
+    fun isExplicitExpenseCommand(text: String): Boolean {
+        val value = text.trim().lowercase()
+        if (Regex("""\b(remind|reminder|alarm|timer|minutes?|mins?|hours?)\b|रिमाइंडर|याद दिलाना|अलार्म|टाइमर""")
+                .containsMatchIn(value)
+        ) return false
+        return value.contains("₹") ||
+            Regex("""(?<![\p{L}\p{N}])(?:rs\.?|inr|rupees?|rupaye|rupiya|रुपये|रुपया|रुपए|रु\.?)(?![\p{L}\p{N}])""")
+                .containsMatchIn(value) ||
+            Regex("""(?<![\p{L}\p{M}\p{N}])(?:kharch|expense|खर्च)(?![\p{L}\p{M}\p{N}])""")
+                .containsMatchIn(value)
+    }
+
     fun parse(text: String): ParsedExpense? {
+        if (!isExplicitExpenseCommand(text)) return null
         val clean = text.trim()
         val amountMatch = Regex("(?:₹\\s*)?(\\d+(?:[.,]\\d{1,2})?)\\s*(?:rs\\.?|rupees?|रुपये|रुपया|रु\\.?|bucks)?", RegexOption.IGNORE_CASE)
             .find(clean) ?: return null

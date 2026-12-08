@@ -48,6 +48,12 @@ class AssistantIntentRouterTest {
         assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("who are you").kind)
     }
 
+    @Test fun substringWordsDoNotTriggerLightOrBandActions() {
+        assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("flight information").kind)
+        assertEquals(AssistantIntentRouter.Kind.CONVERSATION, AssistantIntentRouter.classify("my husband likes music").kind)
+        assertEquals(AssistantIntentRouter.Kind.QUESTION, AssistantIntentRouter.classify("which machine is used in China?").kind)
+    }
+
     @Test fun routesBluetoothToggleRequests() {
         assertEquals("bluetooth_on", AssistantIntentRouter.classify("Bluetooth on karo").target)
         assertEquals("bluetooth_off", AssistantIntentRouter.classify("Bluetooth band karo").target)
