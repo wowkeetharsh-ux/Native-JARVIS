@@ -1,7 +1,7 @@
 package com.jarvis.nativeassistant
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.*
+import org.junit.Assert.*
 import org.junit.Test
 
 class JarvisExpenseParserTest {
