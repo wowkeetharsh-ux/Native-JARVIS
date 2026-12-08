@@ -21,7 +21,7 @@ internal object VoiceCommandCodeManager {
 
     fun saveStartRecordingCode(context: Context, code: String): Boolean {
         val clean = code.filter(Char::isDigit)
-        if (clean.length !in 2..8) return false
+        if (clean.length !in 2..8 || macros(context).any { it.code == clean }) return false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(START_RECORDING_CODE, clean).apply()
         return true
@@ -54,6 +54,7 @@ internal object VoiceCommandCodeManager {
     fun saveMacro(context: Context, code: String, label: String, action: String, target: String): Boolean {
         val macro = VoiceMacro(code.filter(Char::isDigit), label.trim().take(50), action, target.trim().take(180))
         if (!isValidMacro(macro.code, macro.label, macro.action, macro.target)) return false
+        if (startRecordingCode(context) == macro.code) return false
         val current = macros(context).toMutableList()
         if (current.any { it.code == macro.code }) return false
         if (current.size >= MAX_MACROS) return false

@@ -128,7 +128,7 @@ internal object AssistantIntentRouter {
         }
 
         val app = detectApp(q)
-        val hasOpenVerb = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) || listOf("खोल", "ओपन", "kholo", "khol", "chalao", "चला दो", "चला").any { JarvisTextTokenizer.containsPhrase(q, it) }
+        val hasOpenVerb = Regex("\\b(open|launch|start)\\b").containsMatchIn(q) || listOf("खोल", "खोलो", "ओपन", "kholo", "khol", "chalao", "चला दो", "चला").any { JarvisTextTokenizer.containsPhrase(q, it) }
         if (app.isNotBlank() && hasOpenVerb) return Route(Kind.OPEN_APP, app, q)
         if (q.contains("camera") || q.contains("कैमरा")) return Route(Kind.CAMERA, normalized = q)
 

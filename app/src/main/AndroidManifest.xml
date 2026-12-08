@@ -48,6 +48,7 @@
         android:label="J.A.R.V.I.S"
         android:allowBackup="false"
         android:supportsRtl="true">
+        <activity android:name=".VoiceCodeRecordingActivity" android:exported="false" />
         <activity android:name=".JarvisFeatureCenterActivity" android:exported="false" />
         <activity android:name=".JarvisScreenUnderstandingActivity" android:exported="false" />
 

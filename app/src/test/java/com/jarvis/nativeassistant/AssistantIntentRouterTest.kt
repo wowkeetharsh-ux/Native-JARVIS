@@ -18,6 +18,7 @@ class AssistantIntentRouterTest {
     @Test fun recognizesKnownAndUnknownAppLaunchRequests() {
         assertEquals("whatsapp", AssistantIntentRouter.classify("Open WhatsApp").target)
         assertEquals(AssistantIntentRouter.Kind.OPEN_APP, AssistantIntentRouter.classify("WhatsApp खोलो").kind)
+        assertEquals(AssistantIntentRouter.Kind.UNKNOWN_ACTION, AssistantIntentRouter.classify("Netflix kholo").kind)
         val spotify = AssistantIntentRouter.classify("please open Spotify")
         assertEquals(AssistantIntentRouter.Kind.UNKNOWN_ACTION, spotify.kind)
         assertEquals("spotify", spotify.target)

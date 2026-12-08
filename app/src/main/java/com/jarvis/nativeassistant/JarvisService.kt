@@ -967,6 +967,49 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (message.isBlank()) return null
         return phone to message
     }
+    private fun handleVoiceCodeConfirmation(rawText: String, query: String): Boolean {
+        val prefs = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
+        val action = prefs.getString("action", null) ?: return false
+        if (System.currentTimeMillis() > prefs.getLong("expires", 0L)) {
+            prefs.edit().clear().apply()
+            return false
+        }
+        val yes = setOf("yes", "हाँ", "हां", "जी हाँ", "जी हां", "confirm", "पुष्टि")
+        val no = setOf("no", "नहीं", "नही", "cancel", "रद्द")
+        if (query !in yes && query !in no) {
+            prefs.edit().clear().apply()
+            return false
+        }
+        val target = prefs.getString("target", "").orEmpty()
+        val label = prefs.getString("label", "Voice command").orEmpty()
+        prefs.edit().clear().apply()
+        if (query in no) {
+            speakThen("ठीक है, command cancel कर दी।") { restartWakeWordEngine(450) }
+            return true
+        }
+        val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+        if (keyguard?.isKeyguardLocked == true) {
+            speakThen("Device unlock करें। सुरक्षा के लिए यह action नहीं चलाया।") { restartWakeWordEngine(450) }
+            return true
+        }
+        when (action) {
+            "call_number" -> {
+                val digits = target.filter(Char::isDigit)
+                if (digits.length !in 7..15 || PhoneNumberUtils.isEmergencyNumber(digits)) {
+                    speakThen("यह number call के लिए सुरक्षित नहीं है।") { restartWakeWordEngine(450) }
+                } else {
+                    val intent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", target, null))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val opened = launchOrNotify("JARVIS • Call review", "Review ${label} and press Call", intent)
+                    speakThen(if (opened) "Dialer खुल गया है। Number जाँचकर Call खुद दबाएँ।"
+                        else "Call review खोलने के लिए JARVIS notification टैप करें।") { restartWakeWordEngine(500) }
+                }
+            }
+            "start_recording" -> startVoiceRecording()
+        }
+        return true
+    }
+
     private fun startVoiceRecording() {
         if (voiceRecorder?.isRecording == true) {
             sendStatus("स्थिति: Recording पहले से चालू है", "इसे रोकने के लिए JARVIS notification में Stop recording दबाएँ।")
@@ -1872,6 +1915,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        if (handleVoiceCodeConfirmation(text, query)) return
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
         val featureStore = JarvisFeatureStore(this)
         if (handleScreenAutomationCommand(text, query)) return
@@ -2055,8 +2099,37 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 return
             }
         }
+        VoiceCommandCodeManager.matchingMacro(this, text)?.let { macro ->
+            when (macro.action) {
+                "call_number", "start_recording" -> {
+                    val p = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
+                    p.edit().putString("action", macro.action).putString("target", macro.target)
+                        .putString("label", macro.label).putLong("expires", System.currentTimeMillis() + 15_000L).apply()
+                    speakThen(
+                        if (macro.action == "call_number") "${macro.label}: ${macro.target} पर call करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
+                        else "${macro.label} शुरू करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
+                    ) { restartWakeWordEngine(450) }
+                }
+                "open_app" -> {
+                    val launch = packageManager.getLaunchIntentForPackage(macro.target.trim())
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        val opened = launchOrNotify("JARVIS • ${macro.label}", "Tap to open ${macro.label}", launch)
+                        speakThen(if (opened) "${macro.label} खोल रहा हूँ।" else "${macro.label} खोलने के लिए notification टैप करें।") {
+                            restartWakeWordEngine(450)
+                        }
+                    } else speakThen("यह app इस device में install नहीं है।") { restartWakeWordEngine(450) }
+                }
+            }
+            return
+        }
         if (VoiceCommandCodeManager.matchesStartRecordingCode(this, text)) {
-            startVoiceRecording()
+            val p = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
+            p.edit().putString("action", "start_recording").putString("target", "")
+                .putString("label", "Audio recording").putLong("expires", System.currentTimeMillis() + 15_000L).apply()
+            speakThen("Recording शुरू करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।") {
+                restartWakeWordEngine(450)
+            }
             return
         }
         if (listOf("end conversation", "stop conversation", "conversation stop", "बातचीत बंद", "कन्वर्सेशन बंद", "बात खत्म")

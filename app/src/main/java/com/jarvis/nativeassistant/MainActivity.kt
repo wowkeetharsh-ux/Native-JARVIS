@@ -463,6 +463,12 @@ class MainActivity : Activity() {
             "Recording के दौरान PocketSphinx mic छोड़ देगा। हर 5 मिनट में audio file Music/JARVIS Recordings में सेव होगी। Android का mic indicator और ongoing notification चालू रहेंगे। Recording रोकने के लिए notification में Stop recording दबाएँ।",
             11f, Color.rgb(205, 172, 122), false
         ), marginParams(top = 10))
+        box.addView(actionButton("MANAGE EXTRA VOICE CODES  +", true) {
+            startActivity(Intent(this@MainActivity, VoiceCodeRecordingActivity::class.java))
+        }, marginParams(top = 10))
+        box.addView(actionButton("OPEN RECORDING LIBRARY  ▶", false) {
+            startActivity(Intent(this@MainActivity, VoiceCodeRecordingActivity::class.java).putExtra("show_recordings", true))
+        }, marginParams(top = 8))
         box.addView(actionButton("STOP RECORDING", false) {
             startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_STOP_RECORDING))
         }, marginParams(top = 9))
