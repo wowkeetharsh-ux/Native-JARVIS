@@ -3,6 +3,7 @@ package com.jarvis.nativeassistant
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.app.KeyguardManager
 import android.graphics.Rect
 import android.os.Bundle
 import android.provider.Settings
@@ -30,6 +31,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
     }
 
     private fun clickByLabel(rawLabel: String): String {
+        if (isDeviceLocked()) return "Screen पर click करने से पहले device unlock करें।"
         val expected = normalize(rawLabel)
         if (expected.isBlank()) return "किस बटन या विकल्प पर क्लिक करना है, उसका नाम बोलें।"
         val root = runCatching { rootInActiveWindow }.getOrNull()
@@ -77,6 +79,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
     }
 
     private fun typeIntoFocusedField(value: String): String {
+        if (isDeviceLocked()) return "Screen पर text डालने से पहले device unlock करें।"
         if (value.isBlank()) return "क्या text लिखना है?"
         val root = runCatching { rootInActiveWindow }.getOrNull()
             ?: return "Active screen उपलब्ध नहीं है।"
@@ -84,14 +87,29 @@ class JarvisScreenAutomationService : AccessibilityService() {
             ?.takeIf { it.isEditable && it.isEnabled }
         val target = focused ?: findEditable(root, 0)
         if (target == null) return "पहले जिस text field में लिखना है, उसे tap करके focus करें।"
+        val nodeLabel = (target.text?.toString().orEmpty() + " " + target.contentDescription?.toString().orEmpty()).lowercase(Locale.ROOT)
+        if (target.isPassword || Regex("""\b(otp|one time password|password|passcode|pin|cvv|security code)\b|ओटीपी|पासवर्ड|पिन|सीवीवी""")
+                .containsMatchIn(nodeLabel)
+        ) return "OTP, password, PIN और CVV वाले fields में JARVIS text नहीं डालेगा।"
+        val existing = target.text?.toString().orEmpty()
+        val start = target.textSelectionStart.takeIf { it >= 0 } ?: existing.length
+        val end = target.textSelectionEnd.takeIf { it >= 0 } ?: start
+        val safeStart = start.coerceIn(0, existing.length)
+        val safeEnd = end.coerceIn(safeStart, existing.length)
+        val updated = existing.substring(0, safeStart) + value + existing.substring(safeEnd)
         val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
         }
-        return if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            "Focused text field में text भर दिया।"
-        } else {
-            "इस text field में Android ने text entry स्वीकार नहीं की।"
+        if (!target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
+            return "इस text field में Android ने text entry स्वीकार नहीं की।"
         }
+        val newCursor = safeStart + value.length
+        val selection = Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, newCursor)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, newCursor)
+        }
+        target.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selection)
+        return "Focused text field में cursor पर text जोड़ दिया।"
     }
 
     private fun visibleElements(): String {
@@ -106,6 +124,9 @@ class JarvisScreenAutomationService : AccessibilityService() {
             "Screen पर दिख रहे labels: " + labels.joinToString("। ")
         }
     }
+
+    private fun isDeviceLocked(): Boolean =
+        (getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceLocked == true
 
     private fun globalBack(): String {
         return if (performGlobalAction(GLOBAL_ACTION_BACK)) "एक step वापस चला गया।"
@@ -165,10 +186,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
         return null
     }
 
-    private fun normalize(value: String): String = value.lowercase(Locale.ROOT)
-        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private fun normalize(value: String): String = JarvisTextTokenizer.normalize(value)
 
     companion object {
         @Volatile private var activeService: JarvisScreenAutomationService? = null

@@ -9,7 +9,7 @@ import org.json.JSONObject
 
 /** Private, on-device storage for long-term memories, expenses, documents and focus rules. */
 internal class JarvisFeatureStore(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "jarvis_features.db", null, 1) {
+    SQLiteOpenHelper(context.applicationContext, "jarvis_features.db", null, 2) {
     private val appContext = context.applicationContext
     private fun touch() { appContext.getSharedPreferences("jarvis_sync_state", Context.MODE_PRIVATE).edit().putLong("local_modified_at", System.currentTimeMillis()).apply() }
     fun lastModified(): Long = appContext.getSharedPreferences("jarvis_sync_state", Context.MODE_PRIVATE).getLong("local_modified_at", 0L)
@@ -24,7 +24,34 @@ internal class JarvisFeatureStore(context: Context) :
         db.execSQL("CREATE TABLE budgets (category TEXT PRIMARY KEY, amount_paise INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            db.rawQuery("SELECT id, text FROM memories", null).use { cursor ->
+                val updates = mutableListOf<Pair<Long, String>>()
+                while (cursor.moveToNext()) {
+                    val value = cursor.getString(1).orEmpty()
+                    if (!JarvisDataCipher.isEncrypted(value)) {
+                        updates += cursor.getLong(0) to JarvisDataCipher.encrypt(appContext, value)
+                    }
+                }
+                updates.forEach { (id, value) ->
+                    db.update("memories", ContentValues().apply { put("text", value) }, "id=?", arrayOf(id.toString()))
+                }
+            }
+            db.rawQuery("SELECT id, content FROM documents", null).use { cursor ->
+                val updates = mutableListOf<Pair<Long, String>>()
+                while (cursor.moveToNext()) {
+                    val value = cursor.getString(1).orEmpty()
+                    if (!JarvisDataCipher.isEncrypted(value)) {
+                        updates += cursor.getLong(0) to JarvisDataCipher.encrypt(appContext, value)
+                    }
+                }
+                updates.forEach { (id, value) ->
+                    db.update("documents", ContentValues().apply { put("content", value) }, "id=?", arrayOf(id.toString()))
+                }
+            }
+        }
+    }
 
     data class Memory(val id: Long, val text: String, val sensitive: Boolean, val createdAt: Long, val reminderAt: Long)
     data class Expense(val id: Long, val amountPaise: Long, val category: String, val note: String, val createdAt: Long)
@@ -35,7 +62,7 @@ internal class JarvisFeatureStore(context: Context) :
         val clean = text.trim().take(4000)
         require(clean.isNotBlank())
         val id = writableDatabase.insertOrThrow("memories", null, ContentValues().apply {
-            put("text", clean); put("sensitive", if (sensitive) 1 else 0)
+            put("text", JarvisDataCipher.encrypt(appContext, clean)); put("sensitive", if (sensitive) 1 else 0)
             put("created_at", System.currentTimeMillis()); put("reminder_at", reminderAt)
         })
         touch(); return id
@@ -45,7 +72,7 @@ internal class JarvisFeatureStore(context: Context) :
         val result = mutableListOf<Memory>()
         val where = if (includeSensitive) null else "sensitive=0"
         readableDatabase.query("memories", null, where, null, null, null, "created_at DESC").use { c ->
-            while (c.moveToNext()) result += Memory(c.getLong(0), c.getString(1), c.getInt(2) != 0, c.getLong(3), c.getLong(4))
+            while (c.moveToNext()) result += Memory(c.getLong(0), JarvisDataCipher.decrypt(appContext, c.getString(1)), c.getInt(2) != 0, c.getLong(3), c.getLong(4))
         }
         return result
     }
@@ -53,7 +80,7 @@ internal class JarvisFeatureStore(context: Context) :
     fun editMemory(id: Long, text: String): Boolean {
         val clean = text.trim().take(4000)
         require(clean.isNotBlank())
-        val changed = writableDatabase.update("memories", ContentValues().apply { put("text", clean) }, "id=?", arrayOf(id.toString())) > 0
+        val changed = writableDatabase.update("memories", ContentValues().apply { put("text", JarvisDataCipher.encrypt(appContext, clean)) }, "id=?", arrayOf(id.toString())) > 0
         if (changed) touch(); return changed
     }
 
@@ -63,9 +90,9 @@ internal class JarvisFeatureStore(context: Context) :
     }
 
     fun memoryContext(query: String, maxItems: Int = 8): String {
-        val words = query.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
+        val words = JarvisTextTokenizer.tokens(query).filter { it.length > 2 }.toSet()
         return memories(false).map { memory ->
-            val body = memory.text.lowercase()
+            val body = JarvisTextTokenizer.normalize(memory.text)
             val score = if (words.isEmpty()) 0 else words.count { body.contains(it) }
             memory to score
         }.filter { it.second > 0 || words.isEmpty() }
@@ -130,7 +157,7 @@ internal class JarvisFeatureStore(context: Context) :
         }
         val values = ContentValues().apply {
             put("title", title.take(180)); put("source_uri", sourceUri)
-            put("content", clean); put("indexed_at", System.currentTimeMillis())
+            put("content", JarvisDataCipher.encrypt(appContext, clean)); put("indexed_at", System.currentTimeMillis())
         }
         return if (existing > 0) {
             writableDatabase.update("documents", values, "id=?", arrayOf(existing.toString()))
@@ -141,7 +168,7 @@ internal class JarvisFeatureStore(context: Context) :
     fun documents(): List<Document> {
         val result = mutableListOf<Document>()
         readableDatabase.query("documents", null, null, null, null, null, "indexed_at DESC").use { c ->
-            while (c.moveToNext()) result += Document(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4))
+            while (c.moveToNext()) result += Document(c.getLong(0), c.getString(1), c.getString(2), JarvisDataCipher.decrypt(appContext, c.getString(3)), c.getLong(4))
         }
         return result
     }
@@ -152,7 +179,7 @@ internal class JarvisFeatureStore(context: Context) :
     }
 
     fun searchDocuments(question: String, maxChunks: Int = 5): List<Pair<Document, String>> {
-        val words = question.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 2 }.toSet()
+        val words = JarvisTextTokenizer.tokens(question).filter { it.length > 2 }.toSet()
         if (words.isEmpty()) return emptyList()
         return documents().flatMap { document ->
             document.content.split(Regex("(?<=[.!?।])\\s+|\\n+"))
@@ -171,16 +198,16 @@ internal class JarvisFeatureStore(context: Context) :
     fun exportSnapshot(): JSONObject {
         val payload = JSONObject()
         payload.put("memories", JSONArray().apply {
-            memories(false).take(100).forEach { put(JSONObject().put("text", it.text).put("createdAt", it.createdAt)) }
+            memories(false).forEach { put(JSONObject().put("text", it.text).put("createdAt", it.createdAt)) }
         })
         payload.put("expenses", JSONArray().apply {
             expenses(limit = 1000).forEach { put(JSONObject().put("amountPaise", it.amountPaise).put("category", it.category).put("note", it.note).put("createdAt", it.createdAt)) }
         })
         payload.put("documents", JSONArray().apply {
-            documents().take(20).forEach { put(JSONObject().put("title", it.title).put("sourceUri", it.sourceUri).put("content", it.content.take(50000)).put("indexedAt", it.indexedAt)) }
+            documents().forEach { put(JSONObject().put("title", it.title).put("sourceUri", it.sourceUri).put("content", it.content).put("indexedAt", it.indexedAt)) }
         })
         payload.put("watchLater", JSONArray().apply {
-            watchLater().take(100).forEach { put(JSONObject().put("title", it.title).put("url", it.url).put("createdAt", it.createdAt)) }
+            watchLater().forEach { put(JSONObject().put("title", it.title).put("url", it.url).put("createdAt", it.createdAt)) }
         })
         payload.put("focusRules", JSONArray().apply {
             focusRules().forEach { put(JSONObject().put("packageName", it.packageName).put("dailyLimitMinutes", it.dailyLimitMinutes).put("enabled", it.enabled)) }
@@ -194,59 +221,82 @@ internal class JarvisFeatureStore(context: Context) :
         return payload
     }
 
-    /** Replaces syncable data only; sensitive memories are deliberately excluded. */
+    /** Merges a sync snapshot without deleting local records or local-only sensitive memories. */
     fun importSnapshot(payload: JSONObject) {
         val db = writableDatabase
-        val localSensitiveMemories = memories(includeSensitive = true).filter { it.sensitive }
         db.beginTransaction()
         try {
-            listOf("memories", "expenses", "documents", "watch_later", "focus_rules", "budgets").forEach { db.delete(it, null, null) }
-            localSensitiveMemories.forEach { memory ->
-                db.insert("memories", null, ContentValues().apply {
-                    put("text", memory.text); put("sensitive", 1)
-                    put("created_at", memory.createdAt); put("reminder_at", memory.reminderAt)
-                })
-            }
             val memories = payload.optJSONArray("memories") ?: JSONArray()
             for (i in 0 until memories.length()) memories.optJSONObject(i)?.let { item ->
-                db.insert("memories", null, ContentValues().apply {
-                    put("text", item.optString("text").take(4000)); put("sensitive", 0)
-                    put("created_at", item.optLong("createdAt", System.currentTimeMillis())); put("reminder_at", 0)
-                })
+                val text = item.optString("text").trim().take(4000)
+                val createdAt = item.optLong("createdAt", System.currentTimeMillis())
+                if (text.isNotBlank()) {
+                    val exists = db.query("memories", arrayOf("id"), "text=? AND created_at=?",
+                        arrayOf(JarvisDataCipher.encrypt(appContext, text), createdAt.toString()), null, null, null).use { it.moveToFirst() }
+                    if (!exists) db.insert("memories", null, ContentValues().apply {
+                        put("text", JarvisDataCipher.encrypt(appContext, text)); put("sensitive", 0)
+                        put("created_at", createdAt); put("reminder_at", 0)
+                    })
+                }
             }
+
             val expenses = payload.optJSONArray("expenses") ?: JSONArray()
             for (i in 0 until expenses.length()) expenses.optJSONObject(i)?.let { item ->
-                db.insert("expenses", null, ContentValues().apply {
-                    put("amount_paise", item.optLong("amountPaise")); put("category", item.optString("category"))
-                    put("note", item.optString("note")); put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
-                })
+                val amount = item.optLong("amountPaise")
+                val category = item.optString("category")
+                val note = item.optString("note")
+                val createdAt = item.optLong("createdAt", System.currentTimeMillis())
+                if (amount > 0 && category.isNotBlank()) {
+                    val exists = db.query("expenses", arrayOf("id"),
+                        "amount_paise=? AND category=? AND note=? AND created_at=?",
+                        arrayOf(amount.toString(), category, note, createdAt.toString()), null, null, null).use { it.moveToFirst() }
+                    if (!exists) db.insert("expenses", null, ContentValues().apply {
+                        put("amount_paise", amount); put("category", category.take(60))
+                        put("note", note.take(240)); put("created_at", createdAt)
+                    })
+                }
             }
+
             val documents = payload.optJSONArray("documents") ?: JSONArray()
             for (i in 0 until documents.length()) documents.optJSONObject(i)?.let { item ->
-                db.insert("documents", null, ContentValues().apply {
-                    put("title", item.optString("title")); put("source_uri", "sync:" + item.optString("sourceUri") + ":" + i)
-                    put("content", item.optString("content").take(50000)); put("indexed_at", item.optLong("indexedAt", System.currentTimeMillis()))
+                val originalUri = item.optString("sourceUri")
+                val sourceUri = "sync:" + originalUri
+                val title = item.optString("title").take(180)
+                val content = item.optString("content")
+                val exists = db.query("documents", arrayOf("id"), "source_uri=?", arrayOf(sourceUri), null, null, null).use { it.moveToFirst() }
+                if (!exists && content.isNotBlank()) db.insert("documents", null, ContentValues().apply {
+                    put("title", title); put("source_uri", sourceUri)
+                    put("content", JarvisDataCipher.encrypt(appContext, content)); put("indexed_at", item.optLong("indexedAt", System.currentTimeMillis()))
                 })
             }
+
             val watch = payload.optJSONArray("watchLater") ?: JSONArray()
             for (i in 0 until watch.length()) watch.optJSONObject(i)?.let { item ->
-                db.insert("watch_later", null, ContentValues().apply {
-                    put("title", item.optString("title")); put("url", item.optString("url")); put("created_at", item.optLong("createdAt", System.currentTimeMillis()))
+                val url = item.optString("url")
+                val title = item.optString("title")
+                val createdAt = item.optLong("createdAt", System.currentTimeMillis())
+                val exists = db.query("watch_later", arrayOf("id"), "url=? AND created_at=?",
+                    arrayOf(url, createdAt.toString()), null, null, null).use { it.moveToFirst() }
+                if (!exists && url.startsWith("https://")) db.insert("watch_later", null, ContentValues().apply {
+                    put("title", title.take(180)); put("url", url.take(2048)); put("created_at", createdAt)
                 })
             }
+
             val rules = payload.optJSONArray("focusRules") ?: JSONArray()
             for (i in 0 until rules.length()) rules.optJSONObject(i)?.let { item ->
                 db.insertWithOnConflict("focus_rules", null, ContentValues().apply {
-                    put("package_name", item.optString("packageName")); put("daily_limit_minutes", item.optInt("dailyLimitMinutes", 60))
+                    put("package_name", item.optString("packageName"))
+                    put("daily_limit_minutes", item.optInt("dailyLimitMinutes", 60))
                     put("enabled", if (item.optBoolean("enabled", true)) 1 else 0)
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                }, SQLiteDatabase.CONFLICT_IGNORE)
             }
+
             val budgets = payload.optJSONArray("budgets") ?: JSONArray()
             for (i in 0 until budgets.length()) budgets.optJSONObject(i)?.let { item ->
                 db.insertWithOnConflict("budgets", null, ContentValues().apply {
                     put("category", item.optString("category")); put("amount_paise", item.optLong("amountPaise"))
                     put("updated_at", System.currentTimeMillis())
-                }, SQLiteDatabase.CONFLICT_REPLACE)
+                }, SQLiteDatabase.CONFLICT_IGNORE)
             }
             db.setTransactionSuccessful()
         } finally {

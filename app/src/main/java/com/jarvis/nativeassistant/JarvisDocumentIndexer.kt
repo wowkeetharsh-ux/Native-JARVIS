@@ -107,7 +107,7 @@ internal class JarvisDocumentIndexer(private val context: Context, private val s
     }
 
     private fun tokenize(text: String): List<String> =
-        text.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+        JarvisTextTokenizer.tokens(text)
             .filter { it.length > 2 && it !in STOP_WORDS }
 
     companion object {
