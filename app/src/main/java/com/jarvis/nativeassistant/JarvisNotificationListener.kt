@@ -83,6 +83,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         if (!listenerConnected || sbn.packageName == packageName) return
         try {
             if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_ENABLED, true)) return
+            if (!shouldAnnouncePackage(sbn.packageName) || isWithinQuietHours()) return
             val prepared = createDetails(sbn) ?: return
             val (details, key) = prepared
 
@@ -129,6 +130,25 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         } catch (e: Exception) {
             Log.w(TAG, "Notification processing failed", e)
         }
+    }
+
+    private fun shouldAnnouncePackage(packageName: String): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val denied = prefs.getString(PREF_DENIED_PACKAGES, "").orEmpty()
+            .split(',', ';', '\n').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        if (packageName in denied) return false
+        val allowed = prefs.getString(PREF_ALLOWED_PACKAGES, "").orEmpty()
+            .split(',', ';', '\n').map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        return allowed.isEmpty() || packageName in allowed
+    }
+
+    private fun isWithinQuietHours(): Boolean {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean(PREF_QUIET_HOURS_ENABLED, false)) return false
+        val start = prefs.getInt(PREF_QUIET_START_HOUR, 22).coerceIn(0, 23)
+        val end = prefs.getInt(PREF_QUIET_END_HOUR, 7).coerceIn(0, 23)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return if (start == end) true else if (start < end) hour in start until end else hour >= start || hour < end
     }
 
     /**
@@ -411,6 +431,11 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
         const val PREFS_NAME = "jarvis_notification_preferences"
         const val PREF_ENABLED = "spoken_notifications_enabled"
         const val PREF_READ_CONTENT = "spoken_notification_read_content"
+        const val PREF_ALLOWED_PACKAGES = "spoken_notification_allowed_packages"
+        const val PREF_DENIED_PACKAGES = "spoken_notification_denied_packages"
+        const val PREF_QUIET_HOURS_ENABLED = "spoken_notification_quiet_hours_enabled"
+        const val PREF_QUIET_START_HOUR = "spoken_notification_quiet_start_hour"
+        const val PREF_QUIET_END_HOUR = "spoken_notification_quiet_end_hour"
         const val PREF_APP_AUDIO_URI_PREFIX = "app_notification_audio_uri:"
         const val PREF_APP_TTS_AFTER_AUDIO_PREFIX = "app_notification_tts_after_audio:"
     }
