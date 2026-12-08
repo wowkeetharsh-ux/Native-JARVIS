@@ -17,6 +17,16 @@ class JarvisExpenseParserTest {
         assertEquals("Fuel", result.category)
     }
 
+    @Test fun reminderWithTeaIsNotAnExpenseCommand() {
+        assertFalse(JarvisExpenseParser.isExplicitExpenseCommand("remind me in 10 minutes to have tea"))
+    }
+
+    @Test fun requiresExplicitCurrencyCue() {
+        assertTrue(JarvisExpenseParser.isExplicitExpenseCommand("200 rupaye chai pe"))
+        assertTrue(JarvisExpenseParser.isExplicitExpenseCommand("₹85 petrol"))
+        assertFalse(JarvisExpenseParser.isExplicitExpenseCommand("tea with 10 friends"))
+    }
+
     @Test fun rejectsNonExpenseText() {
         assertNull(JarvisExpenseParser.parse("open YouTube"))
     }

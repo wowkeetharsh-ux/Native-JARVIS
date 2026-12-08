@@ -5,6 +5,12 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class NotificationAnnouncementFormatterTest {
+    @Test fun redactsOneTimePasscodesAndBankVerificationText() {
+        val safe = NotificationAnnouncementFormatter.redactSensitiveText("Your OTP is 483921 for SBI bank verification")
+        assertFalse(safe.contains("483921"))
+        assertTrue(safe.contains("सुरक्षा कारणों"))
+    }
+
     @Test fun whatsappDefaultAnnouncesSenderAndAppOnly() {
         assertEquals(
             "Boss, Vikash Kumar के नाम से WhatsApp पर नया मैसेज आया है।",
