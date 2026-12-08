@@ -1744,6 +1744,115 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun handleScreenAutomationCommand(rawText: String, query: String): Boolean {
+        val flags = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+        if (!flags.getBoolean("plugins_enabled", false) ||
+            !flags.getBoolean("screen_automation_enabled", false)
+        ) return false
+
+        val pending = getSharedPreferences("jarvis_pending_actions", MODE_PRIVATE)
+        val pendingTarget = pending.getString("screen_click_confirm", null)
+        val positive = query.trim() in setOf("yes", "confirm", "do it", "haan", "ha", "हाँ", "हां", "कर दो", "क्लिक करो")
+        val negative = query.trim() in setOf("no", "cancel", "नहीं", "ना", "रद्द करो", "मत करो")
+        if (pendingTarget != null) {
+            if (positive) {
+                pending.edit().remove("screen_click_confirm").apply()
+                val result = JarvisScreenAutomationService.click(this, pendingTarget)
+                speakThen(result) { restartWakeWordEngine(500) }
+            } else if (negative) {
+                pending.edit().remove("screen_click_confirm").apply()
+                speakThen("ठीक है, उस screen option पर क्लिक नहीं किया।") { restartWakeWordEngine(450) }
+            } else {
+                speakThen("यह sensitive action pending है। आगे बढ़ने के लिए हाँ या cancel बोलें।") {
+                    restartWakeWordEngine(450)
+                }
+            }
+            return true
+        }
+
+        val command = query.trim()
+        val englishClick = Regex("""^(?:please\s+)?(?:click|tap|press|select)\s+(?:on\s+)?(?:the\s+)?(.+)$""")
+            .find(command)?.groupValues?.get(1)
+        val hindiClick = Regex("""^(.+?)\s*(?:पर\s*)?(?:क्लिक|टैप|दबाओ|दबा दो|चुनो)(?:\s*(?:करो|कर दो))?$""")
+            .find(command)?.groupValues?.get(1)
+        if (englishClick != null || hindiClick != null) {
+            val target = (englishClick ?: hindiClick.orEmpty())
+                .replace(Regex("""^(?:the|this|that|इस|उस|ये|यह)\s+""", RegexOption.IGNORE_CASE), "")
+                .replace(Regex("""\s+(?:button|option|tab|बटन|ऑप्शन|विकल्प|पर|को)$""", RegexOption.IGNORE_CASE), "")
+                .trim()
+            if (target.isBlank() || target in setOf(
+                    "this", "that", "button", "option", "ये", "यह", "इस बटन", "इस ऑप्शन", "बटन", "ऑप्शन", "विकल्प"
+                )
+            ) {
+                val visible = JarvisScreenAutomationService.readVisibleElements(this)
+                speakThen(visible + "। जिस option पर क्लिक करना है, उसका exact नाम बोलें।") {
+                    restartWakeWordEngine(600)
+                }
+                return true
+            }
+            if (Regex("""\b(pay|payment|buy|purchase|order|delete|remove|send|submit|transfer|bank|upi|otp|password|pin|subscribe|confirm|allow|permission)\b|भुगतान|पेमेंट|खरीद|ऑर्डर|आर्डर|हटाओ|डिलीट|भेजो|भेज दो|ट्रांसफर|बैंक|ओटीपी|पासवर्ड|पिन|अनुमति|सब्सक्राइब""")
+                    .containsMatchIn(target.lowercase(Locale.ROOT))
+            ) {
+                pending.edit().putString("screen_click_confirm", target).apply()
+                speakThen("'" + target + "' sensitive action हो सकता है। क्या आप इसे क्लिक करवाना चाहते हैं? हाँ या नहीं बोलें।") {
+                    restartWakeWordEngine(500)
+                }
+            } else {
+                val result = JarvisScreenAutomationService.click(this, target)
+                speakThen(result) { restartWakeWordEngine(500) }
+            }
+            return true
+        }
+
+        if (listOf("scroll down", "नीचे स्क्रॉल", "नीचे scroll", "आगे स्क्रॉल").any { command.contains(it) }) {
+            speakThen(JarvisScreenAutomationService.scroll(this, true)) { restartWakeWordEngine(450) }
+            return true
+        }
+        if (listOf("scroll up", "ऊपर स्क्रॉल", "ऊपर scroll", "पीछे स्क्रॉल").any { command.contains(it) }) {
+            speakThen(JarvisScreenAutomationService.scroll(this, false)) { restartWakeWordEngine(450) }
+            return true
+        }
+
+        val englishType = Regex("""^(?:type|enter text|write)\s+(.+)$""", RegexOption.IGNORE_CASE)
+            .find(rawText.trim())?.groupValues?.get(1)
+        val hindiType = Regex("""^(?:लिखो|लिख दो|टाइप करो|टाइप कर दो)\s+(.+)$""")
+            .find(rawText.trim())?.groupValues?.get(1)
+        val textToType = englishType ?: hindiType
+        if (textToType != null) {
+            if (Regex("""\b(otp|password|passcode|pin|cvv)\b|ओटीपी|पासवर्ड|पिन|सीवीवी""", RegexOption.IGNORE_CASE)
+                    .containsMatchIn(textToType)
+            ) {
+                speakThen("OTP, password और PIN जैसे secret text को JARVIS से type नहीं करूँगा। इसे खुद manually भरें।") {
+                    restartWakeWordEngine(500)
+                }
+            } else {
+                speakThen(JarvisScreenAutomationService.typeText(this, textToType)) {
+                    restartWakeWordEngine(500)
+                }
+            }
+            return true
+        }
+
+        if (listOf(
+                "read buttons", "screen options", "what can i click", "available buttons",
+                "visible options", "बटन पढ़ो", "स्क्रीन विकल्प", "कौन से बटन हैं", "दिख रहे ऑप्शन"
+            ).any { command.contains(it) }) {
+            speakThen(JarvisScreenAutomationService.readVisibleElements(this)) {
+                restartWakeWordEngine(600)
+            }
+            return true
+        }
+        if (command in setOf("go back", "back", "वापस जाओ", "पीछे जाओ")) {
+            speakThen(JarvisScreenAutomationService.goBack(this)) { restartWakeWordEngine(450) }
+            return true
+        }
+        if (command in setOf("go home", "home screen", "होम स्क्रीन खोलो", "होम पर जाओ")) {
+            speakThen(JarvisScreenAutomationService.goHome(this)) { restartWakeWordEngine(450) }
+            return true
+        }
+        return false
+    }
+
     private fun answerCommand(rawText: String) {
         val fullQuery = canonicalizeCommand(rawText)
         if (alarmSessionActive && isAlarmStopPhrase(fullQuery)) {
@@ -1765,9 +1874,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val query = canonicalizeCommand(text)
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
         val featureStore = JarvisFeatureStore(this)
-        if (featurePrefs.getBoolean("plugins_enabled", false) && query.contains("spotify") &&
+        if (handleScreenAutomationCommand(text, query)) return
+        if (JarvisMediaPluginController.isEnabled(this, "spotify") && query.contains("spotify") &&
             listOf("play", "bajao", "chalao", "चलाओ", "बजाओ", "चलाना").any { query.contains(it) }) {
-            val trackQuery = text.replace(Regex("(?i)\\\\b(jarvis|play|spotify|on|please|bajao|chalao)\\\\b|चलाओ|बजाओ|पर"), " ")
+            val trackQuery = text.replace(Regex("(?i)\\b(jarvis|play|spotify|on|please|bajao|chalao)\\b|चलाओ|बजाओ|पर"), " ")
                 .replace(Regex("\\s+"), " ").trim()
             if (trackQuery.isBlank()) {
                 speakThen("कौन सा song Spotify पर चलाना है?") { restartWakeWordEngine(450) }
@@ -1788,17 +1898,36 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (featurePrefs.getBoolean("plugins_enabled", false) && query.contains("spotify") &&
+        if (JarvisMediaPluginController.isEnabled(this, "spotify") && query.contains("spotify") &&
             listOf("pause", "stop", "रोक", "बंद").any { query.contains(it) }) {
-            Thread {
-                try {
-                    AssistantBackendClient.pluginPost(JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
-                        "/api/plugins/spotify/pause", JSONObject())
-                    handler.post { if (!stopped) speakThen("Spotify रोक दिया।") { restartWakeWordEngine(450) } }
-                } catch (error: Exception) {
-                    handler.post { if (!stopped) speakThen("Spotify pause नहीं हो पाया।") { restartWakeWordEngine(450) } }
+            val reply = JarvisMediaPluginController.dispatch(
+                this, JarvisMediaPluginController.MediaAction.PAUSE
+            )
+            speakThen(reply) { restartWakeWordEngine(450) }
+            return
+        }
+        val mediaAction = JarvisMediaPluginController.parseAction(query)
+        if (mediaAction != null) {
+            val provider = when {
+                query.contains("spotify") -> "spotify"
+                query.contains("youtube") || query.contains("यूट्यूब") -> "youtube"
+                JarvisMediaPluginController.isEnabled(this, "spotify") -> "spotify"
+                JarvisMediaPluginController.isEnabled(this, "youtube") -> "youtube"
+                else -> ""
+            }
+            if (provider.isBlank()) {
+                speakThen("Spotify या YouTube plugin को Feature Center में ON करें।") {
+                    restartWakeWordEngine(500)
                 }
-            }.start()
+            } else if (!JarvisMediaPluginController.isEnabled(this, provider)) {
+                speakThen(provider + " plugin अभी OFF है। Feature Center में इसे ON करें।") {
+                    restartWakeWordEngine(500)
+                }
+            } else {
+                speakThen(JarvisMediaPluginController.dispatch(this, mediaAction)) {
+                    restartWakeWordEngine(450)
+                }
+            }
             return
         }
         if (featurePrefs.getBoolean("plugins_enabled", false) &&
@@ -1998,6 +2127,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         val youtubeQuery = extractYoutubeSearchQuery(text)
         if (youtubeQuery != null) {
+            if ((query.contains("youtube") || query.contains("यूट्यूब")) &&
+                !JarvisMediaPluginController.isEnabled(this, "youtube")) {
+                speakThen("YouTube plugin अभी OFF है। Feature Center में YouTube plugin ON करें।") {
+                    restartWakeWordEngine(500)
+                }
+                return
+            }
             val targetUrl = if (youtubeQuery.isBlank()) "https://www.youtube.com" else
                 "https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")
             val youtubeInstalled = packageManager.getLaunchIntentForPackage("com.google.android.youtube") != null

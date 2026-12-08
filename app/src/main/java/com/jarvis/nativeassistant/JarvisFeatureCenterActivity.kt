@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -358,6 +359,32 @@ class JarvisFeatureCenterActivity : Activity() {
         "Provider tokens are encrypted in Android Keystore. OAuth and cloud sync need your own registered provider credentials and durable sync storage."
     ) { card ->
         toggle(card, "plugins_enabled", "Plugins ON", false)
+        toggle(card, "plugin_youtube_enabled", "YouTube plugin ON", prefs.getBoolean("plugins_enabled", false))
+        toggle(card, "plugin_spotify_enabled", "Spotify plugin ON", prefs.getBoolean("plugins_enabled", false))
+        toggle(card, "screen_automation_enabled", "Live Screen Control ON", false)
+        card.addView(label(
+            "YouTube plugin: search/open और active media session के play/pause/next/previous controls. " +
+                "Spotify plugin: connected Spotify account से track search/play और active media session controls.",
+            11f, 0xffb0c2d8.toInt()
+        ))
+        button("ENABLE SCREEN CONTROL ACCESSIBILITY", card) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+        button("CHECK SCREEN CONTROL STATUS", card) {
+            val status = if (JarvisScreenAutomationService.isAccessibilityEnabled(this)) {
+                "JARVIS Screen Control Android Accessibility settings में ON है."
+            } else {
+                "JARVIS Screen Control अभी OFF है. Android Accessibility settings में इसे ON करें."
+            }
+            AlertDialog.Builder(this).setTitle("Screen Control").setMessage(status)
+                .setPositiveButton("OK", null).show()
+        }
+        card.addView(label(
+            "Screen Control: “click Login”, “scroll down”, “type hello” और “read buttons” जैसे आदेश. " +
+                "Live screen controls के लिए ऊपर वाला toggle ON करें और Android Accessibility settings में JARVIS Screen Control भी ON करें. " +
+                "Payment, send, delete और account-sensitive clicks पर confirmation माँगी जाएगी.",
+            11f, 0xffffd18a.toInt()
+        ))
         pluginProvider = Spinner(this)
         pluginProvider.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item,
             listOf("Spotify", "Google Drive", "Notion", "JARVIS Sync"))

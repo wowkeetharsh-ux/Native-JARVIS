@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jarvis_accessibility_description">Allows JARVIS to read visible screen labels and perform voice-requested clicks, scrolling, and text entry only after the user enables this Android Accessibility service.</string>
+</resources>
