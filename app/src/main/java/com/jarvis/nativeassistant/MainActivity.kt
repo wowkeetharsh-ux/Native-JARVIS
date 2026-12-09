@@ -1415,7 +1415,7 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "Gemini AI conversation and natural-language command understanding use this backend. Google Search grounding is used for current/latest questions when available.",
+            "JARVIS uses this secure backend for AI answers. Save the URL and app token once, then run a lightweight token check here before using voice commands.",
             12f, Color.rgb(158, 177, 200), false
         ))
 
@@ -1435,7 +1435,7 @@ class MainActivity : Activity() {
 
         val token = EditText(this).apply {
             setSingleLine(true)
-            hint = "Paste current JARVIS_CLIENT_TOKEN from Render"
+            hint = "Saved token is hidden • paste only to replace it"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
             textSize = 13f
@@ -1451,10 +1451,12 @@ class MainActivity : Activity() {
         }
         fun refreshSavedState() {
             stateLabel.text = when {
+                JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity) ->
+                    "Saved token इस install पर unlock नहीं हो पाया। Render से current token दोबारा paste करके SAVE करें।"
                 JarvisAiSettings.endpoint(this@MainActivity).isBlank() ->
                     "Backend URL missing • URL दर्ज करें।"
                 JarvisAiSettings.hasToken(this@MainActivity) ->
-                    "Backend URL और access token इस device पर save हैं। Token सुरक्षित रूप से encrypted है।"
+                    "Token इस device पर encrypted save है। Server acceptance अभी verify नहीं हुई है।"
                 else ->
                     "Backend URL ready • access token अभी save नहीं हुआ है।"
             }
@@ -1466,7 +1468,10 @@ class MainActivity : Activity() {
             val enteredEndpoint = endpoint.text?.toString().orEmpty()
             val enteredToken = token.text?.toString().orEmpty()
             if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
-                Toast.makeText(this@MainActivity, "Render से JARVIS_CLIENT_TOKEN डालें।", Toast.LENGTH_LONG).show()
+                val message = if (JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity))
+                    "Saved token unlock नहीं हुआ। Render से current JARVIS_CLIENT_TOKEN दोबारा paste करें।"
+                else "Render से JARVIS_CLIENT_TOKEN डालें।"
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             } else if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
                 token.text?.clear()
                 refreshSavedState()
@@ -1476,52 +1481,75 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(-1, dp(48)))
 
-        box.addView(actionButton("TEST AI CONNECTION", false) {
+        box.addView(actionButton("VERIFY BACKEND TOKEN", true) {
             val enteredEndpoint = endpoint.text?.toString().orEmpty().trim()
             val enteredToken = token.text?.toString().orEmpty().trim()
 
             if (enteredEndpoint.isBlank() || !enteredEndpoint.startsWith("https://", ignoreCase = true)) {
                 Toast.makeText(this@MainActivity, "Backend HTTPS URL जाँचें।", Toast.LENGTH_LONG).show()
             } else if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
-                Toast.makeText(this@MainActivity, "पहले Render का JARVIS_CLIENT_TOKEN डालकर SAVE करें।", Toast.LENGTH_LONG).show()
+                val message = if (JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity))
+                    "Saved token unlock नहीं हुआ। Current Render token paste करके SAVE करें।"
+                else "Render का JARVIS_CLIENT_TOKEN paste करके SAVE करें।"
+                stateLabel.text = message
+                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
             } else {
-                // Persist the URL even when the token field is blank. The voice/accessibility
-                // service reads only saved settings; testing an unsaved URL can falsely pass here.
                 if (!JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
-                    Toast.makeText(this@MainActivity, "AI settings save नहीं हुईं। HTTPS URL और token जाँचें।", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Settings save नहीं हुईं। HTTPS URL और token जाँचें।", Toast.LENGTH_LONG).show()
                     return@actionButton
                 }
                 token.text?.clear()
                 val savedEndpoint = JarvisAiSettings.endpoint(this@MainActivity)
                 val savedToken = JarvisAiSettings.token(this@MainActivity)
                 if (savedToken.isBlank()) {
-                    Toast.makeText(this@MainActivity, "Saved backend token उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                    stateLabel.text = "Saved token उपलब्ध नहीं है। Current Render token दोबारा save करें।"
                     return@actionButton
                 }
-                refreshSavedState()
-                stateLabel.text = "Connecting to JARVIS Gemini backend…"
+                stateLabel.text = "Checking secure backend access…"
                 Thread({
                     try {
-                        AssistantBackendClient.ask(
-                            savedEndpoint,
-                            savedToken,
-                            "Reply with only: JARVIS AI connected successfully.",
-                            JSONArray()
-                        )
+                        val result = AssistantBackendClient.testConnection(savedEndpoint, savedToken)
+                        val aiConfigured = result.optBoolean("aiConfigured", false)
                         runOnUiThread {
-                            stateLabel.text = "CONNECTED ✓ Gemini AI backend सही काम कर रहा है।"
-                            Toast.makeText(this@MainActivity, "JARVIS AI CONNECTED ✓", Toast.LENGTH_LONG).show()
+                            stateLabel.text = if (aiConfigured) {
+                                "TOKEN ACCEPTED ✓ Backend AI service configured है।"
+                            } else {
+                                "TOKEN ACCEPTED ✓ लेकिन backend पर GEMINI_API_KEY configured नहीं है।"
+                            }
+                            Toast.makeText(this@MainActivity, "JARVIS backend token accepted ✓", Toast.LENGTH_LONG).show()
                         }
                     } catch (error: Exception) {
                         val detail = error.message.orEmpty()
+                        val message = when {
+                            detail.contains("HTTP 401") || detail.contains("client_token_rejected") ->
+                                "Backend ने token accept नहीं किया। Render में latest JARVIS_CLIENT_TOKEN से मिलाएँ और फिर SAVE करें।"
+                            detail.contains("HTTP 503") || detail.contains("client_token_not_configured") ->
+                                "Render backend में JARVIS_CLIENT_TOKEN configured नहीं है।"
+                            detail.contains("UnknownHost", true) || detail.contains("timed out", true) ||
+                                detail.contains("timeout", true) || detail.contains("Unable to resolve", true) ->
+                                "Backend तक network connection नहीं हो रहा। Internet और URL जाँचें।"
+                            else -> "Backend check असफल हुआ: $detail"
+                        }
                         runOnUiThread {
-                            stateLabel.text = "Connection failed: $detail"
-                            Toast.makeText(this@MainActivity, detail, Toast.LENGTH_LONG).show()
+                            stateLabel.text = message
+                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                         }
                     }
-                }, "Jarvis-AI-Connection-Test").start()
+                }, "Jarvis-Backend-Token-Check").start()
             }
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
+
+        box.addView(actionButton("CLEAR SAVED TOKEN", false) {
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("Clear saved backend token?")
+                .setMessage("This removes the encrypted app token from this device. It does not change Render settings.")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR") { _, _ ->
+                    JarvisAiSettings.clearToken(this@MainActivity)
+                    refreshSavedState()
+                    Toast.makeText(this@MainActivity, "Saved token cleared.", Toast.LENGTH_SHORT).show()
+                }.show()
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
         box.addView(text(
             "Gemini API key stays private in Render as GEMINI_API_KEY. The app stores only JARVIS_CLIENT_TOKEN using Android Keystore encryption.",
