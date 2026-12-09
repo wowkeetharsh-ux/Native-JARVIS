@@ -1129,6 +1129,192 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun executeVoiceCodeCall(macro: VoiceCommandCodeManager.VoiceMacro) {
+        val number = macro.target.trim()
+        val digits = number.filter(Char::isDigit)
+        if (digits.length !in 7..15 || PhoneNumberUtils.isEmergencyNumber(digits)) {
+            speakThen("Boss, इस नंबर पर saved direct call नहीं की जा सकती।") { restartWakeWordEngine(500) }
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+            speakThen("Boss, direct call के लिए Phone permission चाहिए। Voice Codes में एक बार permission Allow करें।") {
+                restartWakeWordEngine(500)
+            }
+            return
+        }
+        try {
+            val call = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(call)
+            speakThen("Boss, ${macro.label} पर call लगाने का आदेश चला दिया है।") {
+                restartWakeWordEngine(900)
+            }
+        } catch (error: SecurityException) {
+            Log.e(TAG, "Saved direct call permission denied", error)
+            speakThen("Boss, Android ने direct call रोक दी। Phone permission Settings में जाँचें।") {
+                restartWakeWordEngine(500)
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Saved direct call failed", error)
+            speakThen("Boss, call शुरू नहीं हो सकी। SIM और network जाँचें।") {
+                restartWakeWordEngine(500)
+            }
+        }
+    }
+
+    private fun handleEverydayVoiceCommand(text: String, query: String): Boolean {
+        val q = query.lowercase(Locale.ROOT)
+        val hasAny = { words: List<String> -> words.any { q.contains(it) } }
+        val timeWords = listOf("current time", "what time", "समय बताओ", "अभी कितने बजे", "टाइम बताओ")
+        val dateWords = listOf("current date", "today date", "आज की तारीख", "तारीख बताओ", "आज कौन सी तारीख")
+        if (hasAny(timeWords)) {
+            val reply = "अभी समय है " + SimpleDateFormat("hh:mm a", Locale("hi", "IN")).format(Date())
+            speakThen(reply) { restartWakeWordEngine(450) }; return true
+        }
+        if (hasAny(dateWords)) {
+            val reply = "आज " + SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
+            speakThen(reply) { restartWakeWordEngine(450) }; return true
+        }
+        if (hasAny(listOf("battery status", "battery level", "बैटरी स्टेटस", "बैटरी कितनी", "बैटरी बताओ"))) {
+            val level = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                ?.getIntExtra("level", -1) ?: -1
+            val reply = if (level >= 0) "Boss, battery ${level} percent है।" else "Battery status उपलब्ध नहीं है।"
+            speakThen(reply) { restartWakeWordEngine(450) }; return true
+        }
+        if (hasAny(listOf("start recording", "record audio", "रिकॉर्डिंग शुरू", "रिकॉर्डिंग चालू", "रिकॉर्ड करना शुरू"))) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                speakThen("Boss, audio recording के लिए Microphone permission दें।") { restartWakeWordEngine(450) }
+            } else startVoiceRecording()
+            return true
+        }
+        if (hasAny(listOf("stop recording", "recording stop", "रिकॉर्डिंग बंद", "रिकॉर्डिंग रोक", "रिकॉर्ड करना बंद"))) {
+            stopVoiceRecording(); return true
+        }
+        if (hasAny(listOf("play latest recording", "latest recording play", "सबसे नई रिकॉर्डिंग", "लेटेस्ट रिकॉर्डिंग चलाओ", "आखिरी रिकॉर्डिंग चलाओ"))) {
+            JarvisMusicPlaybackService.playLatest(this)
+            speakThen("Boss, latest recording चलाने की कोशिश कर रहा हूँ।") { restartWakeWordEngine(500) }
+            return true
+        }
+        if (hasAny(listOf("open spotify", "spotify खोल", "स्पॉटिफाई खोल"))) {
+            val state = openInstalledPackage(listOf("com.spotify.music"), "Spotify")
+            val reply = when (state) {
+                "direct" -> "Boss, Spotify खोल दिया।"
+                "notification" -> "Boss, Spotify खोलने के लिए JARVIS notification टैप करें।"
+                else -> "Boss, Spotify इस device में install नहीं है।"
+            }
+            speakThen(reply) { restartWakeWordEngine(450) }; return true
+        }
+        if (hasAny(listOf("next song", "next track", "अगला गाना", "अगला song", "नेक्स्ट"))) {
+            JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_NEXT)
+            speakThen("Boss, अगला गाना।") { restartWakeWordEngine(350) }; return true
+        }
+        if (hasAny(listOf("previous song", "previous track", "पिछला गाना", "पिछला song"))) {
+            JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_PREVIOUS)
+            speakThen("Boss, पिछला गाना।") { restartWakeWordEngine(350) }; return true
+        }
+        if (hasAny(listOf("pause music", "music pause", "गाना रोक", "म्यूजिक रोक", "पॉज म्यूजिक"))) {
+            JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_PAUSE)
+            speakThen("Boss, music pause कर दिया।") { restartWakeWordEngine(350) }; return true
+        }
+        if (hasAny(listOf("resume music", "continue music", "music resume", "गाना फिर चलाओ", "म्यूजिक चालू"))) {
+            JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_RESUME)
+            speakThen("Boss, music फिर शुरू कर दिया।") { restartWakeWordEngine(350) }; return true
+        }
+        if (hasAny(listOf("stop music", "music stop", "गाना बंद", "म्यूजिक बंद"))) {
+            JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_STOP)
+            speakThen("Boss, music बंद कर दिया।") { restartWakeWordEngine(350) }; return true
+        }
+        if (hasAny(listOf("play ", "चलाओ", "बजाओ", "प्ले "))) {
+            val playlist = JarvisMusicLibraryStore.findPlaylist(this, q)
+            if (playlist != null && playlist.tracks.isNotEmpty()) {
+                JarvisMusicPlaybackService.playLibrary(this, playlist.name)
+                speakThen("Boss, ${playlist.name} library चला दी है।") { restartWakeWordEngine(450) }
+                return true
+            }
+            val track = JarvisMusicLibraryStore.findTrack(this, q)
+            if (track != null) {
+                JarvisMusicPlaybackService.playTrack(this, track)
+                speakThen("Boss, ${track.title} चला दिया है।") { restartWakeWordEngine(450) }
+                return true
+            }
+        }
+        if (hasAny(listOf("cancel timer", "stop timer", "timer cancel", "टाइमर बंद", "टाइमर कैंसिल", "टाइमर रोक"))) {
+            val active = JarvisTaskScheduler.active(this)
+            active.forEach { JarvisTaskScheduler.cancel(this, it.id) }
+            val reply = if (active.isEmpty()) "Boss, कोई active JARVIS timer नहीं मिला।"
+                else "Boss, ${active.size} active timer बंद कर दिए।"
+            speakThen(reply) { restartWakeWordEngine(450) }; return true
+        }
+        if (hasAny(listOf("set alarm", "wake me", "alarm at", "अलार्म लगाओ", "अलार्म सेट", "का अलार्म"))) {
+            val normalized = normalizeSpokenDigits(q)
+            val match = Regex("""(?:at|for|को|बजे)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b""")
+                .find(normalized)
+            val hourRaw = match?.groupValues?.get(1)?.toIntOrNull()
+            val minute = match?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            val meridiem = match?.groupValues?.get(3).orEmpty()
+            val hour = when {
+                hourRaw == null -> -1
+                meridiem == "pm" && hourRaw in 1..11 -> hourRaw + 12
+                meridiem == "am" && hourRaw == 12 -> 0
+                else -> hourRaw
+            }
+            if (hour !in 0..23 || minute !in 0..59) {
+                speakThen("Boss, alarm का सही समय बताइए। जैसे Jarvis, set alarm at 6 AM.") { restartWakeWordEngine(450) }
+            } else {
+                val alarm = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    putExtra(AlarmClock.EXTRA_MESSAGE, "JARVIS voice alarm")
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                val opened = launchClockAction(alarm, "JARVIS • Alarm", "Set alarm")
+                val spokenTime = String.format(Locale.US, "%02d:%02d", hour, minute)
+                speakThen(if (opened) "Boss, $spokenTime का alarm set करने का आदेश भेज दिया।"
+                    else "Boss, alarm set करने के लिए JARVIS notification टैप करें।") { restartWakeWordEngine(500) }
+            }
+            return true
+        }
+        if (hasAny(listOf("create calendar event", "add calendar event", "calendar event", "कैलेंडर इवेंट", "कैलेंडर में जोड़"))) {
+            val title = text.replace(Regex("(?i)jarvis|create|add|calendar|event|please|कैलेंडर|इवेंट|बनाओ|जोड़ो|जोड़ना"), " ")
+                .replace(Regex("\\s+"), " ").trim().take(100).ifBlank { "JARVIS Event" }
+            val event = Intent(Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+                .putExtra(android.provider.CalendarContract.Events.TITLE, title)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val opened = launchOrNotify("JARVIS • Calendar", "Review and save calendar event", event)
+            speakThen(if (opened) "Boss, calendar event तैयार है। Calendar में Save दबाएँ।"
+                else "Boss, calendar खोलने के लिए JARVIS notification टैप करें।") { restartWakeWordEngine(500) }
+            return true
+        }
+        if (hasAny(listOf("read latest notification", "read notifications", "notification पढ़", "नोटिफिकेशन पढ़", "आखिरी नोटिफिकेशन"))) {
+            val phrase = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
+                .getString("latest_notification_announcement", "").orEmpty()
+            val reply = phrase.ifBlank { "Boss, अभी कोई नया notification text सेव नहीं है। Notification Access ON करें।" }
+            speakThen(reply) { restartWakeWordEngine(600) }; return true
+        }
+        if (hasAny(listOf("announce app notifications", "announce notifications", "notifications announce", "ऐप नोटिफिकेशन सुनाओ", "नोटिफिकेशन एनाउंस"))) {
+            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(JarvisNotificationListener.PREF_ENABLED, true).apply()
+            val settings = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val opened = launchOrNotify("JARVIS • Notification Access", "Enable spoken app notifications", settings)
+            speakThen(if (opened) "Boss, app notifications announce करने के लिए JARVIS Notification Access ON करें।"
+                else "Boss, Notification Access settings खोलने के लिए notification टैप करें।") { restartWakeWordEngine(500) }
+            return true
+        }
+        if (hasAny(listOf("announce incoming caller", "caller announce", "incoming caller", "कॉल करने वाले का नाम बताओ", "इनकमिंग कॉलर"))) {
+            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean(JarvisNotificationListener.PREF_ENABLED, true).apply()
+            val settings = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val opened = launchOrNotify("JARVIS • Caller Announcement", "Enable Phone notification access", settings)
+            speakThen(if (opened) "Boss, incoming caller name announce करने के लिए Phone notifications सहित JARVIS Notification Access ON करें।"
+                else "Boss, Notification Access settings खोलने के लिए notification टैप करें।") { restartWakeWordEngine(500) }
+            return true
+        }
+        return false
+    }
+
     private fun startVoiceRecording() {
         if (voiceRecorder?.isRecording == true) {
             sendStatus("स्थिति: Recording पहले से चालू है", "इसे रोकने के लिए JARVIS notification में Stop recording दबाएँ।")
@@ -2253,16 +2439,27 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         VoiceCommandCodeManager.matchingMacro(this, text)?.let { macro ->
             when (macro.action) {
-                "call_number" -> {
-                    val p = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
-                    p.edit().putString("action", macro.action).putString("target", macro.target)
-                        .putString("label", macro.label).putLong("expires", System.currentTimeMillis() + 15_000L).apply()
-                    speakThen(
-                        "${macro.label}: ${macro.target} पर call करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
-                    ) { restartWakeWordEngine(450) }
-                }
+                "call_number" -> executeVoiceCodeCall(macro)
                 "start_recording" -> startVoiceRecording()
                 "emergency_sos", "emergency_whatsapp" -> launchEmergencySos(macro)
+                "play_music_library" -> {
+                    val playlist = JarvisMusicLibraryStore.playlists(this)
+                        .firstOrNull { it.name.equals(macro.target.trim(), true) }
+                    if (playlist == null || playlist.tracks.isEmpty()) {
+                        speakThen("Boss, ${macro.target} music library खाली है या नहीं मिली।") { restartWakeWordEngine(500) }
+                    } else {
+                        JarvisMusicPlaybackService.playLibrary(this, playlist.name)
+                        speakThen("Boss, ${playlist.name} music library चला दी है।") { restartWakeWordEngine(500) }
+                    }
+                }
+                "play_song" -> {
+                    val track = JarvisMusicLibraryStore.findTrack(this, macro.target)
+                    if (track == null) speakThen("Boss, ${macro.target} नाम का song library में नहीं मिला।") { restartWakeWordEngine(500) }
+                    else {
+                        JarvisMusicPlaybackService.playTrack(this, track)
+                        speakThen("Boss, ${track.title} चला दिया है।") { restartWakeWordEngine(500) }
+                    }
+                }
                 "open_app" -> {
                     val launch = packageManager.getLaunchIntentForPackage(macro.target.trim())
                     if (launch != null) {
@@ -2280,6 +2477,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             startVoiceRecording()
             return
         }
+        if (handleEverydayVoiceCommand(text, query)) return
+
         if (listOf("end conversation", "stop conversation", "conversation stop", "बातचीत बंद", "कन्वर्सेशन बंद", "बात खत्म")
                 .any { query.contains(it) }) {
             conversationSessionActive = false
