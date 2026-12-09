@@ -38,11 +38,23 @@ internal object JarvisAiSettings {
     fun token(context: Context): String {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(TOKEN_KEY, "").orEmpty()
-        if (encoded.isBlank()) return BuildConfig.JARVIS_BACKEND_TOKEN
-        return runCatching { decrypt(encoded) }.getOrDefault(BuildConfig.JARVIS_BACKEND_TOKEN)
+        if (encoded.isBlank()) return BuildConfig.JARVIS_BACKEND_TOKEN.trim()
+        // Never silently substitute a blank build-time token when a saved encrypted
+        // token cannot be opened. The UI can then ask the user to enter it again.
+        return runCatching { decrypt(encoded).trim() }.getOrDefault("")
     }
 
     fun hasToken(context: Context): Boolean = token(context).isNotBlank()
+
+    fun hasUnreadableSavedToken(context: Context): Boolean {
+        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(TOKEN_KEY, "").orEmpty()
+        return encoded.isNotBlank() && runCatching { decrypt(encoded) }.isFailure
+    }
+
+    fun clearToken(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN_KEY).apply()
+    }
 
     fun save(context: Context, endpoint: String, token: String): Boolean {
         val cleanEndpoint = endpoint.trim().trimEnd('/')
