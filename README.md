@@ -60,3 +60,12 @@ The shared `JarvisUi.kt` UI kit supplies the app's dark card palette, common but
 - The launcher icon and main Voice Core visual now use a cyan, blue and violet neural identity. The old gold reactor artwork is removed.
 - AI Connection distinguishes a token stored locally from one accepted by the backend. **VERIFY BACKEND TOKEN** calls `GET /api/client-check` and does not call Gemini. The Render `JARVIS_CLIENT_TOKEN` remains secret; the app stores it encrypted with Android Keystore. If an encrypted value cannot be opened after reinstall/key loss, enter the current Render token again.
 - When backend auth is rejected during voice use, JARVIS gives one concise setup prompt rather than repeatedly saying the token is wrong. Use Settings > AI Connection to run the exact token check.
+
+## J.A.R.V.I.S 2.27.0 — Automatic app updates
+
+- The app checks the official GitHub latest release on launch, throttled to once every six hours. A newer stable APK triggers an update prompt.
+- **DOWNLOAD UPDATE** downloads the official `JARVIS-x.y.z.apk` asset using Android DownloadManager. On completion, the system notification offers an install action; Android's package installer asks the user to confirm **UPDATE**.
+- Manual check: **Settings → Notifications & App Store → CHECK FOR UPDATES NOW**.
+- Do not uninstall JARVIS before an update. Installing a higher `versionCode` APK with the same application ID and signing certificate updates the existing app and retains its app data.
+- The first APK containing this updater (2.27.0) must be installed over the current app once. Later releases can be detected and installed through the in-app flow.
+- Android requires the user to allow **Install unknown apps** for JARVIS and approve the system installer. Fully silent installation is not available to an ordinary sideloaded app.
