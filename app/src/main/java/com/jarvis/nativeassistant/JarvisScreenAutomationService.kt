@@ -472,6 +472,14 @@ class JarvisScreenAutomationService : AccessibilityService() {
             }
         }
 
+        fun launchWhatsApp(intent: Intent): Boolean {
+            val service = activeService ?: return false
+            return runCatching {
+                service.startActivity(intent)
+                true
+            }.getOrDefault(false)
+        }
+
         fun click(context: Context, label: String): String {
             if (!isAccessibilityEnabled(context)) return "पहले Android Settings में JARVIS Screen Control Accessibility service ON करें।"
             return activeService?.clickByLabel(label)
