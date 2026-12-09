@@ -167,7 +167,7 @@ class MusicLibraryActivity : Activity() {
             }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(Button(this).apply {
                 text = "PLAY"
-                setOnClickListener { JarvisMusicPlaybackService.playTrack(this@MusicLibraryActivity, track) }
+                setOnClickListener { JarvisMusicPlaybackService.playTrack(this@MusicLibraryActivity, track.title, track.uri) }
             })
             row.addView(Button(this).apply {
                 text = "REMOVE"
