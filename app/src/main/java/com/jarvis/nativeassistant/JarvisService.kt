@@ -1081,7 +1081,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     override fun onProviderDisabled(provider: String) = Unit
                 }, Looper.getMainLooper())
             }
-            sendStatus("स्थिति: Emergency alert तैयार हो रही है", "Location लेकर WhatsApp Cloud API को background request भेजी जाएगी।")
+            sendStatus("स्थिति: Emergency alert तैयार हो रही है", "Location लेकर फोन में मौजूद WhatsApp या WhatsApp Business में message तैयार किया जाएगा।")
         } catch (error: SecurityException) {
             Log.e(TAG, "Emergency location permission changed", error)
             completeEmergencySos(lastKnownEmergencyLocation())
