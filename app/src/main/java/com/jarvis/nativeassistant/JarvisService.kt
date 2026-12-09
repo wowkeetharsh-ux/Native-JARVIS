@@ -64,6 +64,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private val handlingWakeWord = AtomicBoolean(false)
     @Volatile private var stopped = false
+    @Volatile private var backendAuthWarningShown = false
     @Volatile private var initializing = false
     @Volatile private var pocketRecognizer: PocketSpeechRecognizer? = null
     private var commandRecognizer: SpeechRecognizer? = null
@@ -1679,21 +1680,30 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 handler.post {
                     if (!stopped) {
                         val errorText = e.message.orEmpty()
+                        val authRejected = errorText.contains("HTTP 401") ||
+                            errorText.contains("client_token_rejected", ignoreCase = true) ||
+                            errorText.contains("token is incorrect", ignoreCase = true)
                         val message = when {
-                            errorText.contains("401") || errorText.contains("token is incorrect", ignoreCase = true) ->
-                                "JARVIS backend token गलत या पुराना है। Render Environment से वर्तमान JARVIS_CLIENT_TOKEN डालें।"
+                            authRejected && !backendAuthWarningShown -> {
+                                backendAuthWarningShown = true
+                                "Boss, AI connection verify नहीं हुआ। Settings में VERIFY BACKEND TOKEN चलाएँ।"
+                            }
+                            authRejected ->
+                                "AI अभी उपलब्ध नहीं है। Settings में backend check करें।"
                             errorText.contains("429") ->
                                 "JARVIS AI की request limit पूरी हो गई है। थोड़ी देर बाद कोशिश करें।"
                             errorText.contains("GEMINI_API_KEY", ignoreCase = true) ->
-                                "Render में Gemini API key configure नहीं है।"
+                                "AI server setup अधूरा है। Settings में connection details देखें।"
                             errorText.contains("HTTPS") ->
                                 "AI backend URL HTTPS होना चाहिए।"
                             errorText.contains("timed out", ignoreCase = true) || errorText.contains("timeout", ignoreCase = true) ->
-                                "AI backend जवाब देने में देर कर रहा है। Internet जाँचें और फिर कोशिश करें।"
+                                "AI backend जवाब नहीं दे रहा। Internet जाँचें।"
                             else ->
-                                "AI connection में समस्या है। नीचे Detail में असली error देखें।"
+                                "AI connection अभी उपलब्ध नहीं है। बाद में फिर कोशिश करें।"
                         }
-                        sendStatus("स्थिति: AI connection error", e.message ?: message)
+                        sendStatus("स्थिति: AI connection error", if (authRejected)
+                            "Backend access verify नहीं हुआ। Settings > AI Connection में token test करें."
+                            else e.message ?: message)
                         speakThen(message) { resumeAfterAssistantSpeak() }
                     }
                 }
