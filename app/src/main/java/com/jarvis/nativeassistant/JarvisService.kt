@@ -1005,7 +1005,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         else "Call review खोलने के लिए JARVIS notification टैप करें।") { restartWakeWordEngine(500) }
                 }
             }
-            "start_recording" -> startVoiceRecording()
         }
         return true
     }
@@ -1877,6 +1876,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
 
         if (listOf(
+                "screen read", "read screen", "read this screen", "screen padh", "screen padho",
+                "screen samjho", "स्क्रीन पढ़ो", "स्क्रीन रीड", "स्क्रीन समझाओ", "स्क्रीन समझो"
+            ).any { command.contains(it) }) {
+            if (!JarvisScreenAutomationService.requestScreenRead(this)) {
+                speakThen("Screen read के लिए JARVIS Screen Control Accessibility ON करें और screen पर दोबारा कोशिश करें।") {
+                    restartWakeWordEngine(500)
+                }
+            }
+            return true
+        }
+
+        if (listOf(
                 "read buttons", "screen options", "what can i click", "available buttons",
                 "visible options", "बटन पढ़ो", "स्क्रीन विकल्प", "कौन से बटन हैं", "दिख रहे ऑप्शन"
             ).any { command.contains(it) }) {
@@ -1915,6 +1926,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         val query = canonicalizeCommand(text)
+        val screenContextPrefs = getSharedPreferences("jarvis_screen_context", MODE_PRIVATE)
+        val savedScreenText = screenContextPrefs.getString("last_screen_text", "").orEmpty()
+        val screenAge = System.currentTimeMillis() - screenContextPrefs.getLong("saved_at", 0L)
+        val asksForScreenAnswer = listOf(
+            "इसका जवाब", "इसका उत्तर", "इस सवाल का जवाब", "इस question का answer",
+            "क्या जवाब दूँ", "क्या उत्तर दूँ", "answer kya du", "jawab kya du",
+            "what should i answer", "how should i reply", "answer this question"
+        ).any { query.contains(it) }
+        if (savedScreenText.isNotBlank() && screenAge in 0..600_000L && asksForScreenAnswer) {
+            val screenPrompt = "The user double-tapped the JARVIS screen reader. Here is the visible screen text:\\n" +
+                savedScreenText.take(6500) + "\\n\\nUser asks: " + text +
+                "\\nExplain the question in simple Hindi and draft a suitable answer the user can review. " +
+                "Do not submit, send, click, or make up personal facts; use clear placeholders where needed."
+            if (requestAssistantBackend(screenPrompt)) return
+        }
         if (handleVoiceCodeConfirmation(text, query)) return
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
         val featureStore = JarvisFeatureStore(this)
@@ -2101,15 +2127,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         VoiceCommandCodeManager.matchingMacro(this, text)?.let { macro ->
             when (macro.action) {
-                "call_number", "start_recording" -> {
+                "call_number" -> {
                     val p = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
                     p.edit().putString("action", macro.action).putString("target", macro.target)
                         .putString("label", macro.label).putLong("expires", System.currentTimeMillis() + 15_000L).apply()
                     speakThen(
-                        if (macro.action == "call_number") "${macro.label}: ${macro.target} पर call करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
-                        else "${macro.label} शुरू करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
+                        "${macro.label}: ${macro.target} पर call करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।"
                     ) { restartWakeWordEngine(450) }
                 }
+                "start_recording" -> startVoiceRecording()
                 "open_app" -> {
                     val launch = packageManager.getLaunchIntentForPackage(macro.target.trim())
                     if (launch != null) {
@@ -2124,12 +2150,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (VoiceCommandCodeManager.matchesStartRecordingCode(this, text)) {
-            val p = getSharedPreferences("jarvis_voice_code_pending", MODE_PRIVATE)
-            p.edit().putString("action", "start_recording").putString("target", "")
-                .putString("label", "Audio recording").putLong("expires", System.currentTimeMillis() + 15_000L).apply()
-            speakThen("Recording शुरू करने के लिए हाँ बोलें। 15 सेकंड में पुष्टि करें।") {
-                restartWakeWordEngine(450)
-            }
+            startVoiceRecording()
             return
         }
         if (listOf("end conversation", "stop conversation", "conversation stop", "बातचीत बंद", "कन्वर्सेशन बंद", "बात खत्म")
@@ -2866,6 +2887,36 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SCREEN_CONTEXT) {
+            val screenText = intent.getStringExtra(EXTRA_SCREEN_TEXT).orEmpty().trim().take(8500)
+            handler.post {
+                if (!stopped) {
+                    handler.removeCallbacks(restartTask)
+                    finishCommandRecognizer()
+                    releasePocketRecognizer()
+                    handlingWakeWord.set(true)
+                    if (screenText.isBlank()) {
+                        speakThen("इस screen से पढ़ने योग्य text नहीं मिला।") { restartWakeWordEngine(500) }
+                    } else {
+                        getSharedPreferences("jarvis_screen_context", MODE_PRIVATE).edit()
+                            .putString("last_screen_text", screenText)
+                            .putLong("saved_at", System.currentTimeMillis())
+                            .apply()
+                        sendStatus("स्थिति: JARVIS स्क्रीन पढ़ रहा है", screenText.take(5000))
+                        val prompt = "नीचे फोन की वर्तमान स्क्रीन पर दिखाई दे रहा text है। इसे सरल और स्पष्ट हिंदी में समझाएँ, " +
+                            "बताएँ कि स्क्रीन किस चीज़ के बारे में है और उपयोगकर्ता से कौन-सा सवाल या action माँगा जा रहा है। " +
+                            "अंत में पूछें कि उपयोगकर्ता आगे क्या करना चाहते हैं। कोई button न दबाएँ, form submit न करें और कोई message न भेजें।\\n\\n" +
+                            "SCREEN TEXT:\\n" + screenText
+                        if (!requestAssistantBackend(prompt)) {
+                            speakThen("Screen का text पढ़ लिया है, लेकिन AI backend connected नहीं है। Settings में AI connection चालू करें।") {
+                                restartWakeWordEngine(500)
+                            }
+                        }
+                    }
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
@@ -2995,6 +3046,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
         const val ACTION_START_RECORDING = "com.jarvis.nativeassistant.ACTION_START_RECORDING"
         const val ACTION_STOP_RECORDING = "com.jarvis.nativeassistant.ACTION_STOP_RECORDING"
+        const val ACTION_SCREEN_CONTEXT = "com.jarvis.nativeassistant.ACTION_SCREEN_CONTEXT"
+        const val EXTRA_SCREEN_TEXT = "screen_text"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"

@@ -790,7 +790,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("नीचे JARVIS की 19 जरूरी permissions और system capabilities का status है। Android की special permissions पर आखिरी switch आपको खुद Allow करना होगा; JARVIS उन्हें bypass नहीं कर सकता।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("यहाँ JARVIS की सभी मुख्य permissions और system capabilities का status है। हर Android special permission का अंतिम switch आपको खुद Allow करना होगा; JARVIS इन्हें bypass नहीं कर सकता।", 12f, Color.rgb(158, 177, 200), false))
         permissionCenterStatus = text("", 11f, Color.WHITE, false).apply {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
@@ -807,6 +807,7 @@ class MainActivity : Activity() {
             "EXACT ALARM ACCESS" to { requestExactAlarmAccess() },
             "XIAOMI AUTOSTART" to { openXiaomiAutostartSettings() },
             "APP NOTIFICATION SETTINGS" to { openAppNotificationSettings() },
+            "SCREEN CONTROL / FLOATING BUTTON" to { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             "APP INFO / PERMISSIONS" to { openAppInfoSettings() }
         )
         actions.chunked(2).forEach { group ->
@@ -847,15 +848,16 @@ class MainActivity : Activity() {
             "8. Notification readout mode — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "SENDER + MESSAGE TEXT" else "SENDER + APP ONLY (DEFAULT)",
             "9. Battery optimisation exemption — " + mark(batteryFree),
             "10. Exact alarm scheduling — " + mark(exact),
-            "11. Boot receiver for saved alarms/tasks — DECLARED",
-            "12. Foreground microphone service — DECLARED",
-            "13. Foreground media playback service — DECLARED",
-            "14. Internet access — DECLARED",
-            "15. Network status access — DECLARED",
-            "16. Wake lock / keep CPU awake — DECLARED",
-            "17. Vibration feedback — DECLARED",
-            "18. Android Clock alarm integration — DECLARED",
-            "19. Xiaomi autostart — DEVICE SETTING"
+            "11. Screen Control Accessibility — " + mark(JarvisScreenAutomationService.isAccessibilityEnabled(this)),
+            "12. Boot receiver for saved alarms/tasks — DECLARED",
+            "13. Foreground microphone service — DECLARED",
+            "14. Foreground media playback service — DECLARED",
+            "15. Internet access — DECLARED",
+            "16. Network status access — DECLARED",
+            "17. Wake lock / keep CPU awake — DECLARED",
+            "18. Vibration feedback — DECLARED",
+            "19. Android Clock alarm integration — DECLARED",
+            "20. Xiaomi autostart — DEVICE SETTING"
         )
         permissionCenterStatus?.text = rows.joinToString("\n")
     }

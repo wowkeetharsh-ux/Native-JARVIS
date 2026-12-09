@@ -3,12 +3,21 @@ package com.jarvis.nativeassistant
 import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.app.KeyguardManager
+import android.graphics.Color
+import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
 import java.util.Locale
 
 /**
@@ -16,9 +25,133 @@ import java.util.Locale
  * It only acts on the currently visible UI tree and never captures or stores screenshots.
  */
 class JarvisScreenAutomationService : AccessibilityService() {
+    private var overlayManager: WindowManager? = null
+    private var overlayButton: TextView? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private var lastTapAt = 0L
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var downWindowX = 0
+    private var downWindowY = 0
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeService = this
+        showFloatingButton()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private fun showFloatingButton() {
+        if (overlayButton != null) return
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val button = TextView(this).apply {
+            text = "J"
+            textSize = 21f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            contentDescription = "JARVIS screen reader; double tap to read"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(13, 93, 148))
+                setStroke(dp(2), Color.rgb(93, 218, 255))
+            }
+            elevation = dp(8).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            dp(54), dp(54),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12)
+            y = dp(240)
+        }
+        button.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    downWindowX = params.x
+                    downWindowY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (kotlin.math.abs(dx) > dp(5) || kotlin.math.abs(dy) > dp(5)) {
+                        params.x = (downWindowX + dx).coerceAtLeast(0)
+                        params.y = (downWindowY + dy).coerceAtLeast(0)
+                        runCatching { manager.updateViewLayout(view, params) }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val moved = kotlin.math.abs(event.rawX - downRawX) > dp(8) ||
+                        kotlin.math.abs(event.rawY - downRawY) > dp(8)
+                    if (!moved) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastTapAt in 1..420) {
+                            lastTapAt = 0L
+                            view.animate().scaleX(1.38f).scaleY(1.38f).alpha(0.72f)
+                                .setDuration(120).withEndAction {
+                                    view.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(140).start()
+                                    requestScreenText()
+                                }.start()
+                        } else {
+                            lastTapAt = now
+                        }
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+        runCatching { manager.addView(button, params) }.onSuccess {
+            overlayManager = manager
+            overlayButton = button
+            overlayParams = params
+        }
+    }
+
+    private fun requestScreenText(): Boolean {
+        if (isDeviceLocked()) return false
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        val parts = mutableListOf<String>()
+        collectScreenText(root, parts, linkedSetOf(), 0)
+        val screenText = parts.joinToString("\\n").take(8500)
+        if (screenText.isBlank()) return false
+        return runCatching {
+            startService(
+                Intent(this, JarvisService::class.java)
+                    .setAction(JarvisService.ACTION_SCREEN_CONTEXT)
+                    .putExtra(JarvisService.EXTRA_SCREEN_TEXT, screenText)
+            )
+        }.isSuccess
+    }
+
+    private fun collectScreenText(
+        node: AccessibilityNodeInfo,
+        output: MutableList<String>,
+        seen: MutableSet<String>,
+        depth: Int
+    ) {
+        if (depth > 32 || output.size >= 80 || !node.isVisibleToUser) return
+        if (!node.isPassword && !node.isEditable) {
+            val value = node.text?.toString()?.trim().orEmpty()
+                .ifBlank { node.contentDescription?.toString()?.trim().orEmpty() }
+            if (value.isNotBlank() && value.length <= 800 && seen.add(value)) {
+                output.add(value)
+            }
+        }
+        for (index in 0 until node.childCount) {
+            val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+            collectScreenText(child, output, seen, depth + 1)
+            if (output.size >= 80) break
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
@@ -26,6 +159,10 @@ class JarvisScreenAutomationService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        overlayButton?.let { button -> runCatching { overlayManager?.removeView(button) } }
+        overlayButton = null
+        overlayParams = null
+        overlayManager = null
         if (activeService === this) activeService = null
         super.onDestroy()
     }
@@ -117,7 +254,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
             ?: return "Active screen उपलब्ध नहीं है।"
         val rows = mutableListOf<NodeLabel>()
         collect(root, rows, 0)
-        val labels = rows.map { it.label.trim() }.filter { it.isNotBlank() }.distinct().take(12)
+        val labels = rows.map { it.label.trim() }.filter { it.isNotBlank() }.distinct().take(40)
         return if (labels.isEmpty()) {
             "इस screen से कोई readable button या label नहीं मिला।"
         } else {
@@ -224,6 +361,11 @@ class JarvisScreenAutomationService : AccessibilityService() {
             if (!isAccessibilityEnabled(context)) return "पहले Android Settings में JARVIS Screen Control Accessibility service ON करें।"
             return activeService?.visibleElements()
                 ?: "Screen Control service अभी connect नहीं हुई।"
+        }
+
+        fun requestScreenRead(context: Context): Boolean {
+            if (!isAccessibilityEnabled(context)) return false
+            return activeService?.requestScreenText() == true
         }
 
         fun goBack(context: Context): String {
