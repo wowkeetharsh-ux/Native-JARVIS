@@ -170,6 +170,14 @@ class VoiceCodeRecordingActivity : Activity() {
             text = "OPEN MUSIC LIBRARY"
             setOnClickListener { startActivity(android.content.Intent(this@VoiceCodeRecordingActivity, MusicLibraryActivity::class.java)) }
         })
+        root.addView(Button(this).apply {
+            text = "STOP ACTIVE RECORDING"
+            setOnClickListener {
+                startService(android.content.Intent(this@VoiceCodeRecordingActivity, JarvisService::class.java)
+                    .setAction(JarvisService.ACTION_STOP_RECORDING))
+                Toast.makeText(this@VoiceCodeRecordingActivity, "Recording stop request भेज दी।", Toast.LENGTH_SHORT).show()
+            }
+        })
         root.addView(TextView(this).apply {
             text = "RECORDING LIBRARY • MUSIC/JARVIS RECORDINGS"
             setTextColor(0xff63d7ee.toInt()); setPadding(0, 18, 0, 6)
