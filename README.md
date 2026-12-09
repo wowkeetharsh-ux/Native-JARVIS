@@ -39,3 +39,16 @@
 - JARVIS reports success only after it can see the outgoing message in WhatsApp and the message composer is cleared. UI changes, a locked screen, a confirmation page, or an unavailable Accessibility tree can cause the send to fail.
 - The emergency message is sent through the locally installed WhatsApp app. No WhatsApp Cloud API, Meta business credentials, approved template, or WhatsApp server endpoint is used.
 - This is a one-time location pin, not continuous live tracking. Emergency contacts should have agreed to receive these alerts.
+
+
+## J.A.R.V.I.S 2.25.0 — Navigation map
+
+The native app has exactly five bottom tabs:
+
+1. **होम (Home)** — cinematic Voice Core, live status, Start/Stop, Manual Mic, up to four Quick Action chips and a setup-health badge.
+2. **समय (Time)** — segmented Alarms, Timers & Tasks, and pending Reminders. Alarm Center and Task Center remain dedicated Activities so their existing scheduling, audio and permission flows are preserved.
+3. **टूल्स (Tools)** — separate entry screens for Memory, Expenses, Documents, Screen Understanding, Focus, Plugins & Accounts, and Music & Recordings. Feature Center sections can be opened individually; module preference keys remain unchanged.
+4. **कमांड्स (Commands)** — Voice Codes, Emergency WhatsApp SOS, Hands-free Calling and Device Shortcuts. Voice Codes and recording management are separate entry screens.
+5. **सेटिंग (Settings)** — Profile & Wake Words, Voice & Personality, AI Connection, Notifications & App Store, Permissions & Diagnostics, Modules, and Privacy & About.
+
+The shared `JarvisUi.kt` UI kit supplies the app's dark card palette, common buttons, setting rows, toggle rows, status badges and segmented tabs. Existing service, scheduler, SharedPreferences, Intent extras and Manifest component names are intentionally preserved.
