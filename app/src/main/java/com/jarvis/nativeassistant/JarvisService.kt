@@ -1233,7 +1233,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             val track = JarvisMusicLibraryStore.findTrack(this, q)
             if (track != null) {
-                JarvisMusicPlaybackService.playTrack(this, track)
+                JarvisMusicPlaybackService.playTrack(this, track.title, track.uri)
                 speakThen("Boss, ${track.title} चला दिया है।") { restartWakeWordEngine(450) }
                 return true
             }
@@ -2456,7 +2456,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     val track = JarvisMusicLibraryStore.findTrack(this, macro.target)
                     if (track == null) speakThen("Boss, ${macro.target} नाम का song library में नहीं मिला।") { restartWakeWordEngine(500) }
                     else {
-                        JarvisMusicPlaybackService.playTrack(this, track)
+                        JarvisMusicPlaybackService.playTrack(this, track.title, track.uri)
                         speakThen("Boss, ${track.title} चला दिया है।") { restartWakeWordEngine(500) }
                     }
                 }
