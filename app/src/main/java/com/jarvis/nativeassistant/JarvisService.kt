@@ -231,7 +231,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             val recordingStopPending = PendingIntent.getService(
                 this, 73, recordingStopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(android.R.drawable.ic_media_pause, "Stop recording", recordingStopPending)
+            builder.addAction(android.R.drawable.ic_media_pause, "SAVE & STOP", recordingStopPending)
         }
         builder.addAction(android.R.drawable.ic_delete, "Stop JARVIS", stopPending)
         return builder.build()
@@ -1935,9 +1935,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "what should i answer", "how should i reply", "answer this question"
         ).any { query.contains(it) }
         if (savedScreenText.isNotBlank() && screenAge in 0..600_000L && asksForScreenAnswer) {
-            val screenPrompt = "The user double-tapped the JARVIS screen reader. Here is the visible screen text:\\n" +
-                savedScreenText.take(6500) + "\\n\\nUser asks: " + text +
-                "\\nExplain the question in simple Hindi and draft a suitable answer the user can review. " +
+            val screenPrompt = "The user double-tapped the JARVIS screen reader. Here is the visible screen text:\n" +
+                savedScreenText.take(6500) + "\n\nUser asks: " + text +
+                "\nExplain the question in simple Hindi and draft a suitable answer the user can review. " +
                 "Do not submit, send, click, or make up personal facts; use clear placeholders where needed."
             if (requestAssistantBackend(screenPrompt)) return
         }
@@ -2905,8 +2905,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         sendStatus("स्थिति: JARVIS स्क्रीन पढ़ रहा है", screenText.take(5000))
                         val prompt = "नीचे फोन की वर्तमान स्क्रीन पर दिखाई दे रहा text है। इसे सरल और स्पष्ट हिंदी में समझाएँ, " +
                             "बताएँ कि स्क्रीन किस चीज़ के बारे में है और उपयोगकर्ता से कौन-सा सवाल या action माँगा जा रहा है। " +
-                            "अंत में पूछें कि उपयोगकर्ता आगे क्या करना चाहते हैं। कोई button न दबाएँ, form submit न करें और कोई message न भेजें।\\n\\n" +
-                            "SCREEN TEXT:\\n" + screenText
+                            "अंत में पूछें कि उपयोगकर्ता आगे क्या करना चाहते हैं। कोई button न दबाएँ, form submit न करें और कोई message न भेजें।\n\n" +
+                            "SCREEN TEXT:\n" + screenText
                         if (!requestAssistantBackend(prompt)) {
                             speakThen("Screen का text पढ़ लिया है, लेकिन AI backend connected नहीं है। Settings में AI connection चालू करें।") {
                                 restartWakeWordEngine(500)

@@ -469,7 +469,7 @@ class MainActivity : Activity() {
         box.addView(actionButton("OPEN RECORDING LIBRARY  ▶", false) {
             startActivity(Intent(this@MainActivity, VoiceCodeRecordingActivity::class.java).putExtra("show_recordings", true))
         }, marginParams(top = 8))
-        box.addView(actionButton("STOP RECORDING", false) {
+        box.addView(actionButton("SAVE & STOP RECORDING", false) {
             startService(Intent(this@MainActivity, JarvisService::class.java).setAction(JarvisService.ACTION_STOP_RECORDING))
         }, marginParams(top = 9))
         return box

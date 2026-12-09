@@ -122,7 +122,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
         val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
         val parts = mutableListOf<String>()
         collectScreenText(root, parts, linkedSetOf(), 0)
-        val screenText = parts.joinToString("\\n").take(8500)
+        val screenText = parts.joinToString("\n").take(8500)
         if (screenText.isBlank()) return false
         return runCatching {
             startService(
