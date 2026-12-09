@@ -107,9 +107,11 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJson(req);
       const recipients = [...new Set((Array.isArray(body.recipients) ? body.recipients : [])
-        .map((value) => String(value).replace(/\\D/g, ""))
-        .filter((value) => /^\\d{8,15}$/.test(value)))].slice(0, 5);
-      const commandLabel = String(body.commandLabel || "Emergency").replace(/[<>\\r\\n]/g, " ").trim().slice(0, 50) || "Emergency";
+        .map((value) => String(value).replace(/[^0-9]/g, ""))
+        .filter((value) => /^[0-9]{8,15}$/.test(value)))].slice(0, 5);
+      const commandLabel = String(body.commandLabel || "Emergency")
+        .replaceAll("<", " ").replaceAll(">", " ").replaceAll("\r", " ").replaceAll("\n", " ")
+        .trim().slice(0, 50) || "Emergency";
       const locationUrl = String(body.locationUrl || "Location unavailable — please call me.")
         .trim().slice(0, 500);
       if (recipients.length === 0) {
@@ -118,8 +120,7 @@ const server = http.createServer(async (req, res) => {
       if (!locationUrl.startsWith("https://maps.google.com/") && locationUrl !== "Location unavailable — please call me.") {
         return send(res, 400, { error: "Location link must be a Google Maps HTTPS URL." });
       }
-      const results = [];
-      for (const recipient of recipients) {
+      const results = await Promise.all(recipients.map(async (recipient) => {
         try {
           const response = await fetch(
             `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${encodeURIComponent(WHATSAPP_PHONE_NUMBER_ID)}/messages`,
@@ -152,14 +153,13 @@ const server = http.createServer(async (req, res) => {
           const data = await response.json().catch(() => ({}));
           if (!response.ok) {
             const detail = data?.error?.message || `Meta WhatsApp returned HTTP ${response.status}.`;
-            results.push({ recipient, accepted: false, error: String(detail).slice(0, 240) });
-          } else {
-            results.push({ recipient, accepted: true, messageId: data?.messages?.[0]?.id || "" });
+            return { recipient, accepted: false, error: String(detail).slice(0, 240) };
           }
+          return { recipient, accepted: true, messageId: data?.messages?.[0]?.id || "" };
         } catch (error) {
-          results.push({ recipient, accepted: false, error: String(error.message || "WhatsApp request failed.").slice(0, 240) });
+          return { recipient, accepted: false, error: String(error.message || "WhatsApp request failed.").slice(0, 240) };
         }
-      }
+      }));
       const accepted = results.filter((item) => item.accepted).length;
       if (accepted === 0) {
         return send(res, 502, { error: results.map((item) => item.error).filter(Boolean).join("; ") || "WhatsApp did not accept the emergency alert.", accepted, failed: results.length });
