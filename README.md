@@ -52,3 +52,11 @@ The native app has exactly five bottom tabs:
 5. **सेटिंग (Settings)** — Profile & Wake Words, Voice & Personality, AI Connection, Notifications & App Store, Permissions & Diagnostics, Modules, and Privacy & About.
 
 The shared `JarvisUi.kt` UI kit supplies the app's dark card palette, common buttons, setting rows, toggle rows, status badges and segmented tabs. Existing service, scheduler, SharedPreferences, Intent extras and Manifest component names are intentionally preserved.
+
+## J.A.R.V.I.S 2.26.0 — Music, identity and AI connection
+
+- Music Library uses a collection-first album grid. Starter collections (Favorites, Happy Mix, Chill Vibes and Focus Mode) are seeded once without overwriting existing playlists. Create a collection, open it, then import one or multiple local audio/MP4 files into that collection.
+- Removing a track or collection removes only its JARVIS library reference; it does not delete the original file from device storage.
+- The launcher icon and main Voice Core visual now use a cyan, blue and violet neural identity. The old gold reactor artwork is removed.
+- AI Connection distinguishes a token stored locally from one accepted by the backend. **VERIFY BACKEND TOKEN** calls `GET /api/client-check` and does not call Gemini. The Render `JARVIS_CLIENT_TOKEN` remains secret; the app stores it encrypted with Android Keystore. If an encrypted value cannot be opened after reinstall/key loss, enter the current Render token again.
+- When backend auth is rejected during voice use, JARVIS gives one concise setup prompt rather than repeatedly saying the token is wrong. Use Settings > AI Connection to run the exact token check.
