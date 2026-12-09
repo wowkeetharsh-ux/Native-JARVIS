@@ -55,7 +55,12 @@ class JarvisScreenUnderstandingActivity : Activity() {
         }
         root.addView(resultText)
         root.addView(Button(this).apply { text = "CLOSE"; setOnClickListener { finish() } })
-        setContentView(ScrollView(this).apply { addView(root) })
+        JarvisUi.styleTree(root)
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(0xff07111f.toInt())
+            addView(root)
+        })
     }
 
     override fun onStart() {
