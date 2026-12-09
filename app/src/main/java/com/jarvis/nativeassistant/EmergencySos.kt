@@ -23,7 +23,7 @@ internal object EmergencySos {
                 compact.startsWith("+") -> compact
                 compact.length == 10 -> "+91$compact"
                 compact.length == 12 && compact.startsWith("91") -> "+$compact"
-                else -> PhoneNumberUtils.formatNumberToE164(compact, "IN")
+                else -> if (compact.length in 8..15 && compact.all { it.isDigit() }) PhoneNumberUtils.formatNumberToE164(compact, "IN") else null
             }
             e164?.takeIf { Regex("\\+[1-9]\\d{7,14}").matches(it) }
         }
