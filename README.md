@@ -28,3 +28,12 @@
 - The recorder creates a new AAC/M4A file every five minutes in Music/JARVIS Recordings.
 - Android microphone privacy indicator and persistent foreground notification remain visible. Stop from that notification or Settings.
 - PocketSphinx releases the microphone while MediaRecorder owns it; a voice stop-code cannot be heard until recording stops.
+
+
+## Emergency WhatsApp voice code
+
+- Add a Voice Code using **Emergency WhatsApp + current location**, choose 1–5 trusted contacts, and grant Android background location access.
+- Say the saved JARVIS code. JARVIS obtains one current/last-known location pin and sends an approved WhatsApp Business Cloud API template through the JARVIS backend. It stays silent while processing and speaks only after the API accepts or rejects the request.
+- Contacts must have agreed to receive WhatsApp emergency alerts. Create and get approval for a Utility template named `emergency_alert` with body text: `Emergency alert: {{1}} needs your help. Current location: {{2}}`.
+- Configure these secrets on Render only: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`, and optional `WHATSAPP_GRAPH_API_VERSION`. The default template language is `en` and API version is `v27.0`.
+- The Android app never stores the Meta access token. WhatsApp API acceptance is not a delivery receipt; delivery status requires a configured Meta webhook.
