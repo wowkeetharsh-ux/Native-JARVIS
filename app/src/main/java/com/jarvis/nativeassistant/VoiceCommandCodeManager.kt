@@ -90,7 +90,7 @@ internal object VoiceCommandCodeManager {
                 digits.length in 7..15 && (target.startsWith("+") || target.all { it.isDigit() || it.isWhitespace() || it == '-' })
             }
             "open_app" -> target.isNotBlank() && target.length <= 80
-            "emergency_sos" -> {
+            "emergency_sos", "emergency_whatsapp" -> {
                 val numbers = target.split(",").map { value -> value.trim().filter { it.isDigit() || it == '+' } }
                 numbers.size in 1..5 && numbers.all { Regex("\\+?\\d{7,15}").matches(it) }
             }
