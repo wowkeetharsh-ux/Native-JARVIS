@@ -5,7 +5,7 @@ import { handlePluginRequest } from "./plugin-sync.mjs";
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
+const CLIENT_TOKEN = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
 const MAX_BODY = 12 * 1024 * 1024;
 const requestsByIp = new Map();
 let dailyWindow = new Date().toISOString().slice(0, 10);
@@ -54,8 +54,8 @@ function send(res, status, body) {
 }
 function authorized(req) {
   if (!CLIENT_TOKEN) return false;
-  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  const a = Buffer.from(supplied), b = Buffer.from(CLIENT_TOKEN);
+  const supplied = (req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+  const a = Buffer.from(supplied), b = Buffer.from(CLIENT_TOKEN.trim());
   return a.length === b.length && timingSafeEqual(a, b);
 }
 function rateAllowed(req) {
