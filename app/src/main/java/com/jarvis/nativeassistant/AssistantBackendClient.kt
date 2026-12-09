@@ -53,6 +53,12 @@ internal object AssistantBackendClient {
         }
     }
 
+    /** Checks the app-to-backend credential only; does not call Gemini or spend model quota. */
+    fun testConnection(endpoint: String, clientToken: String): JSONObject {
+        require(clientToken.isNotBlank()) { "JARVIS_CLIENT_TOKEN दर्ज करें।" }
+        return requestJson(endpoint, clientToken, "/api/client-check", "GET", null)
+    }
+
     fun extractPdfText(endpoint: String, clientToken: String, bytes: ByteArray): String {
         require(bytes.isNotEmpty() && bytes.size <= 7_000_000) { "PDF file 7 MB से छोटा होना चाहिए।" }
         return postMedia(endpoint, clientToken, "/api/document/extract", "application/pdf", bytes, "text")
