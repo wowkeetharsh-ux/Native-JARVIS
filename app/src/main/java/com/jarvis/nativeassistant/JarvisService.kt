@@ -23,7 +23,6 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.PhoneNumberUtils
-import android.telephony.SmsManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -76,6 +75,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private var listeningToneGenerator: ToneGenerator? = null
     private var voiceRecorder: JarvisVoiceRecorder? = null
     private var pendingEmergencyRecipients: List<String> = emptyList()
+    private var pendingEmergencyLabel: String = "Emergency"
+    private var pendingEmergencyCode: String = ""
     private var emergencySosInProgress = false
     private val emergencyLocationTimeout = Runnable { completeEmergencySos(lastKnownEmergencyLocation()) }
     private val focusMonitorTask = object : Runnable {
@@ -1018,14 +1019,14 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private fun launchEmergencySos(macro: VoiceCommandCodeManager.VoiceMacro) {
         if (!EmergencySos.hasRequiredPermissions(this)) {
-            speakThen("Emergency SOS तैयार नहीं है। Voice Codes में SMS और Location permissions Allow करें।") {
+            speakThen("Emergency WhatsApp तैयार नहीं है। Voice Codes में Background Location Allow करें।") {
                 restartWakeWordEngine(500)
             }
             return
         }
         val recipients = EmergencySos.recipients(macro.target)
         if (recipients.isEmpty()) {
-            speakThen("Emergency contacts save नहीं हैं। Voice Codes में contacts चुनकर code दोबारा save करें।") {
+            speakThen("Emergency WhatsApp contacts save नहीं हैं। Voice Codes में contacts चुनकर code दोबारा save करें।") {
                 restartWakeWordEngine(500)
             }
             return
@@ -1038,13 +1039,15 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val now = System.currentTimeMillis()
         val lastTrigger = prefs.getLong("last_trigger_at", 0L)
         if (now - lastTrigger in 0L..30_000L) {
-            speakThen("Emergency alert अभी हाल में trigger हुई थी। Duplicate SMS रोक दिया है।") {
+            speakThen("Emergency alert अभी हाल में trigger हुई थी। Duplicate emergency alert रोक दिया है।") {
                 restartWakeWordEngine(500)
             }
             return
         }
         prefs.edit().putLong("last_trigger_at", now).apply()
         pendingEmergencyRecipients = recipients
+        pendingEmergencyLabel = macro.label
+        pendingEmergencyCode = macro.code
         emergencySosInProgress = true
         val manager = getSystemService(LocationManager::class.java)
         val hasFineLocation = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -1078,7 +1081,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     override fun onProviderDisabled(provider: String) = Unit
                 }, Looper.getMainLooper())
             }
-            speakThen("Emergency alert भेज रहा हूँ। Current location pin तैयार कर रहा हूँ।")
+            sendStatus("स्थिति: Emergency alert तैयार हो रही है", "Location लेकर WhatsApp Cloud API को background request भेजी जाएगी।")
         } catch (error: SecurityException) {
             Log.e(TAG, "Emergency location permission changed", error)
             completeEmergencySos(lastKnownEmergencyLocation())
@@ -1095,58 +1098,75 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             .maxByOrNull { it.time }
     }
 
-    @Suppress("DEPRECATION")
-    private fun emergencySmsManager(): SmsManager? = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            getSystemService(SmsManager::class.java)
-        } else {
-            SmsManager.getDefault()
-        }
-    }.getOrNull()
-
     private fun completeEmergencySos(location: Location?) {
         if (!emergencySosInProgress) return
         emergencySosInProgress = false
         handler.removeCallbacks(emergencyLocationTimeout)
         val recipients = pendingEmergencyRecipients
         pendingEmergencyRecipients = emptyList()
-        val message = if (location == null) {
-            "Emergency! I need your help. GPS location is unavailable. Please call me immediately."
+        val commandLabel = pendingEmergencyLabel.ifBlank { "Emergency" }
+        val commandCode = pendingEmergencyCode
+        pendingEmergencyLabel = "Emergency"
+        pendingEmergencyCode = ""
+        val locationUrl = if (location == null) {
+            ""
         } else {
             val coordinate = String.format(Locale.US, "%.6f,%.6f", location.latitude, location.longitude)
-            val age = (System.currentTimeMillis() - location.time).coerceAtLeast(0L)
-            val stamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date(location.time))
-            val locationLabel = if (age <= 5 * 60 * 1000L) "My current location" else "My last known location (updated " + stamp + ")"
-            "Emergency! I need your help. " + locationLabel +
-                ": https://maps.google.com/?q=" + coordinate
+            "https://maps.google.com/?q=" + coordinate
         }
-        val sms = emergencySmsManager()
-        var accepted = 0
-        var failed = 0
-        if (sms == null) {
-            failed = recipients.size
-        } else {
-            recipients.forEach { number ->
-                try {
-                    sms.sendTextMessage(number, null, message, null, null)
-                    accepted++
-                } catch (error: Exception) {
-                    failed++
-                    Log.e(TAG, "SOS SMS request failed for saved recipient", error)
+
+        Thread({
+            try {
+                val result = AssistantBackendClient.sendEmergencyWhatsApp(
+                    JarvisAiSettings.endpoint(this),
+                    JarvisAiSettings.token(this),
+                    recipients,
+                    commandLabel,
+                    locationUrl
+                )
+                val accepted = result.optInt("accepted", 0)
+                val failed = result.optInt("failed", recipients.size - accepted)
+                when {
+                    accepted == recipients.size -> {
+                        sendStatus(
+                            "स्थिति: WhatsApp emergency alert accepted",
+                            "WhatsApp Cloud API ने $accepted contact(s) के लिए message request स्वीकार की।"
+                        )
+                        speakThen("Boss, $commandLabel code $commandCode successful.") {
+                            restartWakeWordEngine(650)
+                        }
+                    }
+                    accepted > 0 -> {
+                        sendStatus(
+                            "स्थिति: WhatsApp alert partially accepted",
+                            "$accepted contact(s) accepted, $failed failed. Render WhatsApp settings और approved template जाँचें।"
+                        )
+                        speakThen("Boss, $commandLabel code $commandCode partially successful. कुछ contacts को alert नहीं भेजी जा सकी।") {
+                            restartWakeWordEngine(650)
+                        }
+                    }
+                    else -> {
+                        sendStatus(
+                            "स्थिति: WhatsApp emergency alert failed",
+                            "WhatsApp Cloud API ने किसी contact के लिए message स्वीकार नहीं किया। Render configuration, template approval और contact opt-in जाँचें।"
+                        )
+                        speakThen("Boss, $commandLabel code $commandCode failed. WhatsApp configuration जाँचें।") {
+                            restartWakeWordEngine(650)
+                        }
+                    }
+                }
+            } catch (error: Exception) {
+                Log.e(TAG, "Emergency WhatsApp delivery failed", error)
+                val detail = error.message.orEmpty().take(180)
+                sendStatus(
+                    "स्थिति: WhatsApp emergency alert failed",
+                    detail.ifBlank { "WhatsApp Cloud API configuration या network error." }
+                )
+                speakThen("Boss, $commandLabel code $commandCode failed. WhatsApp setup जाँचें।") {
+                    restartWakeWordEngine(650)
                 }
             }
-        }
-        val summary = when {
-            accepted == recipients.size -> "Android ने " + accepted +
-                " contact(s) के लिए SOS SMS request स्वीकार की। " +
-                (if (location == null) "GPS fix उपलब्ध नहीं थी।" else "Map pin शामिल है।") +
-                " SMS delivery mobile network पर निर्भर है।"
-            accepted > 0 -> "SOS SMS " + accepted + " contact(s) के लिए queue हुई; " + failed +
-                " पर error आया। SMS delivery network पर निर्भर है।"
-            else -> "SOS SMS request असफल हुई। SMS permission, SIM और mobile network जाँचें।"
-        }
-        sendStatus("स्थिति: Emergency SOS result", summary)
-        speakThen(summary) { restartWakeWordEngine(650) }
+        }, "Jarvis-Emergency-WhatsApp").start()
     }
 
     private fun startVoiceRecording() {
