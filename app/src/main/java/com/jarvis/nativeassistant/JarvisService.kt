@@ -1204,19 +1204,19 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             speakThen(reply) { restartWakeWordEngine(450) }; return true
         }
-        if (hasAny(listOf("next song", "next track", "अगला गाना", "अगला song", "नेक्स्ट"))) {
+        if (hasAny(listOf("next song", "next track", "next", "अगला गाना", "अगला song", "अगला", "नेक्स्ट"))) {
             JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_NEXT)
             speakThen("Boss, अगला गाना।") { restartWakeWordEngine(350) }; return true
         }
-        if (hasAny(listOf("previous song", "previous track", "पिछला गाना", "पिछला song"))) {
+        if (hasAny(listOf("previous song", "previous track", "previous", "पिछला गाना", "पिछला song", "पिछला"))) {
             JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_PREVIOUS)
             speakThen("Boss, पिछला गाना।") { restartWakeWordEngine(350) }; return true
         }
-        if (hasAny(listOf("pause music", "music pause", "गाना रोक", "म्यूजिक रोक", "पॉज म्यूजिक"))) {
+        if (hasAny(listOf("pause music", "music pause", "pause", "गाना रोक", "म्यूजिक रोक", "पॉज म्यूजिक"))) {
             JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_PAUSE)
             speakThen("Boss, music pause कर दिया।") { restartWakeWordEngine(350) }; return true
         }
-        if (hasAny(listOf("resume music", "continue music", "music resume", "गाना फिर चलाओ", "म्यूजिक चालू"))) {
+        if (hasAny(listOf("resume music", "continue music", "continue", "resume", "music resume", "गाना फिर चलाओ", "म्यूजिक चालू"))) {
             JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_RESUME)
             speakThen("Boss, music फिर शुरू कर दिया।") { restartWakeWordEngine(350) }; return true
         }
@@ -1224,7 +1224,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             JarvisMusicPlaybackService.control(this, JarvisMusicPlaybackService.ACTION_STOP)
             speakThen("Boss, music बंद कर दिया।") { restartWakeWordEngine(350) }; return true
         }
-        if (hasAny(listOf("play ", "चलाओ", "बजाओ", "प्ले "))) {
+        if (hasAny(listOf("play ", "chalao", "bajao", "चलाओ", "बजाओ", "प्ले "))) {
             val playlist = JarvisMusicLibraryStore.findPlaylist(this, q)
             if (playlist != null && playlist.tracks.isNotEmpty()) {
                 JarvisMusicPlaybackService.playLibrary(this, playlist.name)
@@ -2498,8 +2498,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE).getBoolean("memory_enabled", true) &&
-            listOf("remind me", "reminder", "yaad dilana", "याद दिलाना", "रिमाइंडर").any { query.contains(it) }) {
+        if (listOf("remind me", "reminder", "yaad dilana", "याद दिलाना", "रिमाइंडर").any { query.contains(it) }) {
             val parsedReminder = JarvisReminderManager.parse(text)
             if (parsedReminder != null && parsedReminder.atMillis > System.currentTimeMillis()) {
                 JarvisReminderManager.schedule(this, featureStore, parsedReminder.title, parsedReminder.atMillis)
