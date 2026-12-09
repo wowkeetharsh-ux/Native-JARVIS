@@ -1930,8 +1930,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         val savedScreenText = screenContextPrefs.getString("last_screen_text", "").orEmpty()
         val screenAge = System.currentTimeMillis() - screenContextPrefs.getLong("saved_at", 0L)
         val asksForScreenAnswer = listOf(
-            "इसका जवाब", "इसका उत्तर", "इस सवाल का जवाब", "इस question का answer",
-            "क्या जवाब दूँ", "क्या उत्तर दूँ", "answer kya du", "jawab kya du",
+            "इसका जवाब", "इसका उत्तर", "इस सवाल का जवाब", "इस सवाल का उत्तर",
+            "इस क्वेश्चन का जवाब", "इस question का जवाब", "इस question का answer",
+            "क्या जवाब दूँ", "क्या उत्तर दूँ", "मुझे क्या लिखना चाहिए",
+            "answer kya du", "question ka answer", "jawab kya du",
             "what should i answer", "how should i reply", "answer this question"
         ).any { query.contains(it) }
         if (savedScreenText.isNotBlank() && screenAge in 0..600_000L && asksForScreenAnswer) {

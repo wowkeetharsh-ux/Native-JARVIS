@@ -795,7 +795,11 @@ class MainActivity : Activity() {
             setPadding(dp(10), dp(10), dp(10), dp(10))
             background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
         }
-        box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 10))
+        box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 8))
+        box.addView(text(
+            "SCREEN READER: Accessibility ON करने के बाद floating JARVIS “J” button दिखेगा। उसे double-tap करें; स्क्रीन हिंदी में समझाई जाएगी। “इस question का जवाब क्या दूँ?” बोलने पर answer draft मिलेगा।",
+            11f, Color.rgb(205, 172, 122), false
+        ), marginParams(bottom = 10))
         refreshPermissionCenterStatus()
 
         val actions = listOf(
@@ -810,7 +814,19 @@ class MainActivity : Activity() {
             "SCREEN CONTROL / FLOATING BUTTON" to { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
             "APP INFO / PERMISSIONS" to { openAppInfoSettings() }
         )
-        actions.chunked(2).forEach { group ->
+        actions.chunked(2).forEachIndexed { groupIndex, group ->
+            val sectionTitle = when (groupIndex) {
+                0 -> "CORE PERMISSIONS & CONTACTS"
+                1 -> "CALLS & NOTIFICATION ACCESS"
+                2 -> "BACKGROUND & ALARM ACCESS"
+                3 -> "DEVICE SETTINGS"
+                4 -> "SCREEN ACCESS & APP PERMISSIONS"
+                else -> null
+            }
+            if (sectionTitle != null) {
+                box.addView(text(sectionTitle, 10f, Color.rgb(74, 199, 224), true),
+                    marginParams(top = 12, bottom = 2))
+            }
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             group.forEachIndexed { index, item ->
                 row.addView(actionButton(item.first, index == 0 && group.first() == item) { item.second() },
