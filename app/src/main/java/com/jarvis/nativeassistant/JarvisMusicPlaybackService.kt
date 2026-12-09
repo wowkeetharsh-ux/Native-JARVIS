@@ -184,8 +184,8 @@ class JarvisMusicPlaybackService : Service() {
         fun playLibrary(context: Context, name: String) =
             start(context, ACTION_PLAY_LIBRARY) { putExtra(EXTRA_LIBRARY, name) }
 
-        fun playTrack(context: Context, track: JarvisMusicLibraryStore.Track) =
-            start(context, ACTION_PLAY_TRACK) { putExtra(EXTRA_TITLE, track.title); putExtra(EXTRA_URI, track.uri) }
+        fun playTrack(context: Context, title: String, uri: String) =
+            start(context, ACTION_PLAY_TRACK) { putExtra(EXTRA_TITLE, title); putExtra(EXTRA_URI, uri) }
 
         fun playLatest(context: Context) = start(context, ACTION_PLAY_LATEST)
         fun control(context: Context, action: String) {
