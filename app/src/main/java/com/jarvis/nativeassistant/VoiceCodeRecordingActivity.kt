@@ -58,7 +58,7 @@ class VoiceCodeRecordingActivity : Activity() {
         root.addView(label)
         action = Spinner(this).apply {
             adapter = ArrayAdapter(this@VoiceCodeRecordingActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Call saved number", "Open app by package name", "Start audio recording", "Emergency WhatsApp + current location"))
+                listOf("Call saved number (direct)", "Open app by package name", "Start audio recording", "Emergency WhatsApp + current location", "Play music library", "Play song by name"))
         }
         root.addView(action)
         target = field("Phone number (+91...) or app package (com.whatsapp)", false)
@@ -96,7 +96,9 @@ class VoiceCodeRecordingActivity : Activity() {
                     0 -> "Phone number, e.g. +919876543210"
                     1 -> "Installed app package, e.g. com.whatsapp"
                     2 -> "No value needed for recording"
-                    else -> "Selected WhatsApp numbers (country code सहित)"
+                    3 -> "Selected WhatsApp numbers (country code सहित)"
+                    4 -> "Music library name, e.g. Happy"
+                    else -> "Exact or partial saved song title"
                 }
                 target.isEnabled = position != 2
                 chooseContactsButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
@@ -116,7 +118,17 @@ class VoiceCodeRecordingActivity : Activity() {
                     0 -> "call_number"
                     1 -> "open_app"
                     2 -> "start_recording"
-                    else -> "emergency_whatsapp"
+                    3 -> "emergency_whatsapp"
+                    4 -> "play_music_library"
+                    else -> "play_song"
+                }
+                if (actionKey == "call_number" &&
+                    checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(arrayOf(Manifest.permission.CALL_PHONE), REQUEST_CALL_PERMISSION)
+                    Toast.makeText(this@VoiceCodeRecordingActivity,
+                        "Phone permission setup के लिए Allow करें, फिर SAVE VOICE CODE दबाएँ।",
+                        Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
                 }
                 if (actionKey == "emergency_whatsapp" && !EmergencySos.hasRequiredPermissions(this@VoiceCodeRecordingActivity)) {
                     Toast.makeText(this@VoiceCodeRecordingActivity, "पहले Background Location permission Allow करें।", Toast.LENGTH_LONG).show()
@@ -150,6 +162,14 @@ class VoiceCodeRecordingActivity : Activity() {
         })
         codeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(codeList)
+        root.addView(TextView(this).apply {
+            text = "MUSIC LIBRARY • PLAYLISTS & DOWNLOADED SONGS"
+            setTextColor(0xff63d7ee.toInt()); setPadding(0, 18, 0, 6)
+        })
+        root.addView(Button(this).apply {
+            text = "OPEN MUSIC LIBRARY"
+            setOnClickListener { startActivity(android.content.Intent(this@VoiceCodeRecordingActivity, MusicLibraryActivity::class.java)) }
+        })
         root.addView(TextView(this).apply {
             text = "RECORDING LIBRARY • MUSIC/JARVIS RECORDINGS"
             setTextColor(0xff63d7ee.toInt()); setPadding(0, 18, 0, 6)
@@ -250,6 +270,13 @@ class VoiceCodeRecordingActivity : Activity() {
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (ready) requestEmergencyPermissions()
                 else Toast.makeText(this, "WhatsApp emergency alert के लिए Background Location permission जरूरी है।", Toast.LENGTH_LONG).show()
+            }
+            REQUEST_CALL_PERMISSION -> {
+                Toast.makeText(this,
+                    if (checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+                        "Phone permission मिल गई। अब SAVE VOICE CODE दबाएँ।"
+                    else "Phone permission नहीं मिली। Direct call code काम नहीं करेगा।",
+                    Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -390,5 +417,6 @@ class VoiceCodeRecordingActivity : Activity() {
     companion object {
         private const val REQUEST_CONTACTS = 8401
         private const val REQUEST_SOS_PERMISSIONS = 8402
+        private const val REQUEST_CALL_PERMISSION = 8403
     }
 }
