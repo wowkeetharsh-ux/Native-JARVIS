@@ -495,7 +495,7 @@ class MusicLibraryActivity : Activity() {
             canvas.drawCircle(w * 0.2f, h * 0.94f, minOf(w, h) * 0.5f, paint)
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(1.2).toFloat()
+            paint.strokeWidth = dp(1).toFloat() * 1.2f
             paint.color = Color.argb(110, 235, 248, 255)
             val cx = w * 0.72f
             val cy = h * 0.43f
