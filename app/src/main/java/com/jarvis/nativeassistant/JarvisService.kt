@@ -2302,7 +2302,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     ) { restartWakeWordEngine(450) }
                 }
                 "start_recording" -> startVoiceRecording()
-                "emergency_sos" -> launchEmergencySos(macro)
+                "emergency_sos", "emergency_whatsapp" -> launchEmergencySos(macro)
                 "open_app" -> {
                     val launch = packageManager.getLaunchIntentForPackage(macro.target.trim())
                     if (launch != null) {
