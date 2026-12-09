@@ -24,7 +24,7 @@ object JarvisUi {
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 18), dp(context, 16), dp(context, 18), dp(context, 24))
-            setBackgroundColor(background)
+            setBackgroundColor(this@JarvisUi.background)
             addView(TextView(context).apply {
                 text = title
                 textSize = 22f
