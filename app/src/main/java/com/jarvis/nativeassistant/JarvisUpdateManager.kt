@@ -15,7 +15,6 @@ import java.net.URL
 internal object JarvisUpdateManager {
     private const val PREFS = "jarvis_app_updates"
     private const val KEY_LAST_CHECK = "last_check_at"
-    private const val KEY_DISMISSED_VERSION = "dismissed_version"
     const val KEY_DOWNLOAD_ID = "download_id"
     const val KEY_DOWNLOAD_VERSION = "download_version"
     private const val CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
@@ -52,8 +51,13 @@ internal object JarvisUpdateManager {
                     if (force) Toast.makeText(activity, "JARVIS पहले से latest version पर है • $currentVersion", Toast.LENGTH_LONG).show()
                     return@runOnUiThread
                 }
-                if (prefs.getString(KEY_DISMISSED_VERSION, "") == result.version && !force) return@runOnUiThread
-                showUpdateDialog(activity, result)
+                val savedDownloadId = prefs.getLong(KEY_DOWNLOAD_ID, -1L)
+                val downloadedVersion = prefs.getString(KEY_DOWNLOAD_VERSION, "").orEmpty()
+                if (downloadedVersion == result.version && isDownloadSuccessful(activity, savedDownloadId)) {
+                    showInstallReadyDialog(activity, savedDownloadId, result.version)
+                } else {
+                    showUpdateDialog(activity, result)
+                }
             }
         }, "Jarvis-Release-Update-Check").start()
     }
@@ -115,9 +119,7 @@ internal object JarvisUpdateManager {
                     "Download size: ${release.size / (1024 * 1024)} MB"
             )
             .setPositiveButton("DOWNLOAD UPDATE") { _, _ -> download(activity, release) }
-            .setNegativeButton("LATER") { _, _ ->
-                prefs.edit().putString(KEY_DISMISSED_VERSION, release.version).apply()
-            }
+            .setNegativeButton("LATER", null)
             .setCancelable(true)
             .show()
     }
@@ -145,12 +147,36 @@ internal object JarvisUpdateManager {
             prefs.edit()
                 .putLong(KEY_DOWNLOAD_ID, id)
                 .putString(KEY_DOWNLOAD_VERSION, release.version)
-                .putString(KEY_DISMISSED_VERSION, "")
                 .apply()
             Toast.makeText(activity, "JARVIS ${release.version} download शुरू हो गया। पूरा होने पर notification खोलें।", Toast.LENGTH_LONG).show()
         }.onFailure {
             Toast.makeText(activity, "Update download शुरू नहीं हुआ: ${it.message}", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun showInstallReadyDialog(activity: Activity, id: Long, version: String) {
+        AlertDialog.Builder(activity)
+            .setTitle("JARVIS $version download complete")
+            .setMessage("नया APK डाउनलोड हो चुका है। Android installer में UPDATE दबाकर इसे install करें।")
+            .setPositiveButton("INSTALL UPDATE") { _, _ ->
+                activity.startActivity(
+                    android.content.Intent(activity, JarvisApkInstallActivity::class.java)
+                        .putExtra(JarvisApkInstallActivity.EXTRA_DOWNLOAD_ID, id)
+                )
+            }
+            .setNegativeButton("LATER", null)
+            .show()
+    }
+
+    private fun isDownloadSuccessful(context: Context, id: Long): Boolean {
+        if (id <= 0L) return false
+        val manager = context.getSystemService(DownloadManager::class.java)
+        return runCatching {
+            manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
+                cursor.moveToFirst() && cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)) ==
+                    DownloadManager.STATUS_SUCCESSFUL
+            }
+        }.getOrDefault(false)
     }
 
     private fun isDownloadActive(context: Context, id: Long): Boolean {
