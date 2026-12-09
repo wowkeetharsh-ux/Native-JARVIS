@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 
-const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
+const CLIENT_TOKEN = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
 const PUBLIC_URL = (process.env.JARVIS_PUBLIC_URL || "").replace(/\/$/, "");
 const OAUTH_SECRET = process.env.JARVIS_OAUTH_STATE_SECRET || "";
 const TOKEN_KEY = process.env.JARVIS_TOKEN_ENCRYPTION_KEY || "";
@@ -31,8 +31,8 @@ function send(res, status, body, headers = {}) {
 }
 function authorized(req) {
   if (!CLIENT_TOKEN) return false;
-  const supplied = Buffer.from((req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
-  const expected = Buffer.from(CLIENT_TOKEN);
+  const supplied = Buffer.from((req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim());
+  const expected = Buffer.from(CLIENT_TOKEN.trim());
   return supplied.length === expected.length && timingSafeEqual(supplied, expected);
 }
 async function readBody(req, max = 2 * 1024 * 1024) {
