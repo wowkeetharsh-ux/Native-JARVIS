@@ -111,7 +111,6 @@ internal object JarvisUpdateManager {
     }
 
     private fun showUpdateDialog(activity: Activity, release: ReleaseAsset) {
-        val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         AlertDialog.Builder(activity)
             .setTitle("JARVIS ${release.version} is available")
             .setMessage(
