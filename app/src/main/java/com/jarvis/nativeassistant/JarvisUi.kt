@@ -63,6 +63,7 @@ object JarvisUi {
 
     private fun styledButton(context: Context, label: String, primary: Boolean, onClick: () -> Unit) =
         Button(context).apply {
+            tag = if (primary) "jarvis_primary" else "jarvis_secondary"
             text = label
             textSize = 12f
             setTextColor(Color.WHITE)
@@ -147,8 +148,10 @@ object JarvisUi {
                 root.setPadding(dp(root.context, 10), dp(root.context, 8), dp(root.context, 10), dp(root.context, 8))
                 val destructive = root.text?.toString()?.contains("DELETE", true) == true ||
                     root.text?.toString()?.contains("REMOVE", true) == true
-                root.background = if (destructive) rounded(Color.rgb(75, 28, 37), dp(root.context, 13), Color.rgb(190, 75, 85), dp(root.context, 1))
-                    else rounded(Color.rgb(19, 35, 58), dp(root.context, 13), Color.rgb(42, 91, 119), dp(root.context, 1))
+                if (root.tag != "jarvis_primary" && root.tag != "jarvis_secondary") {
+                    root.background = if (destructive) rounded(Color.rgb(75, 28, 37), dp(root.context, 13), Color.rgb(190, 75, 85), dp(root.context, 1))
+                        else rounded(Color.rgb(19, 35, 58), dp(root.context, 13), Color.rgb(42, 91, 119), dp(root.context, 1))
+                }
             }
             is EditText -> {
                 root.textSize = maxOf(root.textSize, 12f)
