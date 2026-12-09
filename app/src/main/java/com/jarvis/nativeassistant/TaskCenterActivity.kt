@@ -119,6 +119,7 @@ class TaskCenterActivity : Activity() {
         historyList = column()
         root.addView(panel(historyList))
         root.addView(button("ALLOW EXACT TIMER ALERTS", false) { requestExactAlarmAccess() }, margins(top = 15))
+        JarvisUi.styleTree(root)
         setContentView(scroll)
         updateDefaultAudioLabel()
         refreshTasks()
