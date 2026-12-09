@@ -21,7 +21,8 @@ internal object NotificationAnnouncementFormatter {
         if (category == "call" || Regex("(?i)\\b(incoming call|call from|is calling)\\b|इनकमिंग कॉल|कॉल आ रही").containsMatchIn(details)) {
             val caller = speaker.ifBlank { title.trim() }
             val genericCaller = caller.isBlank() || caller.equals("phone", true) ||
-                caller.equals("dialer", true) || caller.equals("incoming call", true) ||
+                caller.equals("dialer", true) || caller.equals("incoming", true) ||
+                caller.equals("incoming call", true) || caller.equals("call incoming", true) ||
                 caller.equals("फोन", true) || caller.equals("कॉल", true)
             return if (genericCaller) "$prefix, आपके फोन पर कॉल आ रही है।"
                 else "$prefix, $caller की कॉल आ रही है।"
