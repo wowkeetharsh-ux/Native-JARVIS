@@ -2,7 +2,11 @@ package com.jarvis.nativeassistant
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.Manifest
 import android.content.ContentUris
+import android.content.pm.PackageManager
+import android.provider.ContactsContract
+import android.provider.Settings
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -24,6 +28,9 @@ class VoiceCodeRecordingActivity : Activity() {
     private lateinit var label: EditText
     private lateinit var target: EditText
     private lateinit var action: Spinner
+    private lateinit var chooseContactsButton: Button
+    private lateinit var grantSosButton: Button
+    private lateinit var sosNotice: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,7 +45,7 @@ class VoiceCodeRecordingActivity : Activity() {
             setTextColor(0xffe8f3ff.toInt())
         })
         root.addView(TextView(this).apply {
-            text = "हर code अलग command चलाएगा। Call और recording जैसे high-risk actions पर 15 सेकंड में बोलकर पुष्टि जरूरी है। Call पहले dialer में review होगा।"
+            text = "हर code अलग command चलाएगा। Emergency code में setup के दौरान contacts और Android permissions चुनें; trigger पर हर बार confirmation नहीं माँगी जाएगी।"
             textSize = 12f
             setTextColor(0xffa9bbd2.toInt())
             setPadding(0, 8, 0, 12)
@@ -50,20 +57,48 @@ class VoiceCodeRecordingActivity : Activity() {
         root.addView(label)
         action = Spinner(this).apply {
             adapter = ArrayAdapter(this@VoiceCodeRecordingActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Call saved number", "Open app by package name", "Start audio recording"))
+                listOf("Call saved number", "Open app by package name", "Start audio recording", "Emergency SMS + current location"))
         }
         root.addView(action)
         target = field("Phone number (+91...) or app package (com.whatsapp)", false)
         root.addView(target)
+        chooseContactsButton = Button(this).apply {
+            text = "CHOOSE SAVED CONTACTS"
+            visibility = android.view.View.GONE
+            setOnClickListener { chooseEmergencyContacts() }
+        }
+        root.addView(chooseContactsButton)
+        grantSosButton = Button(this).apply {
+            text = "GRANT EMERGENCY SMS + LOCATION PERMISSIONS"
+            visibility = android.view.View.GONE
+            setOnClickListener { requestEmergencyPermissions() }
+        }
+        root.addView(grantSosButton)
+        sosNotice = TextView(this).apply {
+            text = "Setup consent: trigger पर selected contacts को Emergency SMS भेजा जाएगा। एक current GPS map pin शामिल होगा; यह continuous live tracking नहीं है। Android permissions पहले से Allow होनी चाहिए।"
+            textSize = 11f
+            setTextColor(0xffffcc80.toInt())
+            visibility = android.view.View.GONE
+            setPadding(0, 6, 0, 8)
+        }
+        root.addView(sosNotice)
         action.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
                 target.hint = when (position) {
                     0 -> "Phone number, e.g. +919876543210"
                     1 -> "Installed app package, e.g. com.whatsapp"
-                    else -> "No value needed for recording"
+                    2 -> "No value needed for recording"
+                    else -> "Selected phone numbers (comma separated)"
                 }
                 target.isEnabled = position != 2
+                chooseContactsButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
+                grantSosButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
+                sosNotice.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
+                if (position == 3) {
+                    if (code.text.isNullOrBlank()) code.hint = "115"
+                    if (label.text.isNullOrBlank()) label.hint = "Emergency Call"
+                }
             }
         }
         root.addView(Button(this).apply {
@@ -72,7 +107,13 @@ class VoiceCodeRecordingActivity : Activity() {
                 val actionKey = when (action.selectedItemPosition) {
                     0 -> "call_number"
                     1 -> "open_app"
-                    else -> "start_recording"
+                    2 -> "start_recording"
+                    else -> "emergency_sos"
+                }
+                if (actionKey == "emergency_sos" && !EmergencySos.hasRequiredPermissions(this@VoiceCodeRecordingActivity)) {
+                    Toast.makeText(this@VoiceCodeRecordingActivity, "पहले Emergency SMS और Location permissions Allow करें।", Toast.LENGTH_LONG).show()
+                    requestEmergencyPermissions()
+                    return@setOnClickListener
                 }
                 val saved = VoiceCommandCodeManager.saveMacro(
                     this@VoiceCodeRecordingActivity, code.text.toString(), label.text.toString(),
@@ -101,6 +142,98 @@ class VoiceCodeRecordingActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
         refreshCodes()
         refreshRecordings()
+    }
+
+    private fun requestEmergencyPermissions() {
+        val required = arrayOf(
+            Manifest.permission.SEND_SMS,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        val missing = required.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), REQUEST_SOS_PERMISSIONS)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            AlertDialog.Builder(this)
+                .setTitle("Allow background location for Emergency SOS")
+                .setMessage("JARVIS Voice Core background में चलता है। Emergency code के समय GPS लेने के लिए Android App permissions में Location को 'Allow all the time' चुनें।")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("OPEN APP SETTINGS") { _, _ ->
+                    startActivity(android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                }.show()
+            return
+        }
+        Toast.makeText(this, "Emergency permissions तैयार हैं। अब code save करें।", Toast.LENGTH_LONG).show()
+    }
+
+    private fun chooseEmergencyContacts() {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), REQUEST_CONTACTS)
+            return
+        }
+        val names = mutableListOf<String>()
+        val numbers = mutableListOf<String>()
+        val seen = linkedSetOf<String>()
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER
+        )
+        contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            projection, null, null,
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+        )?.use { cursor ->
+            val nameColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext() && names.size < 100) {
+                val name = cursor.getString(nameColumn).orEmpty().ifBlank { "Unnamed contact" }
+                val number = cursor.getString(numberColumn).orEmpty().trim()
+                val normalized = number.filter { it.isDigit() || it == '+' }
+                if (normalized.matches(Regex("\\+?\\d{7,15}")) && seen.add(normalized)) {
+                    names.add("$name • $number")
+                    numbers.add(number)
+                }
+            }
+        }
+        if (numbers.isEmpty()) {
+            Toast.makeText(this, "कोई valid phone contact नहीं मिला।", Toast.LENGTH_LONG).show()
+            return
+        }
+        val selected = linkedSetOf<Int>()
+        val dialog = AlertDialog.Builder(this).setTitle("Emergency contacts (maximum 5)")
+            .setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size)) { listDialog, index, checked ->
+                val list = (listDialog as AlertDialog).listView
+                if (checked && selected.size >= 5) {
+                    list.setItemChecked(index, false)
+                    Toast.makeText(this, "अधिकतम 5 contacts चुनें।", Toast.LENGTH_SHORT).show()
+                } else if (checked) selected.add(index) else selected.remove(index)
+            }
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("USE SELECTED") { _, _ ->
+                target.setText(selected.map { numbers[it] }.joinToString(", "))
+            }.create()
+        dialog.show()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            REQUEST_CONTACTS -> if (checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                chooseEmergencyContacts()
+            } else {
+                Toast.makeText(this, "Contacts permission नहीं मिली।", Toast.LENGTH_LONG).show()
+            }
+            REQUEST_SOS_PERMISSIONS -> {
+                val ready = checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED &&
+                    (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                if (ready) requestEmergencyPermissions()
+                else Toast.makeText(this, "SOS के लिए SMS और Location permissions जरूरी हैं।", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun field(hintText: String, numeric: Boolean) = EditText(this).apply {
@@ -217,5 +350,10 @@ class VoiceCodeRecordingActivity : Activity() {
     override fun onDestroy() {
         stopPlayer()
         super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_CONTACTS = 8401
+        private const val REQUEST_SOS_PERMISSIONS = 8402
     }
 }
