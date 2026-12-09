@@ -80,12 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.25.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.25.0-source/ HEAD -o release/package/Native-JARVIS-2.25.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.26.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.26.0-source/ HEAD -o release/package/Native-JARVIS-2.26.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.25.0 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.25.0.apk को Android device में install करें.
+          J.A.R.V.I.S 2.26.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.26.0.apk को Android device में install करें.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
@@ -108,49 +108,50 @@ jobs:
           21. Settings > Voice Code & Recording में 2–8 digit start code सेव करें (default 112). “Jarvis 112” बोलते ही, पहले से granted microphone permission के साथ visible recording सीधे शुरू होगी; अतिरिक्त spoken YES नहीं माँगा जाएगा.
           22. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Notification में SAVE & STOP दबाने पर पाँच मिनट से पहले भी current audio file finalize होकर सेव होगी; नहीं रोकने पर हर 5 मिनट अलग M4A file Music/JARVIS Recordings में बनेगी. Recording कभी hidden नहीं रहती.
           23. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
-          24. Feature Center > Plugins में Plugins, YouTube और Spotify ON करें. Music commands active Android media session को background में control करते हैं; Spotify song search/play के लिए Spotify OAuth और backend setup जरूरी है. YouTube पर search के बाद app में video चुनें; background playback YouTube app/account की अपनी limits पर निर्भर है.
-          25. Live Screen Control ON करें, फिर Android Settings > Accessibility > JARVIS Screen Control को manually ON करें. Floating J button दिखाई देगा; double-tap करने पर visible screen text पढ़कर configured JARVIS AI backend को भेजेगा और हिंदी में समझाएगा. Password और editable input fields का typed content शामिल नहीं होगा.
-          26. “इस question का जवाब क्या दूँ?” या “इसका जवाब क्या लिखूँ?” बोलने पर हाल की screen के आधार पर केवल answer draft मिलेगा. JARVIS इसे अपने-आप submit/send या कोई screen action execute नहीं करेगा.
-          27. Emergency WhatsApp code के लिए Voice Codes में 1–5 trusted contacts चुनें, location permissions Allow करें, फिर Android Settings > Accessibility > JARVIS Screen Control ON करें. JARVIS installed WhatsApp या WhatsApp Business को पहचानकर chat में message और current location prefill करेगा और Send दबाएगा.
-          28. Emergency auto-send के समय phone unlocked रहना चाहिए. JARVIS success तभी बोलेगा जब WhatsApp में outgoing message दिखे और composer खाली हो. दोनों WhatsApp apps install हों तो हाल में इस्तेमाल किया गया app चुना जाएगा. कोई WhatsApp Cloud API या Meta token जरूरी नहीं है.
-          29. Everyday commands need no numeric code: “Jarvis, set alarm at 6 AM”, “battery status”, “start recording”, “play latest recording”, “open Spotify”, “search YouTube for …”, “next song”, “pause music”, “stop music”, “read latest notification” and “cancel timer”. Reminder and calendar commands are also voice driven; calendar entry opens for review and save.
-          30. Open Voice Codes & Recordings > OPEN MUSIC LIBRARY. Create playlists such as Sad, Happy or Romantic, import downloaded audio/MP4 files, then add a Voice Code with action “Play music library” and exact playlist name. Say “Jarvis, code 119” to play the playlist sequentially. “Next”, “previous”, “pause”, “resume” and “stop music” work while it plays. A song title can also be added as a “Play song by name” Voice Code or spoken directly.
-          31. A saved-number Call Voice Code places the call directly without a spoken YES prompt. Grant Phone permission once while saving the code. Android permissions cannot be silently granted or bypassed.
-          32. Recording uses the microphone exclusively; JARVIS voice listening is paused during recording. To stop it, use the ongoing JARVIS notification’s SAVE & STOP action or the STOP ACTIVE RECORDING button in Voice Codes & Recordings. Android microphone indicator and notification stay visible.
-          33. Main navigation has five tabs: Home, Time, Tools, Commands and Settings. Time groups Alarms, Timers & Tasks and saved Reminders. Tools groups Memory, Expenses, Documents, Screen Understanding, Focus, Plugins and Music & Recordings. Commands groups Voice Codes, Emergency WhatsApp SOS, Calling and Device Shortcuts. Settings uses grouped sub-screens.
-          34. Home keeps the cinematic Energy Core, live Voice Core status, Start/Stop, Manual Mic, up to four horizontal Quick Action chips and a compact setup-health badge. Speaker and Background diagnostics are in Settings > Permissions & Diagnostics.
+          24. Settings > AI Connection में VERIFY BACKEND TOKEN दबाएँ. यह केवल app token authentication check करता है और Gemini model request नहीं चलाता; TOKEN ACCEPTED आने के बाद voice commands इस्तेमाल करें. खाली token field saved token को छिपाकर रखती है; नया token replace करने के लिए paste करके SAVE करें.
+          25. Feature Center > Plugins में Plugins, YouTube और Spotify ON करें. Music commands active Android media session को background में control करते हैं; Spotify song search/play के लिए Spotify OAuth और backend setup जरूरी है. YouTube पर search के बाद app में video चुनें; background playback YouTube app/account की अपनी limits पर निर्भर है.
+          26. Live Screen Control ON करें, फिर Android Settings > Accessibility > JARVIS Screen Control को manually ON करें. Floating J button दिखाई देगा; double-tap करने पर visible screen text पढ़कर configured JARVIS AI backend को भेजेगा और हिंदी में समझाएगा. Password और editable input fields का typed content शामिल नहीं होगा.
+          27. “इस question का जवाब क्या दूँ?” या “इसका जवाब क्या लिखूँ?” बोलने पर हाल की screen के आधार पर केवल answer draft मिलेगा. JARVIS इसे अपने-आप submit/send या कोई screen action execute नहीं करेगा.
+          28. Emergency WhatsApp code के लिए Voice Codes में 1–5 trusted contacts चुनें, location permissions Allow करें, फिर Android Settings > Accessibility > JARVIS Screen Control ON करें. JARVIS installed WhatsApp या WhatsApp Business को पहचानकर chat में message और current location prefill करेगा और Send दबाएगा.
+          29. Emergency auto-send के समय phone unlocked रहना चाहिए. JARVIS success तभी बोलेगा जब WhatsApp में outgoing message दिखे और composer खाली हो. दोनों WhatsApp apps install हों तो हाल में इस्तेमाल किया गया app चुना जाएगा. कोई WhatsApp Cloud API या Meta token जरूरी नहीं है.
+          30. Everyday commands need no numeric code: “Jarvis, set alarm at 6 AM”, “battery status”, “start recording”, “play latest recording”, “open Spotify”, “search YouTube for …”, “next song”, “pause music”, “stop music”, “read latest notification” and “cancel timer”. Reminder and calendar commands are also voice driven; calendar entry opens for review and save.
+          31. Open Voice Codes & Recordings > OPEN MUSIC LIBRARY. Create playlists such as Sad, Happy or Romantic, import downloaded audio/MP4 files, then add a Voice Code with action “Play music library” and exact playlist name. Say “Jarvis, code 119” to play the playlist sequentially. “Next”, “previous”, “pause”, “resume” and “stop music” work while it plays. A song title can also be added as a “Play song by name” Voice Code or spoken directly.
+          32. A saved-number Call Voice Code places the call directly without a spoken YES prompt. Grant Phone permission once while saving the code. Android permissions cannot be silently granted or bypassed.
+          33. Recording uses the microphone exclusively; JARVIS voice listening is paused during recording. To stop it, use the ongoing JARVIS notification’s SAVE & STOP action or the STOP ACTIVE RECORDING button in Voice Codes & Recordings. Android microphone indicator and notification stay visible.
+          34. Main navigation has five tabs: Home, Time, Tools, Commands and Settings. Time groups Alarms, Timers & Tasks and saved Reminders. Tools groups Memory, Expenses, Documents, Screen Understanding, Focus, Plugins and Music & Recordings. Music Library now opens as a collection-first album grid with built-in Favorites, Happy Mix, Chill Vibes and Focus Mode collections; open any collection to import multiple songs and manage its own track list. Commands groups Voice Codes, Emergency WhatsApp SOS, Calling and Device Shortcuts. Settings uses grouped sub-screens.
+          35. Home keeps the cinematic Energy Core, live Voice Core status, Start/Stop and Manual Mic. The center visual is now a cool cyan/blue/violet neural core; the old gold reactor is removed. Up to four Quick Action chips and a compact setup-health badge remain. Speaker and Background diagnostics are in Settings > Permissions & Diagnostics.
           सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.25.0-Final.zip JARVIS-2.25.0.apk Native-JARVIS-2.25.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.26.0-Final.zip JARVIS-2.26.0.apk Native-JARVIS-2.26.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.25.0-APK
-          path: release/package/JARVIS-2.25.0.apk
+          name: JARVIS-2.26.0-APK
+          path: release/package/JARVIS-2.26.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.25.0-Source
-          path: release/package/Native-JARVIS-2.25.0-source.zip
+          name: JARVIS-2.26.0-Source
+          path: release/package/Native-JARVIS-2.26.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.25.0-Final-ZIP
-          path: release/JARVIS-2.25.0-Final.zip
+          name: JARVIS-2.26.0-Final-ZIP
+          path: release/JARVIS-2.26.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.25.0
-          name: J.A.R.V.I.S 2.25.0 — Five Tab App Structure
+          tag_name: JARVIS-v2.26.0
+          name: J.A.R.V.I.S 2.26.0 — Five Tab App Structure
           body: |
-            J.A.R.V.I.S 2.25.0 reorganizes the main app into five tabs: Home, Time, Tools, Commands and Settings. Time groups Alarm Center, Task/Timer Center and pending reminders. Tools provides separate Memory, Expenses, Documents, Screen, Focus, Plugins and Music & Recordings entry screens. Commands groups Voice Codes, Emergency WhatsApp SOS, Calling and Device Shortcuts. Settings contains grouped sub-screens for profile/wake words, voice/personality, AI connection, notifications/App Store, permissions/diagnostics, modules, and privacy/about. The cinematic Energy Core, existing service and voice command flows are retained.
+            J.A.R.V.I.S 2.26.0 keeps five tabs: Home, Time, Tools, Commands and Settings. Music Library is redesigned as a collection-first album grid, with starter collections, separate collection detail screens, multi-select song import, per-track play/remove and playback controls. The app launcher mark and center Voice Core are redesigned in a cool cyan/blue/violet identity. AI Connection now verifies the app token with a no-cost backend check endpoint instead of spending a Gemini request; it distinguishes a saved token from a token accepted by the server. Repeated voice auth errors are reduced to a concise one-time instruction. Existing service, scheduler, SharedPreferences, Intent extras, Manifest component names and user music playlists are retained.
             1. Long-term local memory with edit/delete, sensitive-memory confirmation and Hindi/English voice commands.
             2. Formal, funny, sarcastic and default response styles; serious topics override humour.
             3. SQLite expense tracker, Hindi/English amount parsing, undo, monthly category budgets and CSV export.
@@ -166,7 +167,7 @@ jobs:
             New floating JARVIS accessibility bubble can be dragged and double-tapped to read visible screen text and explain it in Hindi using the configured AI backend. Screen question follow-ups produce reply-only drafts; they do not execute actions, click, submit or send. Password and editable input contents are excluded.
             Music Library supports importing user-selected local audio and MP4 files into named playlists. Assign a voice code to a playlist or song, and use voice commands for next, previous, pause, resume and stop. Everyday controls do not need numeric codes. Recording is never hidden. Android microphone indicators and recording notifications remain visible. Screen text analysis and document uploads are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
-            release/package/JARVIS-2.25.0.apk
-            release/JARVIS-2.25.0-Final.zip
+            release/package/JARVIS-2.26.0.apk
+            release/JARVIS-2.26.0-Final.zip
           fail_on_unmatched_files: true
           overwrite_files: true
