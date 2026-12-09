@@ -18,8 +18,14 @@ internal object NotificationAnnouncementFormatter {
         val details = "$title $body $speaker"
         if (Regex("(?i)\\b(missed call|missed voice call)\\b|मिस्ड कॉल|छूटी हुई कॉल").containsMatchIn(details))
             return "$prefix, आपकी एक missed call आई है।"
-        if (category == "call" || Regex("(?i)\\b(incoming call|call from|is calling)\\b|इनकमिंग कॉल|कॉल आ रही").containsMatchIn(details))
-            return "$prefix, आपके फोन पर कॉल आ रही है।"
+        if (category == "call" || Regex("(?i)\\b(incoming call|call from|is calling)\\b|इनकमिंग कॉल|कॉल आ रही").containsMatchIn(details)) {
+            val caller = speaker.ifBlank { title.trim() }
+            val genericCaller = caller.isBlank() || caller.equals("phone", true) ||
+                caller.equals("dialer", true) || caller.equals("incoming call", true) ||
+                caller.equals("फोन", true) || caller.equals("कॉल", true)
+            return if (genericCaller) "$prefix, आपके फोन पर कॉल आ रही है।"
+                else "$prefix, $caller की कॉल आ रही है।"
+        }
 
         val source = when (packageName) {
             "com.whatsapp", "com.whatsapp.w4b" -> "WhatsApp"
