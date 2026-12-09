@@ -1047,8 +1047,10 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         pendingEmergencyRecipients = recipients
         emergencySosInProgress = true
         val manager = getSystemService(LocationManager::class.java)
-        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
-            .firstOrNull { name -> runCatching { manager.isProviderEnabled(name) }.getOrDefault(false) }
+        val hasFineLocation = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val providers = if (hasFineLocation) listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            else listOf(LocationManager.NETWORK_PROVIDER)
+        val provider = providers.firstOrNull { name -> runCatching { manager.isProviderEnabled(name) }.getOrDefault(false) }
         if (provider == null) {
             completeEmergencySos(lastKnownEmergencyLocation())
             return
