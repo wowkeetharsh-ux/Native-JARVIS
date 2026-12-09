@@ -285,7 +285,9 @@ class JarvisScreenAutomationService : AccessibilityService() {
         }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event != null) EmergencyWhatsAppFlow.onAccessibilityEvent(this, event)
+    }
 
     override fun onInterrupt() = Unit
 
