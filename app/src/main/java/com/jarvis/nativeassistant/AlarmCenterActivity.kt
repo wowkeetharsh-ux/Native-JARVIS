@@ -100,6 +100,7 @@ class AlarmCenterActivity : Activity() {
         ))
         permissionBox.addView(button("ALLOW EXACT ALARMS", false) { requestExactAlarmAccess() }, margins(top = 10))
         root.addView(panel(permissionBox))
+        JarvisUi.styleTree(root)
         setContentView(scroll)
     }
 
