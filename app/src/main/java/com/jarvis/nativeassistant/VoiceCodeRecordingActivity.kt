@@ -165,8 +165,10 @@ class VoiceCodeRecordingActivity : Activity() {
         codeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(codeList)
         }
-        val focusAction = intent.getIntExtra("focus_action", -1)
-        if (focusAction in 0..5) action.setSelection(focusAction)
+        if (!recordingsOnly) {
+            val focusAction = intent.getIntExtra("focus_action", -1)
+            if (focusAction in 0..5) action.setSelection(focusAction)
+        }
         if (recordingsOnly) {
         root.addView(Button(this).apply {
             text = "STOP ACTIVE RECORDING"
@@ -184,8 +186,8 @@ class VoiceCodeRecordingActivity : Activity() {
         recordingsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(recordingsContainer)
         root.addView(Button(this).apply { text = "STOP PLAYBACK"; setOnClickListener { stopPlayer() } })
-        root.addView(Button(this).apply { text = "BACK"; setOnClickListener { finish() } })
         }
+        root.addView(Button(this).apply { text = "BACK"; setOnClickListener { finish() } })
         JarvisUi.styleTree(root)
         setContentView(ScrollView(this).apply { addView(root) })
         if (recordingsOnly) refreshRecordings() else refreshCodes()
