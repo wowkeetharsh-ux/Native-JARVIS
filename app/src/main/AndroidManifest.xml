@@ -52,6 +52,7 @@
         android:allowBackup="false"
         android:supportsRtl="true">
         <activity android:name=".VoiceCodeRecordingActivity" android:exported="false" />
+        <activity android:name=".MusicLibraryActivity" android:exported="false" />
         <activity android:name=".JarvisFeatureCenterActivity" android:exported="false" />
         <activity android:name=".JarvisScreenUnderstandingActivity" android:exported="false" />
 
@@ -77,6 +78,7 @@
 
         <service android:name=".JarvisAlarmPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".JarvisTaskTimerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <service android:name=".JarvisMusicPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <receiver android:name=".JarvisReminderReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".JarvisReminderBootReceiver" android:enabled="true" android:exported="false">
