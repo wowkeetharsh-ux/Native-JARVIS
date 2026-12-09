@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private val navItems = mutableListOf<View>()
     private val pageViews = mutableMapOf<Int, View>()
     private var activePage = 0
+    private var subScreenOpen = false
     private var notificationAccessStatus: TextView? = null
     private var permissionCenterStatus: TextView? = null
     private var pendingNotificationAudioPackage: String? = null
@@ -160,10 +161,10 @@ class MainActivity : Activity() {
         navItems.clear()
         val items = listOf(
             Triple("⌂", "होम", 0),
-            Triple("◉", "वॉइस", 1),
-            Triple("◷", "प्लानर", 2),
-            Triple("✧", "फीचर्स", 3),
-            Triple("⚙", "सेटिंग्स", 4)
+            Triple("◷", "समय", 1),
+            Triple("✧", "टूल्स", 2),
+            Triple("⌘", "कमांड्स", 3),
+            Triple("⚙", "सेटिंग", 4)
         )
         items.forEach { (icon, label, index) ->
             val item = column().apply {
@@ -185,14 +186,15 @@ class MainActivity : Activity() {
 
     private fun showPage(index: Int) {
         activePage = index.coerceIn(0, 4)
+        subScreenOpen = false
         bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
         val page = pageViews.getOrPut(activePage) {
             when (activePage) {
                 0 -> homePage()
-                1 -> voiceHubPage()
-                2 -> plannerHubPage()
-                3 -> featuresHubPage()
+                1 -> timeHubPage()
+                2 -> toolsHubPage()
+                3 -> commandsHubPage()
                 else -> settingsPage()
             }
         }
@@ -210,7 +212,214 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun page(title: String, subtitle: String, build: (LinearLayout) -> Unit): View {
+    private fun openSubScreen(title: String, subtitle: String, build: (LinearLayout) -> Unit) {
+        subScreenOpen = true
+        bottomNav.visibility = View.GONE
+        pageHost.removeAllViews()
+        val screen = page(title, subtitle) { body ->
+            body.addView(actionButton("← BACK", false) { showPage(activePage) }, marginParams(bottom = 12))
+            build(body)
+        }
+        pageHost.addView(screen, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    private fun settingRowView(title: String, subtitle: String, onClick: () -> Unit): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            background = rounded(Color.rgb(15, 27, 49), dp(15), Color.rgb(31, 75, 105), dp(1))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val words = column()
+        words.addView(text(title, 14f, Color.WHITE, true))
+        words.addView(text(subtitle, 11f, Color.rgb(158, 177, 200), false), marginParams(top = 3))
+        row.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(text("›", 24f, Color.rgb(74, 199, 224), true))
+        return row
+    }
+
+    private fun moduleToggleRow(title: String, key: String, defaultValue: Boolean): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(Color.rgb(15, 27, 49), dp(13), Color.rgb(31, 75, 105), dp(1))
+        }
+        row.addView(text(title, 13f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val flags = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+        row.addView(CheckBox(this).apply {
+            isChecked = flags.getBoolean(key, defaultValue)
+            setOnCheckedChangeListener { _, checked -> flags.edit().putBoolean(key, checked).apply() }
+            contentDescription = "$title module"
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+        })
+        return row
+    }
+
+    private fun toolTile(title: String, subtitle: String, prefKey: String, defaultValue: Boolean, section: String): View {
+        val tile = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+        }
+        tile.addView(text(title, 14f, Color.WHITE, true))
+        tile.addView(text(subtitle, 11f, Color.rgb(158, 177, 200), false), marginParams(top = 4, bottom = 5))
+        val flags = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
+        val toggle = CheckBox(this).apply {
+            text = "MODULE ON"
+            textSize = 11f
+            setTextColor(Color.rgb(190, 212, 226))
+            isChecked = flags.getBoolean(prefKey, defaultValue)
+            minimumHeight = dp(48)
+            setOnCheckedChangeListener { _, checked -> flags.edit().putBoolean(prefKey, checked).apply() }
+        }
+        tile.addView(toggle)
+        tile.addView(actionButton("OPEN", false) { openFeatureSection(section) }, marginParams(top = 3))
+        return tile
+    }
+
+    private fun openFeatureSection(section: String) {
+        startActivity(Intent(this, JarvisFeatureCenterActivity::class.java).putExtra("feature_section", section))
+    }
+
+    private fun setupHealthBadge(): View {
+        val missing = mutableListOf<String>()
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add("Microphone")
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add("Notifications")
+        if (!hasNotificationAccess()) missing.add("Notification access")
+        val badge = text(
+            if (missing.isEmpty()) "✓ SETUP READY" else "${missing.size} SETUP ITEMS NEED ATTENTION  →",
+            11f, Color.rgb(74, 199, 224), true
+        ).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = rounded(Color.rgb(11, 27, 41), dp(13), Color.rgb(42, 113, 138), dp(1))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                openSubScreen("PERMISSIONS & DIAGNOSTICS", "Android permissions का एकमात्र setup center।") { content ->
+                    content.addView(permissionCenterCard(), marginParams(bottom = 12))
+                    content.addView(actionButton("TEST SPEAKER", false) { testSpeaker() }, marginParams(bottom = 7))
+                    content.addView(actionButton("ALLOW BACKGROUND RUNNING", false) { requestBackgroundAllowance() })
+                }
+            }
+        }
+        return badge
+    }
+
+    private fun timeHubPage(): View = page(
+        "समय",
+        "Alarms, task timers और saved reminders।"
+    ) { body ->
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val content = column()
+        lateinit var selectTab: (Int) -> Unit
+        selectTab = { selected ->
+            tabs.removeAllViews()
+            listOf("Alarms", "Timers & Tasks", "Reminders").forEachIndexed { index, label ->
+                tabs.addView(actionButton(label, selected == index) { selectTab(index) },
+                    LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                        if (index > 0) marginStart = dp(3)
+                        if (index < 2) marginEnd = dp(3)
+                    })
+            }
+            content.removeAllViews()
+            when (selected) {
+                0 -> {
+                    content.addView(alarmPlannerCard(), marginParams(top = 10))
+                    content.addView(text("System Clock, JARVIS Voice Note और Audio + Text alarms यहाँ manage करें।",
+                        12f, Color.rgb(158, 177, 200), false), marginParams(top = 8))
+                }
+                1 -> {
+                    content.addView(taskPlannerCard(), marginParams(top = 10))
+                    content.addView(text("Countdown, task duration और completion audio settings यहाँ मिलेंगी।",
+                        12f, Color.rgb(158, 177, 200), false), marginParams(top = 8))
+                }
+                else -> {
+                    val reminders = JarvisFeatureStore(this).pendingReminders()
+                    if (reminders.isEmpty()) {
+                        content.addView(text("अभी कोई reminder नहीं है।",
+                            13f, Color.rgb(158, 177, 200), false), marginParams(top = 14))
+                    } else {
+                        reminders.forEach { reminder ->
+                            val title = reminder.second.first
+                            val at = reminder.second.second
+                            val row = column().apply {
+                                background = rounded(Color.rgb(15, 27, 49), dp(13), Color.rgb(31, 75, 105), dp(1))
+                                setPadding(dp(12), dp(10), dp(12), dp(10))
+                            }
+                            row.addView(text(title, 13f, Color.WHITE, true))
+                            row.addView(text(SimpleDateFormat("EEE, dd MMM • hh:mm a", Locale.getDefault()).format(Date(at)),
+                                11f, Color.rgb(158, 177, 200), false), marginParams(top = 4))
+                            content.addView(row, marginParams(top = 7))
+                        }
+                    }
+                }
+            }
+        }
+        body.addView(tabs)
+        body.addView(content, marginParams(top = 5))
+        selectTab(0)
+    }
+
+    private fun toolsHubPage(): View = page(
+        "टूल्स",
+        "हर module की अपनी screen और अपना ON/OFF switch।"
+    ) { body ->
+        body.addView(toolTile("Memory", "Long-term memory और AI behaviour", "memory_enabled", true, "memory"), marginParams(bottom = 9))
+        body.addView(toolTile("Expenses", "खर्च, category budgets और CSV export", "expenses_enabled", true, "expenses"), marginParams(bottom = 9))
+        body.addView(toolTile("Documents", "PDF / TXT library और document Q&A", "documents_enabled", true, "documents"), marginParams(bottom = 9))
+        body.addView(toolTile("Screen Understanding", "स्क्रीन को user consent के साथ समझें", "screen_enabled", true, "screen"), marginParams(bottom = 9))
+        body.addView(toolTile("Focus", "App usage limits और focus nudges", "focus_enabled", false, "focus"), marginParams(bottom = 9))
+        body.addView(toolTile("Plugins & Accounts", "Spotify, YouTube, Drive, Notion और sync", "plugins_enabled", false, "plugins"), marginParams(bottom = 9))
+        val music = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+        }
+        music.addView(text("Music & Recordings", 14f, Color.WHITE, true))
+        music.addView(text("Playlists, downloaded audio और five-minute recording files।", 11f, Color.rgb(158, 177, 200), false), marginParams(top = 4, bottom = 8))
+        music.addView(actionButton("OPEN MUSIC LIBRARY", false) {
+            startActivity(Intent(this, MusicLibraryActivity::class.java))
+        }, marginParams(bottom = 6))
+        music.addView(actionButton("OPEN RECORDINGS", false) {
+            openVoiceCodes(recordingsOnly = true)
+        })
+        body.addView(music)
+    }
+
+    private fun commandsHubPage(): View = page(
+        "कमांड्स",
+        "Voice Codes, Emergency SOS, Calling और Device Shortcuts।"
+    ) { body ->
+        body.addView(settingRowView("Voice Codes", "Command code बनाएं और manage करें") {
+            openVoiceCodes()
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Emergency • WhatsApp SOS", "Trusted contacts और emergency message setup") {
+            openVoiceCodes(focusAction = 3)
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Hands-free Calling", "Saved contacts पर voice-call controls") {
+            openSubScreen("CALLING", "Hands-free contact calling setup।") { content ->
+                content.addView(phoneCallingCard())
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Device Shortcuts", "Wi-Fi, Bluetooth, display, sound और अन्य system settings") {
+            openSubScreen("DEVICE SHORTCUTS", "Android system settings shortcuts।") { content ->
+                content.addView(powerActionsCard())
+            }
+        })
+    }
+
+    private fun openVoiceCodes(focusAction: Int? = null, recordingsOnly: Boolean = false) {
+        val launch = Intent(this, VoiceCodeRecordingActivity::class.java)
+        if (focusAction != null) launch.putExtra("focus_action", focusAction)
+        if (recordingsOnly) launch.putExtra("show_recordings", true)
+        startActivity(launch)
+    }
+
+        private fun page(title: String, subtitle: String, build: (LinearLayout) -> Unit): View {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -297,19 +506,11 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(3, 7, 14))
         }
         quick.addView(actionButton("🎙 MANUAL MIC", false) { startManualListening() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(4) })
-        quick.addView(actionButton("🔊 SPEAKER", false) { testSpeaker() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
-        quick.addView(actionButton("🔋 BACKGROUND", false) { requestBackgroundAllowance() },
-            LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(4) })
+            LinearLayout.LayoutParams(-1, dp(48)))
         body.addView(quick)
-        body.addView(sectionTitle("QUICK ACTIONS"), insetParams(top = 14))
+        body.addView(sectionTitle("QUICK ACTIONS"), insetParams(top = 10))
         body.addView(actionGrid(), insetParams())
-        body.addView(sectionTitle("DEVICE CONTROL SHORTCUTS"), insetParams(top = 14))
-        body.addView(powerActionsCard(), insetParams(bottom = 12))
-        body.addView(permissionSetupCard(), insetParams(bottom = 12))
-        body.addView(text("Wake phrase: Jarvis • Hello Jarvis • Hi Jarvis • Wake up Jarvis", 11f, Color.rgb(125, 190, 174), false),
-            insetParams(top = 12))
+        body.addView(setupHealthBadge(), insetParams(top = 10))
         scroll.addView(body)
         return scroll
     }
@@ -448,36 +649,67 @@ class MainActivity : Activity() {
     }
 
     private fun settingsPage(): View = page(
-        "SETTINGS",
-        "Personal profile, wake phrases और device permissions।"
+        "सेटिंग",
+        "सेटअप और रोज़मर्रा के controls अलग-अलग समूहों में।"
     ) { body ->
-        body.addView(profileCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("WAKE WORDS"))
-        body.addView(wakeWordsCard())
-        body.addView(sectionTitle("FEATURE CENTER • 7 MODULES"))
-        body.addView(featureCenterEntryCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("AI MEMORY & BEHAVIOUR"))
-        body.addView(aiMemoryCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("VOICE CODE & RECORDING"))
-        body.addView(voiceCodeRecordingCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("HANDS-FREE CONTACT CALLING"))
-        body.addView(phoneCallingCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("SPOKEN NOTIFICATIONS"))
-        body.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("APP STORE"))
-        body.addView(appStoreEntryCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("PERMISSION & BACKGROUND SETUP CENTER"))
-        body.addView(permissionCenterCard(), marginParams(bottom = 14))
-        body.addView(sectionTitle("DEVICE & PRIVACY"))
-        val foot = text(
-            "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Hands-free contact calling केवल Settings में enable करने और Contacts + Phone permissions देने के बाद चालू होगी; WhatsApp message भेजने से पहले user को Send दबाना होगा।",
-            11f, Color.rgb(125, 145, 170), false
-        )
-        foot.setPadding(dp(2), dp(8), dp(2), dp(8))
-        body.addView(foot)
-        body.addView(actionButton("OPEN ANDROID APP SETTINGS", false) {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }, marginParams(top = 8))
+        body.addView(settingRowView("Profile & Wake Words", "नाम, profile और wake phrase बदलें") {
+            openSubScreen("PROFILE & WAKE WORDS", "JARVIS का नाम और wake-word विकल्प।") { content ->
+                content.addView(profileCard(), marginParams(bottom = 14))
+                content.addView(wakeWordsCard())
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Voice & Personality", "TTS आवाज़, Hindi / English और बोलने का अंदाज़") {
+            openSubScreen("VOICE & PERSONALITY", "Voice Studio और response personality।") { content ->
+                content.addView(voiceSettingsCard(), marginParams(bottom = 12))
+                content.addView(actionButton("OPEN PERSONALITY MODES", false) {
+                    openFeatureSection("personality")
+                })
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("AI Connection", "Backend URL और AI connection test") {
+            openSubScreen("AI CONNECTION", "Gemini connection और backend URL।") { content ->
+                content.addView(aiSettingsCard())
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Notifications & App Store", "Spoken notifications और per-app audio") {
+            openSubScreen("NOTIFICATIONS & APP STORE", "Notification बोलने और custom audio की सेटिंग।") { content ->
+                content.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
+                content.addView(appStoreEntryCard())
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Permissions & Diagnostics", "Microphone, background, notifications और device access") {
+            openSubScreen("PERMISSIONS & DIAGNOSTICS", "Android permissions का एकमात्र setup center।") { content ->
+                content.addView(permissionCenterCard(), marginParams(bottom = 12))
+                content.addView(sectionTitle("SPEAKER & BACKGROUND CHECKS"), marginParams(bottom = 6))
+                content.addView(actionButton("TEST SPEAKER", false) { testSpeaker() }, marginParams(bottom = 7))
+                content.addView(actionButton("ALLOW BACKGROUND RUNNING", false) { requestBackgroundAllowance() })
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Modules", "Memory, Expenses, Documents, Screen, Focus और Plugins") {
+            openSubScreen("MODULES", "सात optional modules को एक जगह ON या OFF करें।") { content ->
+                content.addView(moduleToggleRow("Long-term Memory", "memory_enabled", true), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Personality", "personality_enabled", true), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Expenses", "expenses_enabled", true), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Documents", "documents_enabled", true), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Screen Understanding", "screen_enabled", true), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Focus Mode", "focus_enabled", false), marginParams(bottom = 7))
+                content.addView(moduleToggleRow("Plugins & Sync", "plugins_enabled", false), marginParams(bottom = 12))
+                content.addView(actionButton("OPEN DETAILED MODULE SETTINGS", false) {
+                    startActivity(Intent(this, JarvisFeatureCenterActivity::class.java))
+                })
+            }
+        }, marginParams(bottom = 9))
+        body.addView(settingRowView("Privacy & About", "डेटा, permissions और Android app settings") {
+            openSubScreen("PRIVACY & ABOUT", "JARVIS privacy और device information।") { content ->
+                content.addView(text(
+                    "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Emergency WhatsApp setup केवल enabled Android Accessibility और user-granted permissions के साथ काम करता है।",
+                    12f, Color.rgb(158, 177, 200), false
+                ), marginParams(bottom = 12))
+                content.addView(actionButton("OPEN ANDROID APP SETTINGS", false) {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                })
+            }
+        })
     }
 
 
@@ -554,7 +786,9 @@ class MainActivity : Activity() {
             12f, Color.rgb(158, 177, 200), false
         ))
         box.addView(actionButton("OPEN APP STORE  →", true) {
-            showPage(6)
+            openSubScreen("APP STORE", "किस app पर कौन-सी notification audio बजेगी।") { content ->
+                content.addView(appNotificationAudioCard())
+            }
         }, marginParams(top = 10))
         return box
     }
@@ -1938,23 +2172,24 @@ class MainActivity : Activity() {
     }
 
     private fun actionGrid(): View {
-        val outer = column()
-        val rows = listOf(
-            listOf("🔦  TORCH ON" to "टॉर्च चालू करो", "▶  YOUTUBE" to "YouTube खोलो"),
-            listOf("◉  WHATSAPP" to "WhatsApp खोलो", "⏰  ALARM" to "07:30 पर अलार्म लगाओ"),
-            listOf("✈  AIRPLANE" to "Airplane mode चालू करो", "☎  DIALER" to "फोन खोलो")
-        )
-        rows.forEach { items ->
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            items.forEach { item ->
-                val button = actionButton(item.first, false) { sendQuickCommand(item.second) }
-                row.addView(button, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
-                    if (row.childCount == 0) marginEnd = dp(6) else marginStart = dp(6)
-                })
-            }
-            outer.addView(row, marginParams(top = 6))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        return outer
+        val actions = listOf(
+            "🔦 TORCH" to "टॉर्च चालू करो",
+            "▶ YOUTUBE" to "YouTube खोलो",
+            "◉ WHATSAPP" to "WhatsApp खोलो",
+            "⏰ ALARM" to "07:30 पर अलार्म लगाओ"
+        )
+        actions.forEachIndexed { index, item ->
+            row.addView(actionButton(item.first, false) { sendQuickCommand(item.second) },
+                LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                    if (index > 0) marginStart = dp(4)
+                    if (index < actions.lastIndex) marginEnd = dp(4)
+                })
+        }
+        return row
     }
 
     private fun stopJarvisService() {
@@ -2201,8 +2436,8 @@ class MainActivity : Activity() {
     }
 
     override fun onBackPressed() {
-        if (activePage == 6) {
-            showPage(4)
+        if (subScreenOpen) {
+            showPage(activePage)
             return
         }
         super.onBackPressed()
