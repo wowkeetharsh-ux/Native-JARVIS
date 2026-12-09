@@ -6,6 +6,11 @@ const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const CLIENT_TOKEN = process.env.JARVIS_CLIENT_TOKEN || "";
+const WHATSAPP_ACCESS_TOKEN = process.env.WHATSAPP_ACCESS_TOKEN || "";
+const WHATSAPP_PHONE_NUMBER_ID = process.env.WHATSAPP_PHONE_NUMBER_ID || "";
+const WHATSAPP_TEMPLATE_NAME = process.env.WHATSAPP_TEMPLATE_NAME || "emergency_alert";
+const WHATSAPP_TEMPLATE_LANGUAGE = process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en";
+const WHATSAPP_GRAPH_API_VERSION = process.env.WHATSAPP_GRAPH_API_VERSION || "v27.0";
 const MAX_BODY = 12 * 1024 * 1024;
 const requestsByIp = new Map();
 let dailyWindow = new Date().toISOString().slice(0, 10);
@@ -93,6 +98,78 @@ async function geminiRequest(requestBody) {
 const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "jarvis-ai-backend", aiConfigured: Boolean(GEMINI_API_KEY), model: GEMINI_MODEL, provider: "google-gemini" });
   if (await handlePluginRequest(req, res)) return;
+  if (req.method === "POST" && req.url === "/api/emergency/whatsapp") {
+    if (!CLIENT_TOKEN || !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
+    if (!WHATSAPP_ACCESS_TOKEN || !WHATSAPP_PHONE_NUMBER_ID || !WHATSAPP_TEMPLATE_NAME) {
+      return send(res, 503, { error: "WhatsApp Cloud API is not configured on the JARVIS backend." });
+    }
+    try {
+      const body = await readJson(req);
+      const recipients = [...new Set((Array.isArray(body.recipients) ? body.recipients : [])
+        .map((value) => String(value).replace(/\\D/g, ""))
+        .filter((value) => /^\\d{8,15}$/.test(value)))].slice(0, 5);
+      const commandLabel = String(body.commandLabel || "Emergency").replace(/[<>\\r\\n]/g, " ").trim().slice(0, 50) || "Emergency";
+      const locationUrl = String(body.locationUrl || "Location unavailable — please call me.")
+        .trim().slice(0, 500);
+      if (recipients.length === 0) {
+        return send(res, 400, { error: "Provide 1–5 valid WhatsApp recipients in international format." });
+      }
+      if (!locationUrl.startsWith("https://maps.google.com/") && locationUrl !== "Location unavailable — please call me.") {
+        return send(res, 400, { error: "Location link must be a Google Maps HTTPS URL." });
+      }
+      const results = [];
+      for (const recipient of recipients) {
+        try {
+          const response = await fetch(
+            `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/${encodeURIComponent(WHATSAPP_PHONE_NUMBER_ID)}/messages`,
+            {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${WHATSAPP_ACCESS_TOKEN}`,
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify({
+                messaging_product: "whatsapp",
+                recipient_type: "individual",
+                to: recipient,
+                type: "template",
+                template: {
+                  name: WHATSAPP_TEMPLATE_NAME,
+                  language: { code: WHATSAPP_TEMPLATE_LANGUAGE },
+                  components: [{
+                    type: "body",
+                    parameters: [
+                      { type: "text", text: commandLabel },
+                      { type: "text", text: locationUrl }
+                    ]
+                  }]
+                }
+              }),
+              signal: AbortSignal.timeout(20_000)
+            }
+          );
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            const detail = data?.error?.message || `Meta WhatsApp returned HTTP ${response.status}.`;
+            results.push({ recipient, accepted: false, error: String(detail).slice(0, 240) });
+          } else {
+            results.push({ recipient, accepted: true, messageId: data?.messages?.[0]?.id || "" });
+          }
+        } catch (error) {
+          results.push({ recipient, accepted: false, error: String(error.message || "WhatsApp request failed.").slice(0, 240) });
+        }
+      }
+      const accepted = results.filter((item) => item.accepted).length;
+      if (accepted === 0) {
+        return send(res, 502, { error: results.map((item) => item.error).filter(Boolean).join("; ") || "WhatsApp did not accept the emergency alert.", accepted, failed: results.length });
+      }
+      return send(res, 200, { ok: accepted === results.length, accepted, failed: results.length - accepted, results });
+    } catch (error) {
+      console.error("Emergency WhatsApp request failed:", error);
+      return send(res, 400, { error: error.message || "Invalid emergency WhatsApp request." });
+    }
+  }
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
     if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
