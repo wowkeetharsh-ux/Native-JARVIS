@@ -80,12 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.24.0.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.24.0-source/ HEAD -o release/package/Native-JARVIS-2.24.0-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.25.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.25.0-source/ HEAD -o release/package/Native-JARVIS-2.25.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.24.0 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.24.0.apk को Android device में install करें.
+          J.A.R.V.I.S 2.25.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.25.0.apk को Android device में install करें.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
@@ -117,40 +117,40 @@ jobs:
           30. Open Voice Codes & Recordings > OPEN MUSIC LIBRARY. Create playlists such as Sad, Happy or Romantic, import downloaded audio/MP4 files, then add a Voice Code with action “Play music library” and exact playlist name. Say “Jarvis, code 119” to play the playlist sequentially. “Next”, “previous”, “pause”, “resume” and “stop music” work while it plays. A song title can also be added as a “Play song by name” Voice Code or spoken directly.
           31. A saved-number Call Voice Code places the call directly without a spoken YES prompt. Grant Phone permission once while saving the code. Android permissions cannot be silently granted or bypassed.
           32. Recording uses the microphone exclusively; JARVIS voice listening is paused during recording. To stop it, use the ongoing JARVIS notification’s SAVE & STOP action or the STOP ACTIVE RECORDING button in Voice Codes & Recordings. Android microphone indicator and notification stay visible.
-          33. Main navigation has five tabs: Home, Voice, Planner, Features and Settings. Voice groups Voice Studio, Wake Word/Custom Names, Voice Codes & Recordings and Music Library. Planner groups Alarm Center and Task/Timer Center. Features groups AI Brain, Feature Center and App Store. Settings keeps profile, permissions, privacy and device controls.
-          34. Home keeps the cinematic Energy Core, live Voice Core status, Start/Stop, Manual Mic, Speaker Test, Background Status, six Quick Actions and the permission setup alert.
+          33. Main navigation has five tabs: Home, Time, Tools, Commands and Settings. Time groups Alarms, Timers & Tasks and saved Reminders. Tools groups Memory, Expenses, Documents, Screen Understanding, Focus, Plugins and Music & Recordings. Commands groups Voice Codes, Emergency WhatsApp SOS, Calling and Device Shortcuts. Settings uses grouped sub-screens.
+          34. Home keeps the cinematic Energy Core, live Voice Core status, Start/Stop, Manual Mic, up to four horizontal Quick Action chips and a compact setup-health badge. Speaker and Background diagnostics are in Settings > Permissions & Diagnostics.
           सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.24.0-Final.zip JARVIS-2.24.0.apk Native-JARVIS-2.24.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.25.0-Final.zip JARVIS-2.25.0.apk Native-JARVIS-2.25.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.24.0-APK
-          path: release/package/JARVIS-2.24.0.apk
+          name: JARVIS-2.25.0-APK
+          path: release/package/JARVIS-2.25.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.24.0-Source
-          path: release/package/Native-JARVIS-2.24.0-source.zip
+          name: JARVIS-2.25.0-Source
+          path: release/package/Native-JARVIS-2.25.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.24.0-Final-ZIP
-          path: release/JARVIS-2.24.0-Final.zip
+          name: JARVIS-2.25.0-Final-ZIP
+          path: release/JARVIS-2.25.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.24.0
-          name: J.A.R.V.I.S 2.24.0 — Five Tab App Structure
+          tag_name: JARVIS-v2.25.0
+          name: J.A.R.V.I.S 2.25.0 — Five Tab App Structure
           body: |
-            J.A.R.V.I.S 2.24.0 reorganizes the main app into five bottom-navigation tabs: Home, Voice, Planner, Features and Settings. Home retains the cinematic Energy Core, live status, Start/Stop, Manual Mic, Speaker Test, Background Status, six Quick Actions and permission alerts. Voice groups Voice Studio, Wake Word/Custom Names, Voice Codes & Recordings and Music Library. Planner groups alarms, tasks and timers. Features groups AI Brain, Feature Center and App Store. Settings keeps profile, permissions, privacy and device controls. Existing everyday voice commands, direct configured voice-code actions and local music playlists remain available.
+            J.A.R.V.I.S 2.25.0 reorganizes the main app into five tabs: Home, Time, Tools, Commands and Settings. Time groups Alarm Center, Task/Timer Center and pending reminders. Tools provides separate Memory, Expenses, Documents, Screen, Focus, Plugins and Music & Recordings entry screens. Commands groups Voice Codes, Emergency WhatsApp SOS, Calling and Device Shortcuts. Settings contains grouped sub-screens for profile/wake words, voice/personality, AI connection, notifications/App Store, permissions/diagnostics, modules, and privacy/about. The cinematic Energy Core, existing service and voice command flows are retained.
             1. Long-term local memory with edit/delete, sensitive-memory confirmation and Hindi/English voice commands.
             2. Formal, funny, sarcastic and default response styles; serious topics override humour.
             3. SQLite expense tracker, Hindi/English amount parsing, undo, monthly category budgets and CSV export.
@@ -166,7 +166,7 @@ jobs:
             New floating JARVIS accessibility bubble can be dragged and double-tapped to read visible screen text and explain it in Hindi using the configured AI backend. Screen question follow-ups produce reply-only drafts; they do not execute actions, click, submit or send. Password and editable input contents are excluded.
             Music Library supports importing user-selected local audio and MP4 files into named playlists. Assign a voice code to a playlist or song, and use voice commands for next, previous, pause, resume and stop. Everyday controls do not need numeric codes. Recording is never hidden. Android microphone indicators and recording notifications remain visible. Screen text analysis and document uploads are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
-            release/package/JARVIS-2.24.0.apk
-            release/JARVIS-2.24.0-Final.zip
+            release/package/JARVIS-2.25.0.apk
+            release/JARVIS-2.25.0-Final.zip
           fail_on_unmatched_files: true
           overwrite_files: true
