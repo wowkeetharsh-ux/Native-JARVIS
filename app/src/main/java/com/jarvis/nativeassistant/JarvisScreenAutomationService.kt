@@ -90,11 +90,11 @@ class JarvisScreenAutomationService : AccessibilityService() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val moved = kotlin.math.abs(event.rawX - downRawX) > dp(8) ||
-                        kotlin.math.abs(event.rawY - downRawY) > dp(8)
+                    val moved = kotlin.math.abs(event.rawX - downRawX) > dp(8).toFloat() ||
+                        kotlin.math.abs(event.rawY - downRawY) > dp(8).toFloat()
                     if (!moved) {
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastTapAt in 1..420) {
+                        if (now - lastTapAt in 1L..420L) {
                             lastTapAt = 0L
                             view.animate().scaleX(1.38f).scaleY(1.38f).alpha(0.72f)
                                 .setDuration(120).withEndAction {
