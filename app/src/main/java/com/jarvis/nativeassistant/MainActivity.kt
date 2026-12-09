@@ -684,7 +684,15 @@ class MainActivity : Activity() {
         body.addView(settingRowView("Notifications & App Store", "Spoken notifications और per-app audio") {
             openSubScreen("NOTIFICATIONS & APP STORE", "Notification बोलने और custom audio की सेटिंग।") { content ->
                 content.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
-                content.addView(appStoreEntryCard())
+                content.addView(appStoreEntryCard(), marginParams(bottom = 12))
+                content.addView(sectionTitle("APP UPDATES"), marginParams(bottom = 5))
+                content.addView(text(
+                    "JARVIS हर 6 घंटे में नया GitHub release check करेगा। Update मिले तो APK download करके Android installer में खोल सकता है।",
+                    11f, Color.rgb(158, 177, 200), false
+                ), marginParams(bottom = 7))
+                content.addView(actionButton("CHECK FOR UPDATES NOW", false) {
+                    JarvisUpdateManager.checkForUpdates(this@MainActivity, force = true)
+                })
             }
         }, marginParams(bottom = 9))
         body.addView(settingRowView("Permissions & Diagnostics", "Microphone, background, notifications और device access") {
@@ -2385,6 +2393,7 @@ class MainActivity : Activity() {
         refreshAlarmList()
         refreshNotificationAccessStatus()
         refreshPermissionCenterStatus()
+        JarvisUpdateManager.checkForUpdates(this)
     }
 
     override fun onStart() {
