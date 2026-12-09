@@ -121,10 +121,7 @@ internal object EmergencyWhatsAppFlow {
             setPackage(packageName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return runCatching {
-            context.startActivity(intent)
-            true
-        }.getOrDefault(false)
+        return JarvisScreenAutomationService.launchWhatsApp(intent)
     }
 
     private fun tryPressSend(service: JarvisScreenAutomationService, prefs: android.content.SharedPreferences) {
