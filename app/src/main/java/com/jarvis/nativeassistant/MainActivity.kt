@@ -810,15 +810,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun appStorePage(): View = page(
-        "APP STORE",
-        "किस app पर कौन-सी notification audio बजेगी, यहाँ manage करें।"
-    ) { body ->
-        body.addView(actionButton("← BACK TO SETTINGS", false) { showPage(4) },
-            marginParams(bottom = 12))
-        body.addView(appNotificationAudioCard())
-    }
-
     private fun notificationAnnouncementsCard(): View {
         val box = column().apply {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
