@@ -30,10 +30,12 @@
 - PocketSphinx releases the microphone while MediaRecorder owns it; a voice stop-code cannot be heard until recording stops.
 
 
-## Emergency WhatsApp voice code
+## Local WhatsApp emergency voice code
 
-- Add a Voice Code using **Emergency WhatsApp + current location**, choose 1–5 trusted contacts, and grant Android background location access.
-- Say the saved JARVIS code. JARVIS obtains one current/last-known location pin and sends an approved WhatsApp Business Cloud API template through the JARVIS backend. It stays silent while processing and speaks only after the API accepts or rejects the request.
-- Contacts must have agreed to receive WhatsApp emergency alerts. Create and get approval for a Utility template named `emergency_alert` with body text: `Emergency alert: {{1}} needs your help. Current location: {{2}}`.
-- Configure these secrets on Render only: `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TEMPLATE_NAME`, `WHATSAPP_TEMPLATE_LANGUAGE`, and optional `WHATSAPP_GRAPH_API_VERSION`. The default template language is `en` and API version is `v27.0`.
-- The Android app never stores the Meta access token. WhatsApp API acceptance is not a delivery receipt; delivery status requires a configured Meta webhook.
+- In Settings > Voice Code & Recording, choose **Emergency WhatsApp + current location**, select 1–5 trusted contacts, and grant foreground/background location access.
+- Enable **Android Settings > Accessibility > JARVIS Screen Control**. Android requires the device owner to turn this permission on; JARVIS cannot silently grant it.
+- JARVIS detects the installed WhatsApp or WhatsApp Business app. When both are installed, it prefers the one most recently used on the device.
+- Say the saved voice code while the phone is unlocked. JARVIS opens the chosen recipient chat with the emergency message and current/last-known location prefilled, then uses the enabled Accessibility service to press Send.
+- JARVIS reports success only after it can see the outgoing message in WhatsApp and the message composer is cleared. UI changes, a locked screen, a confirmation page, or an unavailable Accessibility tree can cause the send to fail.
+- The emergency message is sent through the locally installed WhatsApp app. No WhatsApp Cloud API, Meta business credentials, approved template, or WhatsApp server endpoint is used.
+- This is a one-time location pin, not continuous live tracking. Emergency contacts should have agreed to receive these alerts.
