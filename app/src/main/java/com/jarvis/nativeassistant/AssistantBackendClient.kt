@@ -53,6 +53,28 @@ internal object AssistantBackendClient {
         }
     }
 
+    fun sendEmergencyWhatsApp(
+        endpoint: String,
+        clientToken: String,
+        recipients: List<String>,
+        commandLabel: String,
+        locationUrl: String
+    ): JSONObject {
+        require(recipients.isNotEmpty() && recipients.size <= 5) { "1–5 WhatsApp contacts चुनें।" }
+        val numbers = JSONArray()
+        recipients.forEach { numbers.put(it.removePrefix("+")) }
+        return requestJson(
+            endpoint,
+            clientToken,
+            "/api/emergency/whatsapp",
+            "POST",
+            JSONObject()
+                .put("recipients", numbers)
+                .put("commandLabel", commandLabel.take(50))
+                .put("locationUrl", locationUrl.take(500))
+        )
+    }
+
     fun extractPdfText(endpoint: String, clientToken: String, bytes: ByteArray): String {
         require(bytes.isNotEmpty() && bytes.size <= 7_000_000) { "PDF file 7 MB से छोटा होना चाहिए।" }
         return postMedia(endpoint, clientToken, "/api/document/extract", "application/pdf", bytes, "text")
