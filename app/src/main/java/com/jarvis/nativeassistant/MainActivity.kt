@@ -1374,8 +1374,8 @@ class MainActivity : Activity() {
             getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
                 .putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, true).apply()
             Toast.makeText(this, "Hands-free contact calling चालू है।", Toast.LENGTH_LONG).show()
-            pageViews.remove(4)
-            showPage(4)
+            pageViews.remove(activePage)
+            showPage(activePage)
         } else {
             requestPermissions(missing.toTypedArray(), REQUEST_PHONE_PERMISSIONS)
         }
@@ -2430,14 +2430,14 @@ class MainActivity : Activity() {
             getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
                 .putBoolean(JarvisService.PREF_DIRECT_CALLS_ENABLED, allowed).apply()
             Toast.makeText(this, if (allowed) "Hands-free calling चालू हो गया।" else "Hands-free calling के लिए दोनों permissions Allow करें।", Toast.LENGTH_LONG).show()
-            pageViews.remove(4)
-            showPage(4)
+            pageViews.remove(activePage)
+            showPage(activePage)
         } else if (requestCode == REQUEST_INCOMING_CALL_PERMISSION) {
             refreshPermissionCenterStatus()
             val granted = checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
             Toast.makeText(this, if (granted) "अब JARVIS voice command से incoming call उठा सकता है।" else "Android में Incoming Call Answer permission Allow करें।", Toast.LENGTH_LONG).show()
-            pageViews.remove(4)
-            showPage(4)
+            pageViews.remove(activePage)
+            showPage(activePage)
         }
     }
 
