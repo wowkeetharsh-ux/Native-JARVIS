@@ -30,6 +30,7 @@ class VoiceCodeRecordingActivity : Activity() {
     private lateinit var action: Spinner
     private lateinit var chooseContactsButton: Button
     private lateinit var grantSosButton: Button
+    private lateinit var accessibilityButton: Button
     private lateinit var sosNotice: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,8 +75,14 @@ class VoiceCodeRecordingActivity : Activity() {
             setOnClickListener { requestEmergencyPermissions() }
         }
         root.addView(grantSosButton)
+        accessibilityButton = Button(this).apply {
+            text = "ENABLE JARVIS WHATSAPP SEND PERMISSION"
+            visibility = android.view.View.GONE
+            setOnClickListener { startActivity(android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        root.addView(accessibilityButton)
         sosNotice = TextView(this).apply {
-            text = "WhatsApp Cloud API से alert background में भेजा जाएगा। केवल उन्हीं contacts को चुनें जिन्होंने WhatsApp emergency alerts लेने की सहमति दी है। Meta पर approved emergency_alert template और JARVIS backend WhatsApp configuration जरूरी है। एक current Google Maps location link शामिल होगा।"
+            text = "JARVIS फोन में मौजूद WhatsApp या WhatsApp Business को खुद पहचानकर chat खोलेगा और Accessibility permission से Send दबाएगा। दोनों install हों तो हाल में इस्तेमाल किया ऐप चुनेगा। फोन unlocked और screen खुली रहनी चाहिए। एक current Google Maps location pin भेजा जाएगा।"
             textSize = 11f
             setTextColor(0xffffcc80.toInt())
             visibility = android.view.View.GONE
@@ -95,6 +102,7 @@ class VoiceCodeRecordingActivity : Activity() {
                 chooseContactsButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
                 grantSosButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
                 sosNotice.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
+                accessibilityButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
                 if (position == 3) {
                     if (code.text.isNullOrBlank()) code.setText("115")
                     if (label.text.isNullOrBlank()) label.setText("Emergency Call")
@@ -113,6 +121,18 @@ class VoiceCodeRecordingActivity : Activity() {
                 if (actionKey == "emergency_whatsapp" && !EmergencySos.hasRequiredPermissions(this@VoiceCodeRecordingActivity)) {
                     Toast.makeText(this@VoiceCodeRecordingActivity, "पहले Background Location permission Allow करें।", Toast.LENGTH_LONG).show()
                     requestEmergencyPermissions()
+                    return@setOnClickListener
+                }
+                if (actionKey == "emergency_whatsapp" &&
+                    !JarvisScreenAutomationService.isAccessibilityEnabled(this@VoiceCodeRecordingActivity)) {
+                    AlertDialog.Builder(this@VoiceCodeRecordingActivity)
+                        .setTitle("Allow JARVIS to send WhatsApp emergency alerts")
+                        .setMessage("Android Settings > Accessibility में JARVIS Screen Control को ON करें। इसके बाद JARVIS फोन में मौजूद WhatsApp/WhatsApp Business में Send button दबा सकेगा।")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("OPEN SETTINGS") { _, _ ->
+                            startActivity(android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        }
+                        .show()
                     return@setOnClickListener
                 }
                 val saved = VoiceCommandCodeManager.saveMacro(
