@@ -57,25 +57,25 @@ class VoiceCodeRecordingActivity : Activity() {
         root.addView(label)
         action = Spinner(this).apply {
             adapter = ArrayAdapter(this@VoiceCodeRecordingActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Call saved number", "Open app by package name", "Start audio recording", "Emergency SMS + current location"))
+                listOf("Call saved number", "Open app by package name", "Start audio recording", "Emergency WhatsApp + current location"))
         }
         root.addView(action)
         target = field("Phone number (+91...) or app package (com.whatsapp)", false)
         root.addView(target)
         chooseContactsButton = Button(this).apply {
-            text = "CHOOSE SAVED CONTACTS"
+            text = "CHOOSE WHATSAPP CONTACTS"
             visibility = android.view.View.GONE
             setOnClickListener { chooseEmergencyContacts() }
         }
         root.addView(chooseContactsButton)
         grantSosButton = Button(this).apply {
-            text = "GRANT EMERGENCY SMS + LOCATION PERMISSIONS"
+            text = "ALLOW BACKGROUND LOCATION"
             visibility = android.view.View.GONE
             setOnClickListener { requestEmergencyPermissions() }
         }
         root.addView(grantSosButton)
         sosNotice = TextView(this).apply {
-            text = "Setup consent: trigger पर selected contacts को Emergency SMS भेजा जाएगा। एक current GPS map pin शामिल होगा; यह continuous live tracking नहीं है। Android permissions पहले से Allow होनी चाहिए।"
+            text = "WhatsApp Cloud API से alert background में भेजा जाएगा। केवल उन्हीं contacts को चुनें जिन्होंने WhatsApp emergency alerts लेने की सहमति दी है। Meta पर approved emergency_alert template और JARVIS backend WhatsApp configuration जरूरी है। एक current Google Maps location link शामिल होगा।"
             textSize = 11f
             setTextColor(0xffffcc80.toInt())
             visibility = android.view.View.GONE
@@ -89,7 +89,7 @@ class VoiceCodeRecordingActivity : Activity() {
                     0 -> "Phone number, e.g. +919876543210"
                     1 -> "Installed app package, e.g. com.whatsapp"
                     2 -> "No value needed for recording"
-                    else -> "Selected phone numbers (comma separated)"
+                    else -> "Selected WhatsApp numbers (country code सहित)"
                 }
                 target.isEnabled = position != 2
                 chooseContactsButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
@@ -108,10 +108,10 @@ class VoiceCodeRecordingActivity : Activity() {
                     0 -> "call_number"
                     1 -> "open_app"
                     2 -> "start_recording"
-                    else -> "emergency_sos"
+                    else -> "emergency_whatsapp"
                 }
-                if (actionKey == "emergency_sos" && !EmergencySos.hasRequiredPermissions(this@VoiceCodeRecordingActivity)) {
-                    Toast.makeText(this@VoiceCodeRecordingActivity, "पहले Emergency SMS और Location permissions Allow करें।", Toast.LENGTH_LONG).show()
+                if (actionKey == "emergency_whatsapp" && !EmergencySos.hasRequiredPermissions(this@VoiceCodeRecordingActivity)) {
+                    Toast.makeText(this@VoiceCodeRecordingActivity, "पहले Background Location permission Allow करें।", Toast.LENGTH_LONG).show()
                     requestEmergencyPermissions()
                     return@setOnClickListener
                 }
@@ -146,7 +146,6 @@ class VoiceCodeRecordingActivity : Activity() {
 
     private fun requestEmergencyPermissions() {
         val required = arrayOf(
-            Manifest.permission.SEND_SMS,
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION
         )
@@ -227,11 +226,10 @@ class VoiceCodeRecordingActivity : Activity() {
                 Toast.makeText(this, "Contacts permission नहीं मिली।", Toast.LENGTH_LONG).show()
             }
             REQUEST_SOS_PERMISSIONS -> {
-                val ready = checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED &&
-                    (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                val ready = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (ready) requestEmergencyPermissions()
-                else Toast.makeText(this, "SOS के लिए SMS और Location permissions जरूरी हैं।", Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "Emergency WhatsApp के लिए Location permission जरूरी है।", Toast.LENGTH_LONG).show()
             }
         }
     }
