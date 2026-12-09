@@ -11,7 +11,7 @@ internal object VoiceCommandCodeManager {
     private const val PREFS = "jarvis_profile"
     private const val START_RECORDING_CODE = "voice_code_start_recording"
     private const val MACRO_LIST = "voice_command_macros_v2"
-    private const val MAX_MACROS = 12
+    private const val MAX_MACROS = 60
 
     data class VoiceMacro(val code: String, val label: String, val action: String, val target: String)
 
@@ -90,6 +90,7 @@ internal object VoiceCommandCodeManager {
                 digits.length in 7..15 && (target.startsWith("+") || target.all { it.isDigit() || it.isWhitespace() || it == '-' })
             }
             "open_app" -> target.isNotBlank() && target.length <= 80
+            "play_music_library", "play_song" -> target.isNotBlank() && target.length <= 120
             "emergency_sos", "emergency_whatsapp" -> {
                 val numbers = target.split(",").map { value -> value.trim().filter { it.isDigit() || it == '+' } }
                 numbers.size in 1..5 && numbers.all { Regex("\\+?\\d{7,15}").matches(it) }
