@@ -52,7 +52,7 @@ internal object VoiceCommandCodeManager {
     }
 
     fun saveMacro(context: Context, code: String, label: String, action: String, target: String): Boolean {
-        val macro = VoiceMacro(code.filter(Char::isDigit), label.trim().take(50), action, target.trim().take(180))
+        val macro = VoiceMacro(code.filter(Char::isDigit), label.trim().take(50), action, target.trim().take(600))
         if (!isValidMacro(macro.code, macro.label, macro.action, macro.target)) return false
         if (startRecordingCode(context) == macro.code) return false
         val current = macros(context).toMutableList()
@@ -90,6 +90,10 @@ internal object VoiceCommandCodeManager {
                 digits.length in 7..15 && (target.startsWith("+") || target.all { it.isDigit() || it.isWhitespace() || it == '-' })
             }
             "open_app" -> target.isNotBlank() && target.length <= 80
+            "emergency_sos" -> {
+                val numbers = target.split(",").map { value -> value.trim().filter { it.isDigit() || it == '+' } }
+                numbers.size in 1..5 && numbers.all { Regex("\\+?\\d{7,15}").matches(it) }
+            }
             else -> false
         }
     }
