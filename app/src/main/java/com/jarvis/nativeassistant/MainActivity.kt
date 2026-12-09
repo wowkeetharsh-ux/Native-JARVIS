@@ -799,11 +799,15 @@ class MainActivity : Activity() {
             12f, Color.rgb(158, 177, 200), false
         ))
         box.addView(actionButton("OPEN APP STORE  →", true) {
-            openSubScreen("APP STORE", "किस app पर कौन-सी notification audio बजेगी।") { content ->
-                content.addView(appNotificationAudioCard())
-            }
+            openAppStoreScreen()
         }, marginParams(top = 10))
         return box
+    }
+
+    private fun openAppStoreScreen() {
+        openSubScreen("APP STORE", "किस app पर कौन-सी notification audio बजेगी।") { content ->
+            content.addView(appNotificationAudioCard())
+        }
     }
 
     private fun appStorePage(): View = page(
@@ -923,8 +927,7 @@ class MainActivity : Activity() {
                 LinearLayout.LayoutParams(0, dp(42), 0.7f).apply { marginStart = dp(2); marginEnd = dp(2) })
             buttons.addView(actionButton("REMOVE", false) {
                 removeNotificationAudio(app.packageName)
-                pageViews.remove(6)
-                showPage(6)
+                openAppStoreScreen()
             }.apply { isEnabled = uriText.isNotBlank(); alpha = if (uriText.isBlank()) 0.45f else 1f },
                 LinearLayout.LayoutParams(0, dp(42), 0.8f).apply { marginStart = dp(4) })
             row.addView(buttons)
@@ -1083,8 +1086,7 @@ class MainActivity : Activity() {
             }
             prefs.edit().putString(audioKey, uri.toString()).apply()
             Toast.makeText(this, "Custom notification audio इस app से attach हो गया।", Toast.LENGTH_LONG).show()
-            pageViews.remove(6)
-            showPage(6)
+            openAppStoreScreen()
         } catch (e: Exception) {
             Toast.makeText(this, "Audio permission सेव नहीं हुई: ${e.message}", Toast.LENGTH_LONG).show()
         }
