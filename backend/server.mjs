@@ -91,7 +91,36 @@ async function geminiRequest(requestBody) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/health") return send(res, 200, { ok: true, service: "jarvis-ai-backend", aiConfigured: Boolean(GEMINI_API_KEY), model: GEMINI_MODEL, provider: "google-gemini" });
+  if (req.method === "GET" && req.url === "/health") {
+    return send(res, 200, {
+      ok: true,
+      service: "jarvis-ai-backend",
+      aiConfigured: Boolean(GEMINI_API_KEY),
+      clientTokenRequired: Boolean(CLIENT_TOKEN),
+      model: GEMINI_MODEL,
+      provider: "google-gemini"
+    });
+  }
+  // A cheap authentication probe for the Android Settings screen. It deliberately
+  // does not call Gemini and never returns or logs the configured secret.
+  if (req.method === "GET" && req.url === "/api/client-check") {
+    if (!CLIENT_TOKEN) return send(res, 503, {
+      ok: false,
+      code: "client_token_not_configured",
+      error: "JARVIS_CLIENT_TOKEN is not configured on the backend."
+    });
+    if (!authorized(req)) return send(res, 401, {
+      ok: false,
+      code: "client_token_rejected",
+      error: "The app access token was not accepted by this backend."
+    });
+    return send(res, 200, {
+      ok: true,
+      tokenAccepted: true,
+      aiConfigured: Boolean(GEMINI_API_KEY),
+      service: "jarvis-ai-backend"
+    });
+  }
   if (await handlePluginRequest(req, res)) return;
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
