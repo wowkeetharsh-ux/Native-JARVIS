@@ -160,11 +160,10 @@ class MainActivity : Activity() {
         navItems.clear()
         val items = listOf(
             Triple("⌂", "होम", 0),
-            Triple("⏰", "अलार्म", 1),
-            Triple("🎙", "आवाज़", 2),
-            Triple("🔗", "AI / URL", 3),
-            Triple("⚙", "सेटिंग", 4),
-            Triple("✅", "टास्क", 5)
+            Triple("◉", "वॉइस", 1),
+            Triple("◷", "प्लानर", 2),
+            Triple("✧", "फीचर्स", 3),
+            Triple("⚙", "सेटिंग्स", 4)
         )
         items.forEach { (icon, label, index) ->
             val item = column().apply {
@@ -185,18 +184,16 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        activePage = index.coerceIn(0, 6)
-        bottomNav.visibility = if (activePage == 6) View.GONE else View.VISIBLE
+        activePage = index.coerceIn(0, 4)
+        bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
         val page = pageViews.getOrPut(activePage) {
             when (activePage) {
                 0 -> homePage()
-                1 -> alarmPage()
-                2 -> voicePage()
-                3 -> aiPage()
-                4 -> settingsPage()
-                5 -> taskPage()
-                else -> appStorePage()
+                1 -> voiceHubPage()
+                2 -> plannerHubPage()
+                3 -> featuresHubPage()
+                else -> settingsPage()
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -339,6 +336,78 @@ class MainActivity : Activity() {
             "Alarm की आवाज़ के बीच “Stop Jarvis” बोलने पर playback रुकेगा और JARVIS अगली बात सुनने के लिए command listening खोलेगा। यह सुविधा तभी काम करेगी जब Voice Core चालू हो।",
             12f, Color.rgb(158, 177, 200), false
         ))
+    }
+
+    private fun voiceHubPage(): View = page(
+        "VOICE",
+        "Voice Studio, wake word, custom names, voice codes और आपकी music library।"
+    ) { body ->
+        body.addView(sectionTitle("VOICE STUDIO"))
+        body.addView(voiceSettingsCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("WAKE WORD & CUSTOM NAMES"))
+        body.addView(wakeWordsCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("VOICE CODES & RECORDINGS"))
+        body.addView(voiceCodeRecordingCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("MUSIC LIBRARY"))
+        val music = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        music.addView(text("अपनी downloaded audio/MP4 files को Sad, Happy, Romantic जैसी playlists में रखें। Voice Code से पूरी playlist चलाएँ।", 12f, Color.rgb(158, 177, 200), false))
+        music.addView(actionButton("OPEN MUSIC LIBRARY  →", true) {
+            startActivity(Intent(this, MusicLibraryActivity::class.java))
+        }, marginParams(top = 10))
+        body.addView(music)
+    }
+
+    private fun plannerHubPage(): View = page(
+        "PRODUCTIVITY / PLANNER",
+        "Alarms, reminders, task timers और calendar planning एक जगह।"
+    ) { body ->
+        body.addView(sectionTitle("ALARMS"))
+        body.addView(alarmPlannerCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("TASKS & TIMERS"))
+        body.addView(taskPlannerCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("VOICE REMINDERS"))
+        body.addView(text("बोलें: “Jarvis, remind me to drink water in 30 minutes” या “Jarvis, create calendar event meeting tomorrow”.", 12f, Color.rgb(158, 177, 200), false))
+    }
+
+    private fun alarmPlannerCard(): View {
+        val card = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        card.addView(text("⏰  ALARM CENTER", 16f, Color.WHITE, true))
+        card.addView(text("System Clock, JARVIS Voice Note और Audio + Text alarms manage करें।", 12f, Color.rgb(158, 177, 200), false), marginParams(top = 6))
+        card.addView(actionButton("OPEN ALARM CENTER  →", true) {
+            startActivity(Intent(this, AlarmCenterActivity::class.java))
+        }, marginParams(top = 10))
+        return card
+    }
+
+    private fun taskPlannerCard(): View {
+        val card = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        card.addView(text("◷  TASKS & TIMERS", 16f, Color.WHITE, true))
+        card.addView(text("Countdown, task duration और completion audio manage करें।", 12f, Color.rgb(158, 177, 200), false), marginParams(top = 6))
+        card.addView(actionButton("OPEN TASK CENTER  →", true) {
+            startActivity(Intent(this, TaskCenterActivity::class.java))
+        }, marginParams(top = 10))
+        return card
+    }
+
+    private fun featuresHubPage(): View = page(
+        "FEATURES",
+        "AI intelligence, connected services, screen tools और app integrations।"
+    ) { body ->
+        body.addView(sectionTitle("AI BRAIN & BACKEND"))
+        body.addView(aiSettingsCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("FEATURE CENTER"))
+        body.addView(featureCenterEntryCard(), marginParams(bottom = 14))
+        body.addView(sectionTitle("APP STORE & NOTIFICATION AUDIO"))
+        body.addView(appStoreEntryCard(), marginParams(bottom = 14))
     }
 
     private fun voicePage(): View = page(
