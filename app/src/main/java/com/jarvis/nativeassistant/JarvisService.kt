@@ -1247,7 +1247,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         if (hasAny(listOf("set alarm", "wake me", "alarm at", "अलार्म लगाओ", "अलार्म सेट", "का अलार्म"))) {
             val normalized = normalizeSpokenDigits(q)
-            val match = Regex("""(?:at|for|को|बजे)?\\s*(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b""")
+            val match = Regex("""(?:at|for|को|बजे)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b""")
                 .find(normalized)
             val hourRaw = match?.groupValues?.get(1)?.toIntOrNull()
             val minute = match?.groupValues?.get(2)?.toIntOrNull() ?: 0
@@ -2547,13 +2547,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
         val youtubeQuery = extractYoutubeSearchQuery(text)
         if (youtubeQuery != null) {
-            if ((query.contains("youtube") || query.contains("यूट्यूब")) &&
-                !JarvisMediaPluginController.isEnabled(this, "youtube")) {
-                speakThen("YouTube plugin अभी OFF है। Feature Center में YouTube plugin ON करें।") {
-                    restartWakeWordEngine(500)
-                }
-                return
-            }
             val targetUrl = if (youtubeQuery.isBlank()) "https://www.youtube.com" else
                 "https://www.youtube.com/results?search_query=" + URLEncoder.encode(youtubeQuery, "UTF-8")
             val youtubeInstalled = packageManager.getLaunchIntentForPackage("com.google.android.youtube") != null
