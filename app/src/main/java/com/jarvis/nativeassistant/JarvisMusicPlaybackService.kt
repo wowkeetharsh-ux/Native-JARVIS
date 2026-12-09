@@ -33,7 +33,7 @@ class JarvisMusicPlaybackService : Service() {
                 val name = intent.getStringExtra(EXTRA_LIBRARY).orEmpty()
                 queue = JarvisMusicLibraryStore.tracks(this, name)
                 index = 0
-                looping = true
+                looping = false
                 if (queue.isEmpty()) {
                     stopWithMessage("Music library '$name' खाली है।")
                     return START_NOT_STICKY
@@ -63,12 +63,22 @@ class JarvisMusicPlaybackService : Service() {
                 startForeground(NOTIFICATION_ID, notification(currentTitle))
                 playIndex()
             }
-            ACTION_NEXT -> { if (queue.isNotEmpty()) { index = (index + 1) % queue.size; playIndex() } }
-            ACTION_PREVIOUS -> { if (queue.isNotEmpty()) { index = if (index <= 0) queue.lastIndex else index - 1; playIndex() } }
-            ACTION_PAUSE -> player?.pause()
-            ACTION_RESUME -> runCatching { player?.start() }
-            ACTION_TOGGLE -> if (player?.isPlaying == true) player?.pause() else runCatching { player?.start() }
-            ACTION_STOP -> { releasePlayer(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
+            ACTION_NEXT -> {
+                if (queue.isEmpty()) { stopSelf(startId); return START_NOT_STICKY }
+                if (index + 1 < queue.size) { index++; playIndex() }
+                else if (looping) { index = 0; playIndex() }
+                else { releasePlayer(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); return START_NOT_STICKY }
+            }
+            ACTION_PREVIOUS -> {
+                if (queue.isEmpty()) { stopSelf(startId); return START_NOT_STICKY }
+                if (index > 0) { index--; playIndex() }
+                else if (looping) { index = queue.lastIndex; playIndex() }
+                else playIndex()
+            }
+            ACTION_PAUSE -> if (player == null) { stopSelf(startId); return START_NOT_STICKY } else player?.pause()
+            ACTION_RESUME -> if (player == null) { stopSelf(startId); return START_NOT_STICKY } else runCatching { player?.start() }
+            ACTION_TOGGLE -> if (player == null) { stopSelf(startId); return START_NOT_STICKY } else if (player?.isPlaying == true) player?.pause() else runCatching { player?.start() }
+            ACTION_STOP -> { releasePlayer(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf(startId); return START_NOT_STICKY }
         }
         return START_STICKY
     }
@@ -89,8 +99,11 @@ class JarvisMusicPlaybackService : Service() {
                 getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification("Playing: ${track.title}"))
             }
             next.setOnCompletionListener {
-                if (queue.size > 1 || looping) {
-                    index = if (index + 1 < queue.size) index + 1 else if (looping) 0 else queue.lastIndex
+                if (index + 1 < queue.size) {
+                    index++
+                    playIndex()
+                } else if (looping) {
+                    index = 0
                     playIndex()
                 } else {
                     releasePlayer()
@@ -175,6 +188,10 @@ class JarvisMusicPlaybackService : Service() {
             start(context, ACTION_PLAY_TRACK) { putExtra(EXTRA_TITLE, track.title); putExtra(EXTRA_URI, track.uri) }
 
         fun playLatest(context: Context) = start(context, ACTION_PLAY_LATEST)
-        fun control(context: Context, action: String) = start(context, action)
+        fun control(context: Context, action: String) {
+            val intent = Intent(context, JarvisMusicPlaybackService::class.java).setAction(action)
+            try { context.startService(intent) }
+            catch (e: Exception) { Log.e(TAG, "Could not send music control", e) }
+        }
     }
 }
