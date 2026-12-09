@@ -96,8 +96,8 @@ class VoiceCodeRecordingActivity : Activity() {
                 grantSosButton.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
                 sosNotice.visibility = if (position == 3) android.view.View.VISIBLE else android.view.View.GONE
                 if (position == 3) {
-                    if (code.text.isNullOrBlank()) code.hint = "115"
-                    if (label.text.isNullOrBlank()) label.hint = "Emergency Call"
+                    if (code.text.isNullOrBlank()) code.setText("115")
+                    if (label.text.isNullOrBlank()) label.setText("Emergency Call")
                 }
             }
         }
@@ -250,7 +250,7 @@ class VoiceCodeRecordingActivity : Activity() {
         VoiceCommandCodeManager.macros(this).forEach { macro ->
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             row.addView(TextView(this).apply {
-                text = "\${macro.code} • \${macro.label}\\n\${macro.action}: \${macro.target}"
+                text = "${macro.code} • ${macro.label}\n${macro.action}: ${macro.target}"
                 textSize = 12f; setTextColor(0xffe4edf9.toInt())
             }, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(Button(this).apply {
