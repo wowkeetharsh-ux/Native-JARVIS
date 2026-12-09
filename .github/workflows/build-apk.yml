@@ -105,11 +105,12 @@ jobs:
           18. Document Q&A में TXT/PDF import करें; PDF extraction के लिए Gemini backend और internet चाहिए. Answers local indexed passages से grounded हैं.
           19. Focus Mode में Usage Access दें, package name और daily limit सेट करें. Nudges hourly cap के भीतर आते हैं; 30-minute snooze उपलब्ध है.
           20. Spotify/Drive/Notion OAuth और cross-device sync के लिए Render environment variables और backend/SUPABASE_SCHEMA.sql setup करें.
-          21. Settings > Voice Code & Recording में 2–8 digit start code सेव करें (default 112). “Jarvis 112” से visible recording शुरू होगी; हर 5 मिनट अलग M4A file Music/JARVIS Recordings में सेव होगी.
-          22. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Stop के लिए notification या Settings में STOP RECORDING दबाएँ. Voice stop-code mic busy होने पर नहीं सुना जा सकता.
+          21. Settings > Voice Code & Recording में 2–8 digit start code सेव करें (default 112). “Jarvis 112” बोलते ही, पहले से granted microphone permission के साथ visible recording सीधे शुरू होगी; अतिरिक्त spoken YES नहीं माँगा जाएगा.
+          22. Recording के दौरान Android mic indicator और ongoing notification दिखेंगे. Notification में SAVE & STOP दबाने पर पाँच मिनट से पहले भी current audio file finalize होकर सेव होगी; नहीं रोकने पर हर 5 मिनट अलग M4A file Music/JARVIS Recordings में बनेगी. Recording कभी hidden नहीं रहती.
           23. AI/URL में saved backend URL/token जाँचकर TEST AI CONNECTION करें.
           24. Feature Center > Plugins में Plugins, YouTube और Spotify ON करें. Music commands active Android media session को background में control करते हैं; Spotify song search/play के लिए Spotify OAuth और backend setup जरूरी है. YouTube पर search के बाद app में video चुनें; background playback YouTube app/account की अपनी limits पर निर्भर है.
-          25. Live Screen Control ON करें, फिर Android Settings > Accessibility > JARVIS Screen Control को manually ON करें. बोलें: “Jarvis, read buttons”, “click Login”, “scroll down”, “type hello”. Buttons के visible labels जरूरी हैं; OTP/password/PIN typing और sensitive clicks को guard किया गया है. Screen actions current screen tree पढ़ते हैं; continuous screenshot recording नहीं होती.
+          25. Live Screen Control ON करें, फिर Android Settings > Accessibility > JARVIS Screen Control को manually ON करें. Floating J button दिखाई देगा; double-tap करने पर visible screen text पढ़कर configured JARVIS AI backend को भेजेगा और हिंदी में समझाएगा. Password और editable input fields का typed content शामिल नहीं होगा.
+          26. “इस question का जवाब क्या दूँ?” या “इसका जवाब क्या लिखूँ?” बोलने पर हाल की screen के आधार पर केवल answer draft मिलेगा. JARVIS इसे अपने-आप submit/send या कोई screen action execute नहीं करेगा.
           सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
@@ -151,10 +152,12 @@ jobs:
             7. UsageStats-based focus limits with personality-aware nudges, snooze and a configurable hourly nudge cap.
             8. Plugin Center: YouTube and Spotify voice controls; play/pause/next/previous through Android media sessions. Spotify track search/play still requires a connected account and backend credentials.
             9. Live Screen Control: user-enabled Android Accessibility service reads visible UI labels and supports voice click, scroll, back/home and focused-field text entry. Sensitive clicks require confirmation; secret OTP/password/PIN typing is blocked.
-            Also includes configurable voice recording code (default 112), visible microphone recording and separate M4A segments every five minutes.
+            Also includes configurable voice recording code (default 112). With microphone permission already granted, the voice code starts recording directly without an extra spoken confirmation. Recording stays visible with Android mic indicator and ongoing notification; SAVE & STOP finalizes the current segment early, otherwise files rotate every five minutes.
             New Plugin Center controls YouTube and Spotify playback/search; Android media-session commands can control a playing app in the background. User-enabled Accessibility Service supports semantic screen click, scroll, focused-field text entry and visible-label reading. Sensitive clicks require voice confirmation; OTP/password/PIN typing is blocked. Android Accessibility consent is always user-controlled.
-            Recording is never hidden. Screen capture and document upload are user initiated. Sensitive memories are excluded from cloud sync.
+            New floating JARVIS accessibility bubble can be dragged and double-tapped to read visible screen text and explain it in Hindi using the configured AI backend. Screen question follow-ups produce reply-only drafts; they do not execute actions, click, submit or send. Password and editable input contents are excluded.
+            Recording is never hidden. Android microphone indicators and recording notifications remain visible. Screen text analysis and document uploads are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
             release/package/JARVIS-2.21.0.apk
             release/JARVIS-2.21.0-Final.zip
           fail_on_unmatched_files: true
+          overwrite_files: true
