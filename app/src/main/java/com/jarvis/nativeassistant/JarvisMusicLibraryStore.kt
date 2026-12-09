@@ -14,6 +14,8 @@ import org.json.JSONObject
 internal object JarvisMusicLibraryStore {
     private const val PREFS = "jarvis_music_library_v1"
     private const val KEY_PLAYLISTS = "playlists"
+    private const val KEY_STARTER_COLLECTIONS_SEEDED = "starter_collections_seeded"
+    private val starterCollections = listOf("Favorites", "Happy Mix", "Chill Vibes", "Focus Mode")
 
     data class Track(val title: String, val uri: String)
     data class Playlist(val name: String, val tracks: List<Track>)
@@ -37,6 +39,19 @@ internal object JarvisMusicLibraryStore {
                 Playlist(name, tracks)
             }
         }.getOrDefault(emptyList())
+    }
+
+    @Synchronized fun ensureStarterCollections(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_STARTER_COLLECTIONS_SEEDED, false)) return
+        val current = playlists(context).toMutableList()
+        starterCollections.forEach { starter ->
+            if (current.none { it.name.equals(starter, ignoreCase = true) }) {
+                current += Playlist(starter, emptyList())
+            }
+        }
+        save(context, current)
+        prefs.edit().putBoolean(KEY_STARTER_COLLECTIONS_SEEDED, true).apply()
     }
 
     @Synchronized fun createPlaylist(context: Context, name: String): Boolean {
