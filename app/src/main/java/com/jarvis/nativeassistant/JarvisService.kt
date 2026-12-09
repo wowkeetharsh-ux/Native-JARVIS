@@ -1115,58 +1115,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             "https://maps.google.com/?q=" + coordinate
         }
 
-        Thread({
-            try {
-                val result = AssistantBackendClient.sendEmergencyWhatsApp(
-                    JarvisAiSettings.endpoint(this),
-                    JarvisAiSettings.token(this),
-                    recipients,
-                    commandLabel,
-                    locationUrl
-                )
-                val accepted = result.optInt("accepted", 0)
-                val failed = result.optInt("failed", recipients.size - accepted)
-                when {
-                    accepted == recipients.size -> {
-                        sendStatus(
-                            "स्थिति: WhatsApp emergency alert accepted",
-                            "WhatsApp Cloud API ने $accepted contact(s) के लिए message request स्वीकार की।"
-                        )
-                        speakThen("Boss, $commandLabel code $commandCode successful.") {
-                            restartWakeWordEngine(650)
-                        }
-                    }
-                    accepted > 0 -> {
-                        sendStatus(
-                            "स्थिति: WhatsApp alert partially accepted",
-                            "$accepted contact(s) accepted, $failed failed. Render WhatsApp settings और approved template जाँचें।"
-                        )
-                        speakThen("Boss, $commandLabel code $commandCode partially successful. कुछ contacts को alert नहीं भेजी जा सकी।") {
-                            restartWakeWordEngine(650)
-                        }
-                    }
-                    else -> {
-                        sendStatus(
-                            "स्थिति: WhatsApp emergency alert failed",
-                            "WhatsApp Cloud API ने किसी contact के लिए message स्वीकार नहीं किया। Render configuration, template approval और contact opt-in जाँचें।"
-                        )
-                        speakThen("Boss, $commandLabel code $commandCode failed. WhatsApp configuration जाँचें।") {
-                            restartWakeWordEngine(650)
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                Log.e(TAG, "Emergency WhatsApp delivery failed", error)
-                val detail = error.message.orEmpty().take(180)
-                sendStatus(
-                    "स्थिति: WhatsApp emergency alert failed",
-                    detail.ifBlank { "WhatsApp Cloud API configuration या network error." }
-                )
-                speakThen("Boss, $commandLabel code $commandCode failed. WhatsApp setup जाँचें।") {
-                    restartWakeWordEngine(650)
-                }
+        val error = EmergencyWhatsAppFlow.start(this, recipients, commandLabel, commandCode, locationUrl)
+        if (error != null) {
+            sendStatus("स्थिति: WhatsApp emergency alert शुरू नहीं हुई", error)
+            speakThen("Boss, $commandLabel code $commandCode failed. $error") {
+                restartWakeWordEngine(650)
             }
-        }, "Jarvis-Emergency-WhatsApp").start()
+        } else {
+            sendStatus(
+                "स्थिति: WhatsApp emergency message भेजा जा रहा है",
+                "फोन में मौजूद WhatsApp या WhatsApp Business खोला गया है। JARVIS Accessibility Send action और sent message verify करेगा।"
+            )
+        }
     }
 
     private fun startVoiceRecording() {
@@ -3054,6 +3014,41 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_EMERGENCY_WHATSAPP_RESULT) {
+            val success = intent.getBooleanExtra(EXTRA_EMERGENCY_SUCCESS, false)
+            val sent = intent.getIntExtra(EXTRA_EMERGENCY_SENT, 0)
+            val total = intent.getIntExtra(EXTRA_EMERGENCY_TOTAL, 0)
+            val detail = intent.getStringExtra(EXTRA_EMERGENCY_DETAIL).orEmpty()
+            handler.post {
+                if (!stopped) {
+                    handler.removeCallbacks(restartTask)
+                    finishCommandRecognizer()
+                    pausePocketRecognizer()
+                    handlingWakeWord.set(true)
+                    when {
+                        success -> {
+                            sendStatus("स्थिति: WhatsApp emergency alert successful", detail)
+                            speakThen("Boss, emergency WhatsApp alert successful. $sent of $total messages sent.") {
+                                restartWakeWordEngine(700)
+                            }
+                        }
+                        sent > 0 -> {
+                            sendStatus("स्थिति: WhatsApp alert partially sent", detail)
+                            speakThen("Boss, emergency alert partially successful. $sent of $total messages verified. बाकी नहीं भेजे जा सके।") {
+                                restartWakeWordEngine(700)
+                            }
+                        }
+                        else -> {
+                            sendStatus("स्थिति: WhatsApp emergency alert failed", detail)
+                            speakThen("Boss, emergency WhatsApp alert failed. $detail") {
+                                restartWakeWordEngine(700)
+                            }
+                        }
+                    }
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_SCREEN_CONTEXT) {
             val screenText = intent.getStringExtra(EXTRA_SCREEN_TEXT).orEmpty().trim().take(8500)
             handler.post {
@@ -3239,6 +3234,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.jarvis.nativeassistant.ACTION_STOP"
         const val ACTION_START_RECORDING = "com.jarvis.nativeassistant.ACTION_START_RECORDING"
         const val ACTION_STOP_RECORDING = "com.jarvis.nativeassistant.ACTION_STOP_RECORDING"
+        const val ACTION_EMERGENCY_WHATSAPP_RESULT = "com.jarvis.nativeassistant.ACTION_EMERGENCY_WHATSAPP_RESULT"
+        const val EXTRA_EMERGENCY_SUCCESS = "emergency_success"
+        const val EXTRA_EMERGENCY_SENT = "emergency_sent"
+        const val EXTRA_EMERGENCY_TOTAL = "emergency_total"
+        const val EXTRA_EMERGENCY_DETAIL = "emergency_detail"
         const val ACTION_SCREEN_CONTEXT = "com.jarvis.nativeassistant.ACTION_SCREEN_CONTEXT"
         const val EXTRA_SCREEN_TEXT = "screen_text"
         const val ACTION_SCREEN_IMAGE_RESULT = "com.jarvis.nativeassistant.ACTION_SCREEN_IMAGE_RESULT"
