@@ -120,6 +120,11 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
                 details.sender
             ) ?: return
 
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putString("latest_notification_announcement", phrase)
+                .putLong("latest_notification_at", System.currentTimeMillis())
+                .apply()
+
             handler.post {
                 // Keep a short queue of genuinely new events only. The queue is never
                 // populated from active notifications or historic MessagingStyle items.
