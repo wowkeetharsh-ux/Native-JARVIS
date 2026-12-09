@@ -157,15 +157,15 @@ class VoiceCodeRecordingActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             AlertDialog.Builder(this)
-                .setTitle("Allow background location for Emergency SOS")
-                .setMessage("JARVIS Voice Core background में चलता है। Emergency code के समय GPS लेने के लिए Android App permissions में Location को 'Allow all the time' चुनें।")
+                .setTitle("Allow background location for WhatsApp Emergency")
+                .setMessage("JARVIS Voice Core background में चलता है। WhatsApp Emergency alert में location लेने के लिए Android App permissions में Location को 'Allow all the time' चुनें।")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("OPEN APP SETTINGS") { _, _ ->
                     startActivity(android.content.Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 }.show()
             return
         }
-        Toast.makeText(this, "Emergency permissions तैयार हैं। अब code save करें।", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Background location तैयार है। अब WhatsApp emergency code save करें।", Toast.LENGTH_LONG).show()
     }
 
     private fun chooseEmergencyContacts() {
@@ -229,7 +229,7 @@ class VoiceCodeRecordingActivity : Activity() {
                 val ready = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (ready) requestEmergencyPermissions()
-                else Toast.makeText(this, "Emergency WhatsApp के लिए Location permission जरूरी है।", Toast.LENGTH_LONG).show()
+                else Toast.makeText(this, "WhatsApp emergency alert के लिए Background Location permission जरूरी है।", Toast.LENGTH_LONG).show()
             }
         }
     }
