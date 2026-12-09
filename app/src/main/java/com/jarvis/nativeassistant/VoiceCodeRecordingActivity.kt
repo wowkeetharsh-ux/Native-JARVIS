@@ -35,13 +35,14 @@ class VoiceCodeRecordingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val recordingsOnly = intent.getBooleanExtra("show_recordings", false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 16, 16, 20)
             setBackgroundColor(0xff07101f.toInt())
         }
         root.addView(TextView(this).apply {
-            text = "J.A.R.V.I.S • VOICE CODES & RECORDINGS"
+            text = if (recordingsOnly) "J.A.R.V.I.S • RECORDINGS" else "J.A.R.V.I.S • VOICE CODES"
             textSize = 19f
             setTextColor(0xffe8f3ff.toInt())
         })
@@ -51,6 +52,7 @@ class VoiceCodeRecordingActivity : Activity() {
             setTextColor(0xffa9bbd2.toInt())
             setPadding(0, 8, 0, 12)
         })
+        if (!recordingsOnly) {
         root.addView(TextView(this).apply { text = "ADD A NEW VOICE CODE  +"; setTextColor(0xff63d7ee.toInt()) })
         code = field("Code (2–8 digits)", true)
         label = field("Command name, e.g. Call Home", false)
@@ -162,14 +164,10 @@ class VoiceCodeRecordingActivity : Activity() {
         })
         codeList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(codeList)
-        root.addView(TextView(this).apply {
-            text = "MUSIC LIBRARY • PLAYLISTS & DOWNLOADED SONGS"
-            setTextColor(0xff63d7ee.toInt()); setPadding(0, 18, 0, 6)
-        })
-        root.addView(Button(this).apply {
-            text = "OPEN MUSIC LIBRARY"
-            setOnClickListener { startActivity(android.content.Intent(this@VoiceCodeRecordingActivity, MusicLibraryActivity::class.java)) }
-        })
+        }
+        val focusAction = intent.getIntExtra("focus_action", -1)
+        if (focusAction in 0..5) action.setSelection(focusAction)
+        if (recordingsOnly) {
         root.addView(Button(this).apply {
             text = "STOP ACTIVE RECORDING"
             setOnClickListener {
@@ -187,9 +185,10 @@ class VoiceCodeRecordingActivity : Activity() {
         root.addView(recordingsContainer)
         root.addView(Button(this).apply { text = "STOP PLAYBACK"; setOnClickListener { stopPlayer() } })
         root.addView(Button(this).apply { text = "BACK"; setOnClickListener { finish() } })
+        }
+        JarvisUi.styleTree(root)
         setContentView(ScrollView(this).apply { addView(root) })
-        refreshCodes()
-        refreshRecordings()
+        if (recordingsOnly) refreshRecordings() else refreshCodes()
     }
 
     private fun requestEmergencyPermissions() {
