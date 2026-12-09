@@ -797,7 +797,7 @@ class MainActivity : Activity() {
         }
         box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 8))
         box.addView(text(
-            "SCREEN READER: Accessibility ON करने के बाद floating JARVIS “J” button दिखेगा। उसे double-tap करें; स्क्रीन हिंदी में समझाई जाएगी। “इस question का जवाब क्या दूँ?” बोलने पर answer draft मिलेगा।",
+            "SCREEN READER: Accessibility ON करने के बाद floating JARVIS “J” button दिखेगा। उसे double-tap करें; स्क्रीन का visible text आपके configured JARVIS AI backend को भेजकर हिंदी में समझाया जाएगा। Password/typed input नहीं लिया जाएगा; answer केवल draft होगा।",
             11f, Color.rgb(205, 172, 122), false
         ), marginParams(bottom = 10))
         refreshPermissionCenterStatus()

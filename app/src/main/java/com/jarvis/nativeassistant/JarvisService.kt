@@ -1308,7 +1308,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun requestAssistantBackend(userText: String, alarmContextOverride: String = ""): Boolean {
+    private fun requestAssistantBackend(
+        userText: String,
+        alarmContextOverride: String = "",
+        allowActions: Boolean = true
+    ): Boolean {
         val endpoint = JarvisAiSettings.endpoint(this)
         if (endpoint.isBlank()) return false
         speakThen("जी बॉस, समझ गया।")
@@ -1362,7 +1366,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     } else ""
                 )
                 handler.post {
-                    if (!stopped) handleAssistantBackendResponse(userText, response)
+                    if (!stopped) handleAssistantBackendResponse(userText, response, allowActions)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "AI backend request failed", e)
@@ -1392,13 +1396,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return true
     }
 
-    private fun handleAssistantBackendResponse(userText: String, result: JSONObject) {
+    private fun handleAssistantBackendResponse(userText: String, result: JSONObject, allowActions: Boolean = true) {
         val intent = result.optString("intent", "chat")
         val action = result.optString("action", "none")
         val target = result.optString("target", "")
         val parameters = result.optJSONObject("parameters") ?: JSONObject()
         val generatedReply = result.optString("reply", "").trim()
-        val reply = if (intent == "action" && action != "none") {
+        val reply = if (allowActions && intent == "action" && action != "none") {
             executeAssistantAction(action, target, parameters)
                 ?: "मैं इस device action को सुरक्षित रूप से पूरा नहीं कर पाया।"
         } else {
@@ -1941,7 +1945,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 savedScreenText.take(6500) + "\n\nUser asks: " + text +
                 "\nExplain the question in simple Hindi and draft a suitable answer the user can review. " +
                 "Do not submit, send, click, or make up personal facts; use clear placeholders where needed."
-            if (requestAssistantBackend(screenPrompt)) return
+            if (requestAssistantBackend(screenPrompt, allowActions = false)) return
         }
         if (handleVoiceCodeConfirmation(text, query)) return
         val featurePrefs = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
@@ -2909,7 +2913,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             "बताएँ कि स्क्रीन किस चीज़ के बारे में है और उपयोगकर्ता से कौन-सा सवाल या action माँगा जा रहा है। " +
                             "अंत में पूछें कि उपयोगकर्ता आगे क्या करना चाहते हैं। कोई button न दबाएँ, form submit न करें और कोई message न भेजें।\n\n" +
                             "SCREEN TEXT:\n" + screenText
-                        if (!requestAssistantBackend(prompt)) {
+                        if (!requestAssistantBackend(prompt, allowActions = false)) {
                             speakThen("Screen का text पढ़ लिया है, लेकिन AI backend connected नहीं है। Settings में AI connection चालू करें।") {
                                 restartWakeWordEngine(500)
                             }
