@@ -9,6 +9,9 @@ import android.app.Service
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -20,6 +23,7 @@ import android.provider.AlarmClock
 import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.telephony.PhoneNumberUtils
+import android.telephony.SmsManager
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -71,6 +75,9 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     @Volatile private var listeningPulseActive = false
     private var listeningToneGenerator: ToneGenerator? = null
     private var voiceRecorder: JarvisVoiceRecorder? = null
+    private var pendingEmergencyRecipients: List<String> = emptyList()
+    private var emergencySosInProgress = false
+    private val emergencyLocationTimeout = Runnable { completeEmergencySos(lastKnownEmergencyLocation()) }
     private val focusMonitorTask = object : Runnable {
         override fun run() {
             if (stopped) return
@@ -1007,6 +1014,137 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
         }
         return true
+    }
+
+    private fun launchEmergencySos(macro: VoiceCommandCodeManager.VoiceMacro) {
+        if (!EmergencySos.hasRequiredPermissions(this)) {
+            speakThen("Emergency SOS तैयार नहीं है। Voice Codes में SMS और Location permissions Allow करें।") {
+                restartWakeWordEngine(500)
+            }
+            return
+        }
+        val recipients = EmergencySos.recipients(macro.target)
+        if (recipients.isEmpty()) {
+            speakThen("Emergency contacts save नहीं हैं। Voice Codes में contacts चुनकर code दोबारा save करें।") {
+                restartWakeWordEngine(500)
+            }
+            return
+        }
+        if (emergencySosInProgress) {
+            speakThen("Emergency alert पहले से भेजी जा रही है।") { restartWakeWordEngine(500) }
+            return
+        }
+        val prefs = getSharedPreferences("jarvis_emergency_sos", MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val lastTrigger = prefs.getLong("last_trigger_at", 0L)
+        if (now - lastTrigger in 0L..30_000L) {
+            speakThen("Emergency alert अभी हाल में trigger हुई थी। Duplicate SMS रोक दिया है।") {
+                restartWakeWordEngine(500)
+            }
+            return
+        }
+        prefs.edit().putLong("last_trigger_at", now).apply()
+        pendingEmergencyRecipients = recipients
+        emergencySosInProgress = true
+        val manager = getSystemService(LocationManager::class.java)
+        val provider = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .firstOrNull { name -> runCatching { manager.isProviderEnabled(name) }.getOrDefault(false) }
+        if (provider == null) {
+            completeEmergencySos(lastKnownEmergencyLocation())
+            return
+        }
+        handler.removeCallbacks(emergencyLocationTimeout)
+        handler.postDelayed(emergencyLocationTimeout, 12_000L)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                manager.getCurrentLocation(
+                    provider,
+                    null,
+                    java.util.concurrent.Executor { command -> handler.post { command.run() } }
+                ) { location ->
+                    if (location != null) handler.post { completeEmergencySos(location) }
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestSingleUpdate(provider, object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        completeEmergencySos(location)
+                    }
+                    @Deprecated("Deprecated by Android")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+                    override fun onProviderEnabled(provider: String) = Unit
+                    override fun onProviderDisabled(provider: String) = Unit
+                }, Looper.getMainLooper())
+            }
+            speakThen("Emergency alert भेज रहा हूँ। Current location pin तैयार कर रहा हूँ।")
+        } catch (error: SecurityException) {
+            Log.e(TAG, "Emergency location permission changed", error)
+            completeEmergencySos(lastKnownEmergencyLocation())
+        } catch (error: Exception) {
+            Log.e(TAG, "Emergency location request failed", error)
+            completeEmergencySos(lastKnownEmergencyLocation())
+        }
+    }
+
+    private fun lastKnownEmergencyLocation(): Location? {
+        val manager = getSystemService(LocationManager::class.java)
+        return listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun emergencySmsManager(): SmsManager? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(SmsManager::class.java)
+        } else {
+            SmsManager.getDefault()
+        }
+    }.getOrNull()
+
+    private fun completeEmergencySos(location: Location?) {
+        if (!emergencySosInProgress) return
+        emergencySosInProgress = false
+        handler.removeCallbacks(emergencyLocationTimeout)
+        val recipients = pendingEmergencyRecipients
+        pendingEmergencyRecipients = emptyList()
+        val message = if (location == null) {
+            "Emergency! I need your help. GPS location is unavailable. Please call me immediately."
+        } else {
+            val coordinate = String.format(Locale.US, "%.6f,%.6f", location.latitude, location.longitude)
+            val age = (System.currentTimeMillis() - location.time).coerceAtLeast(0L)
+            val stamp = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.US).format(Date(location.time))
+            val locationLabel = if (age <= 5 * 60 * 1000L) "My current location" else "My last known location (updated " + stamp + ")"
+            "Emergency! I need your help. " + locationLabel +
+                ": https://maps.google.com/?q=" + coordinate
+        }
+        val sms = emergencySmsManager()
+        var accepted = 0
+        var failed = 0
+        if (sms == null) {
+            failed = recipients.size
+        } else {
+            recipients.forEach { number ->
+                try {
+                    sms.sendTextMessage(number, null, message, null, null)
+                    accepted++
+                } catch (error: Exception) {
+                    failed++
+                    Log.e(TAG, "SOS SMS request failed for saved recipient", error)
+                }
+            }
+        }
+        val summary = when {
+            accepted == recipients.size -> "Android ने " + accepted +
+                " contact(s) के लिए SOS SMS request स्वीकार की। " +
+                (if (location == null) "GPS fix उपलब्ध नहीं थी।" else "Map pin शामिल है।") +
+                " SMS delivery mobile network पर निर्भर है।"
+            accepted > 0 -> "SOS SMS " + accepted + " contact(s) के लिए queue हुई; " + failed +
+                " पर error आया। SMS delivery network पर निर्भर है।"
+            else -> "SOS SMS request असफल हुई। SMS permission, SIM और mobile network जाँचें।"
+        }
+        sendStatus("स्थिति: Emergency SOS result", summary)
+        speakThen(summary) { restartWakeWordEngine(650) }
     }
 
     private fun startVoiceRecording() {
@@ -2142,6 +2280,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     ) { restartWakeWordEngine(450) }
                 }
                 "start_recording" -> startVoiceRecording()
+                "emergency_sos" -> launchEmergencySos(macro)
                 "open_app" -> {
                     val launch = packageManager.getLaunchIntentForPackage(macro.target.trim())
                     if (launch != null) {
@@ -2923,6 +3062,32 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
             return START_STICKY
         }
+        if (intent?.action == ACTION_SCREEN_IMAGE_RESULT) {
+            val analysis = intent.getStringExtra(EXTRA_SCREEN_ANALYSIS).orEmpty().trim()
+            handler.post {
+                if (!stopped) {
+                    handler.removeCallbacks(restartTask)
+                    finishCommandRecognizer()
+                    releasePocketRecognizer()
+                    handlingWakeWord.set(true)
+                    if (analysis.isBlank()) {
+                        speakThen("Screen का visual result खाली आया। दोबारा कोशिश करें।") { restartWakeWordEngine(500) }
+                    } else if (analysis.startsWith("SCREEN_READ_ERROR:")) {
+                        val message = analysis.removePrefix("SCREEN_READ_ERROR:").trim()
+                        sendStatus("स्थिति: Screen reading में समस्या", message)
+                        speakThen(message) { restartWakeWordEngine(600) }
+                    } else {
+                        getSharedPreferences("jarvis_screen_context", MODE_PRIVATE).edit()
+                            .putString("last_screen_text", analysis)
+                            .putLong("saved_at", System.currentTimeMillis())
+                            .apply()
+                        sendStatus("स्थिति: JARVIS ने screen पढ़ ली", analysis)
+                        speakThen(analysis.take(2400)) { restartWakeWordEngine(700) }
+                    }
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopSelf()
             return START_NOT_STICKY
@@ -3054,6 +3219,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP_RECORDING = "com.jarvis.nativeassistant.ACTION_STOP_RECORDING"
         const val ACTION_SCREEN_CONTEXT = "com.jarvis.nativeassistant.ACTION_SCREEN_CONTEXT"
         const val EXTRA_SCREEN_TEXT = "screen_text"
+        const val ACTION_SCREEN_IMAGE_RESULT = "com.jarvis.nativeassistant.ACTION_SCREEN_IMAGE_RESULT"
+        const val EXTRA_SCREEN_ANALYSIS = "screen_analysis"
         const val ACTION_QUICK_COMMAND = "com.jarvis.nativeassistant.ACTION_QUICK_COMMAND"
         const val ACTION_MANUAL_LISTEN = "com.jarvis.nativeassistant.ACTION_MANUAL_LISTEN"
         const val ACTION_ALARM_SESSION = "com.jarvis.nativeassistant.ACTION_ALARM_SESSION"
