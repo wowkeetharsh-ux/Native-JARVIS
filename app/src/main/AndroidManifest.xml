@@ -13,6 +13,7 @@
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
@@ -51,6 +52,7 @@
         android:label="J.A.R.V.I.S"
         android:allowBackup="false"
         android:supportsRtl="true">
+        <activity android:name=".JarvisApkInstallActivity" android:exported="false" />
         <activity android:name=".VoiceCodeRecordingActivity" android:exported="false" />
         <activity android:name=".MusicLibraryActivity" android:exported="false" />
         <activity android:name=".JarvisFeatureCenterActivity" android:exported="false" />
@@ -80,6 +82,11 @@
         <service android:name=".JarvisTaskTimerService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".JarvisMusicPlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
+        <receiver android:name=".JarvisUpdateDownloadReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
         <receiver android:name=".JarvisReminderReceiver" android:enabled="true" android:exported="false" />
         <receiver android:name=".JarvisReminderBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
