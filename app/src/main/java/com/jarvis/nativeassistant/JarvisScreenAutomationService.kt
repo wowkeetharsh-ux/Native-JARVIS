@@ -5,20 +5,29 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.app.KeyguardManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.concurrent.Executor
 
 /**
  * User-enabled accessibility bridge for voice-driven, semantic screen actions.
@@ -33,6 +42,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
     private var downRawY = 0f
     private var downWindowX = 0
     private var downWindowY = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -119,18 +129,131 @@ class JarvisScreenAutomationService : AccessibilityService() {
 
     private fun requestScreenText(): Boolean {
         if (isDeviceLocked()) return false
-        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        val root = activeWindowRoot() ?: return false
         val parts = mutableListOf<String>()
         collectScreenText(root, parts, linkedSetOf(), 0)
         val screenText = parts.joinToString("\n").take(8500)
-        if (screenText.isBlank()) return false
-        return runCatching {
-            startService(
-                Intent(this, JarvisService::class.java)
+        if (screenText.length >= 60) {
+            return runCatching {
+                startService(Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_SCREEN_CONTEXT)
-                    .putExtra(JarvisService.EXTRA_SCREEN_TEXT, screenText)
-            )
-        }.isSuccess
+                    .putExtra(JarvisService.EXTRA_SCREEN_TEXT, screenText))
+            }.isSuccess
+        }
+        return captureScreenForAnalysis(root)
+    }
+
+    private fun activeWindowRoot(): AccessibilityNodeInfo? {
+        runCatching { rootInActiveWindow }.getOrNull()?.let { return it }
+        runCatching { windows.firstOrNull { it.isActive }?.root }.getOrNull()?.let { return it }
+        return runCatching { windows.firstOrNull { it.isFocused }?.root }.getOrNull()
+    }
+
+    private fun collectSensitiveBounds(node: AccessibilityNodeInfo, output: MutableList<Rect>, depth: Int) {
+        if (depth > 32 || !node.isVisibleToUser) return
+        if (node.isPassword || node.isEditable) {
+            val bounds = Rect()
+            node.getBoundsInScreen(bounds)
+            if (!bounds.isEmpty) output.add(bounds)
+        }
+        for (index in 0 until node.childCount) {
+            val child = runCatching { node.getChild(index) }.getOrNull() ?: continue
+            collectSensitiveBounds(child, output, depth + 1)
+        }
+    }
+
+    private fun captureScreenForAnalysis(root: AccessibilityNodeInfo): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            deliverScreenAnalysis("SCREEN_READ_ERROR: इस Android version में visual screenshot fallback उपलब्ध नहीं है।")
+            return true
+        }
+        val redactions = mutableListOf<Rect>()
+        collectSensitiveBounds(root, redactions, 0)
+        val executor = Executor { command -> mainHandler.post { command.run() } }
+        val callback = object : AccessibilityService.TakeScreenshotCallback {
+            override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                val buffer = screenshot.hardwareBuffer
+                val bitmap = try {
+                    Bitmap.wrapHardwareBuffer(buffer, screenshot.colorSpace)
+                        ?.copy(Bitmap.Config.ARGB_8888, true)
+                        ?: throw IllegalStateException("Screenshot bitmap unavailable")
+                } catch (error: Exception) {
+                    deliverScreenAnalysis("SCREEN_READ_ERROR: Screenshot convert नहीं हुई: " + error.message)
+                    return
+                } finally {
+                    buffer.close()
+                }
+                try {
+                    val canvas = Canvas(bitmap)
+                    val redactionPaint = Paint().apply { color = Color.BLACK; style = Paint.Style.FILL }
+                    redactions.forEach { sourceBounds ->
+                        val bounds = Rect(sourceBounds)
+                        if (bounds.intersect(0, 0, bitmap.width, bitmap.height)) {
+                            canvas.drawRect(bounds, redactionPaint)
+                        }
+                    }
+                    val scale = minOf(1f, 1400f / maxOf(bitmap.width, bitmap.height).toFloat())
+                    val scaled = if (scale < 1f) Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * scale).toInt().coerceAtLeast(1),
+                        (bitmap.height * scale).toInt().coerceAtLeast(1),
+                        true
+                    ) else bitmap
+                    val output = ByteArrayOutputStream()
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 78, output)
+                    if (scaled !== bitmap) scaled.recycle()
+                    val jpeg = output.toByteArray()
+                    if (jpeg.isEmpty() || jpeg.size > 3_500_000) {
+                        deliverScreenAnalysis("SCREEN_READ_ERROR: Screenshot image आकार सीमा से बाहर है।")
+                    } else {
+                        analyzeScreenImage(jpeg)
+                    }
+                } catch (error: Exception) {
+                    deliverScreenAnalysis("SCREEN_READ_ERROR: Screenshot processing failed: " + error.message)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+
+            override fun onFailure(errorCode: Int) {
+                deliverScreenAnalysis("SCREEN_READ_ERROR: Android screenshot capture नहीं कर पाया (code " +
+                    errorCode + ")। App ने capture block किया हो सकता है या screen protected हो सकती है।")
+            }
+        }
+        return try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                takeScreenshotOfWindow(root.windowId, executor, callback)
+            } else {
+                takeScreenshot(Display.DEFAULT_DISPLAY, executor, callback)
+            }
+            true
+        } catch (error: Exception) {
+            deliverScreenAnalysis("SCREEN_READ_ERROR: Screenshot fallback शुरू नहीं हुआ: " + error.message)
+            true
+        }
+    }
+
+    private fun analyzeScreenImage(jpeg: ByteArray) {
+        Thread {
+            try {
+                val result = AssistantBackendClient.analyzeScreen(
+                    JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), jpeg
+                )
+                deliverScreenAnalysis(result)
+            } catch (error: Exception) {
+                deliverScreenAnalysis("SCREEN_READ_ERROR: AI visual analysis failed: " + error.message)
+            }
+        }.start()
+    }
+
+    private fun deliverScreenAnalysis(description: String) {
+        runCatching {
+            startService(Intent(this, JarvisService::class.java)
+                .setAction(JarvisService.ACTION_SCREEN_IMAGE_RESULT)
+                .putExtra(JarvisService.EXTRA_SCREEN_ANALYSIS, description.take(7000)))
+        }.onFailure {
+            android.util.Log.e("JarvisScreenReader", "Could not return screen result", it)
+        }
     }
 
     private fun collectScreenText(
