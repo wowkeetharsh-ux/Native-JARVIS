@@ -1713,6 +1713,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleAssistantBackendResponse(userText: String, result: JSONObject, allowActions: Boolean = true) {
+        backendAuthWarningShown = false
         val intent = result.optString("intent", "chat")
         val action = result.optString("action", "none")
         val target = result.optString("target", "")
