@@ -272,18 +272,35 @@ class VoiceCodeRecordingActivity : Activity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val projection = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME,
                 MediaStore.Audio.Media.SIZE, MediaStore.Audio.Media.DATE_MODIFIED)
-            contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection,
-                "\${MediaStore.Audio.Media.RELATIVE_PATH}=?",
-                arrayOf(Environment.DIRECTORY_MUSIC + "/JARVIS Recordings/"),
-                "\${MediaStore.Audio.Media.DATE_MODIFIED} DESC")?.use { cursor ->
+            try {
+                val selection = "${MediaStore.Audio.Media.RELATIVE_PATH}=?"
+                val sortOrder = "${MediaStore.Audio.Media.DATE_MODIFIED} DESC"
+                contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    selection,
+                    arrayOf(Environment.DIRECTORY_MUSIC + "/JARVIS Recordings/"),
+                    sortOrder
+                )?.use { cursor ->
                 val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                 val nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
                 val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                 val dateCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
-                while (cursor.moveToNext()) {
-                    val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol))
-                    entries += Recording(cursor.getString(nameCol), uri, cursor.getLong(sizeCol), cursor.getLong(dateCol))
+                    while (cursor.moveToNext()) {
+                        val uri = ContentUris.withAppendedId(
+                            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cursor.getLong(idCol)
+                        )
+                        entries += Recording(cursor.getString(nameCol), uri, cursor.getLong(sizeCol), cursor.getLong(dateCol))
+                    }
                 }
+            } catch (error: Exception) {
+                android.util.Log.e("VoiceCodeRecording", "MediaStore recording query failed", error)
+                recordingsContainer.addView(TextView(this).apply {
+                    text = "Recording Library नहीं खुल पाई: ${error.message ?: "MediaStore error"}"
+                    textSize = 12f
+                    setTextColor(0xffffb4a9.toInt())
+                })
+                return
             }
         } else {
             val dir = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "JARVIS Recordings")
