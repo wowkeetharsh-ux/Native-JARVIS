@@ -44,16 +44,39 @@ class JarvisFeatureCenterActivity : Activity() {
         }
         scroll.addView(root)
         setContentView(scroll)
-        root.addView(label("J.A.R.V.I.S • FEATURE CENTER", 22f, 0xffe8f3ff.toInt(), true))
+        val requestedSection = intent.getStringExtra("feature_section").orEmpty()
+        val screenTitle = when (requestedSection) {
+            "memory" -> "MEMORY"
+            "personality" -> "VOICE PERSONALITY"
+            "expenses" -> "EXPENSES"
+            "documents" -> "DOCUMENTS"
+            "screen" -> "SCREEN UNDERSTANDING"
+            "focus" -> "FOCUS MODE"
+            "plugins" -> "PLUGINS & ACCOUNTS"
+            else -> "FEATURE CENTER"
+        }
+        root.addView(label("J.A.R.V.I.S • $screenTitle", 22f, 0xffe8f3ff.toInt(), true))
         root.addView(label("हर module अलग है। जिस feature की जरूरत हो, उसे ON रखें।", 13f, 0xff91a9c4.toInt()))
-        button("← BACK TO JARVIS SETTINGS") { finish() }
-        memorySection()
-        personalitySection()
-        expenseSection()
-        documentSection()
-        screenSection()
-        focusSection()
-        pluginSection()
+        button("← BACK") { finish() }
+        when (requestedSection) {
+            "memory" -> memorySection()
+            "personality" -> personalitySection()
+            "expenses" -> expenseSection()
+            "documents" -> documentSection()
+            "screen" -> screenSection()
+            "focus" -> focusSection()
+            "plugins" -> pluginSection()
+            else -> {
+                memorySection()
+                personalitySection()
+                expenseSection()
+                documentSection()
+                screenSection()
+                focusSection()
+                pluginSection()
+            }
+        }
+        JarvisUi.styleTree(root)
     }
 
     private fun section(title: String, description: String, build: (LinearLayout) -> Unit) {
