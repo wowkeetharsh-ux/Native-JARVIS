@@ -31,7 +31,7 @@ import java.util.concurrent.Executor
 
 /**
  * User-enabled accessibility bridge for voice-driven, semantic screen actions.
- * It only acts on the currently visible UI tree and never captures or stores screenshots.
+ * It reads the active UI tree and may process a temporary redacted in-memory screenshot; screenshots are never saved to disk.
  */
 class JarvisScreenAutomationService : AccessibilityService() {
     private var overlayManager: WindowManager? = null
@@ -128,17 +128,25 @@ class JarvisScreenAutomationService : AccessibilityService() {
     }
 
     private fun requestScreenText(): Boolean {
-        if (isDeviceLocked()) return false
-        val root = activeWindowRoot() ?: return false
+        if (isDeviceLocked()) {
+            deliverScreenAnalysis("SCREEN_READ_ERROR: पहले phone unlock करें, फिर screen पढ़ें।")
+            return true
+        }
+        val root = activeWindowRoot() ?: run {
+            deliverScreenAnalysis("SCREEN_READ_ERROR: Active app का accessibility window नहीं मिला। Target app सामने रखें और JARVIS Screen Control ON करें।")
+            return true
+        }
         val parts = mutableListOf<String>()
         collectScreenText(root, parts, linkedSetOf(), 0)
         val screenText = parts.joinToString("\n").take(8500)
         if (screenText.length >= 60) {
-            return runCatching {
+            val sent = runCatching {
                 startService(Intent(this, JarvisService::class.java)
                     .setAction(JarvisService.ACTION_SCREEN_CONTEXT)
                     .putExtra(JarvisService.EXTRA_SCREEN_TEXT, screenText))
             }.isSuccess
+            if (!sent) deliverScreenAnalysis("SCREEN_READ_ERROR: JARVIS service को screen text नहीं भेजा जा सका।")
+            return sent
         }
         return captureScreenForAnalysis(root)
     }
