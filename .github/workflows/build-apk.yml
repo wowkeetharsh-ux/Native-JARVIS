@@ -80,12 +80,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.22.2.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.22.2-source/ HEAD -o release/package/Native-JARVIS-2.22.2-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.22.3.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.22.3-source/ HEAD -o release/package/Native-JARVIS-2.22.3-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.22.2 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.22.2.apk को Android device में install करें.
+          J.A.R.V.I.S 2.22.3 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.22.3.apk को Android device में install करें.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
           4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
@@ -111,36 +111,38 @@ jobs:
           24. Feature Center > Plugins में Plugins, YouTube और Spotify ON करें. Music commands active Android media session को background में control करते हैं; Spotify song search/play के लिए Spotify OAuth और backend setup जरूरी है. YouTube पर search के बाद app में video चुनें; background playback YouTube app/account की अपनी limits पर निर्भर है.
           25. Live Screen Control ON करें, फिर Android Settings > Accessibility > JARVIS Screen Control को manually ON करें. Floating J button दिखाई देगा; double-tap करने पर visible screen text पढ़कर configured JARVIS AI backend को भेजेगा और हिंदी में समझाएगा. Password और editable input fields का typed content शामिल नहीं होगा.
           26. “इस question का जवाब क्या दूँ?” या “इसका जवाब क्या लिखूँ?” बोलने पर हाल की screen के आधार पर केवल answer draft मिलेगा. JARVIS इसे अपने-आप submit/send या कोई screen action execute नहीं करेगा.
+          27. Emergency WhatsApp code के लिए Voice Codes में 1–5 trusted contacts चुनें, location permissions Allow करें, फिर Android Settings > Accessibility > JARVIS Screen Control ON करें. JARVIS installed WhatsApp या WhatsApp Business को पहचानकर chat में message और current location prefill करेगा और Send दबाएगा.
+          28. Emergency auto-send के समय phone unlocked रहना चाहिए. JARVIS success तभी बोलेगा जब WhatsApp में outgoing message दिखे और composer खाली हो. दोनों WhatsApp apps install हों तो हाल में इस्तेमाल किया गया app चुना जाएगा. कोई WhatsApp Cloud API या Meta token जरूरी नहीं है.
           सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.22.2-Final.zip JARVIS-2.22.2.apk Native-JARVIS-2.22.2-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.22.3-Final.zip JARVIS-2.22.3.apk Native-JARVIS-2.22.3-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.22.2-APK
-          path: release/package/JARVIS-2.22.2.apk
+          name: JARVIS-2.22.3-APK
+          path: release/package/JARVIS-2.22.3.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.22.2-Source
-          path: release/package/Native-JARVIS-2.22.2-source.zip
+          name: JARVIS-2.22.3-Source
+          path: release/package/Native-JARVIS-2.22.3-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.22.2-Final-ZIP
-          path: release/JARVIS-2.22.2-Final.zip
+          name: JARVIS-2.22.3-Final-ZIP
+          path: release/JARVIS-2.22.3-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.22.2
-          name: J.A.R.V.I.S 2.22.2 — Personal Intelligence Feature Pack
+          tag_name: JARVIS-v2.22.3
+          name: J.A.R.V.I.S 2.22.3 — Personal Intelligence Feature Pack
           body: |
             Seven optional modules in Settings > Feature Center:
             1. Long-term local memory with edit/delete, sensitive-memory confirmation and Hindi/English voice commands.
@@ -152,12 +154,13 @@ jobs:
             7. UsageStats-based focus limits with personality-aware nudges, snooze and a configurable hourly nudge cap.
             8. Plugin Center: YouTube and Spotify voice controls; play/pause/next/previous through Android media sessions. Spotify track search/play still requires a connected account and backend credentials.
             9. Live Screen Control: user-enabled Android Accessibility service reads visible UI labels and supports voice click, scroll, back/home and focused-field text entry. Sensitive clicks require confirmation; secret OTP/password/PIN typing is blocked.
+            10. Emergency WhatsApp voice codes use the locally installed WhatsApp or WhatsApp Business app. The Accessibility service opens a prefilled emergency chat, presses Send, and verifies the outgoing message. No WhatsApp Cloud API, Meta token, or approved template is needed. Phone must be unlocked; Android Accessibility permission remains user-controlled.
             Also includes configurable voice recording code (default 112). With microphone permission already granted, the voice code starts recording directly without an extra spoken confirmation. Recording stays visible with Android mic indicator and ongoing notification; SAVE & STOP finalizes the current segment early, otherwise files rotate every five minutes.
             New Plugin Center controls YouTube and Spotify playback/search; Android media-session commands can control a playing app in the background. User-enabled Accessibility Service supports semantic screen click, scroll, focused-field text entry and visible-label reading. Sensitive clicks require voice confirmation; OTP/password/PIN typing is blocked. Android Accessibility consent is always user-controlled.
             New floating JARVIS accessibility bubble can be dragged and double-tapped to read visible screen text and explain it in Hindi using the configured AI backend. Screen question follow-ups produce reply-only drafts; they do not execute actions, click, submit or send. Password and editable input contents are excluded.
             Recording is never hidden. Android microphone indicators and recording notifications remain visible. Screen text analysis and document uploads are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
-            release/package/JARVIS-2.22.2.apk
-            release/JARVIS-2.22.2-Final.zip
+            release/package/JARVIS-2.22.3.apk
+            release/JARVIS-2.22.3-Final.zip
           fail_on_unmatched_files: true
           overwrite_files: true
