@@ -277,8 +277,21 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> flags.edit().putBoolean(prefKey, checked).apply() }
         }
         tile.addView(toggle)
-        tile.addView(actionButton("OPEN", false) { openFeatureSection(section) }, marginParams(top = 3))
+        tile.addView(actionButton("OPEN", false) { openToolSection(section) }, marginParams(top = 3))
         return tile
+    }
+
+    private fun openToolSection(section: String) {
+        if (section == "memory") {
+            openSubScreen("MEMORY", "AI memory behaviour और long-term memory।") { content ->
+                content.addView(aiMemoryCard(), marginParams(bottom = 12))
+                content.addView(actionButton("OPEN LONG-TERM MEMORY", false) {
+                    openFeatureSection("memory")
+                })
+            }
+        } else {
+            openFeatureSection(section)
+        }
     }
 
     private fun openFeatureSection(section: String) {
