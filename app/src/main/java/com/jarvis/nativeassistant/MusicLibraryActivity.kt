@@ -87,6 +87,7 @@ class MusicLibraryActivity : Activity() {
             setOnClickListener { JarvisMusicPlaybackService.control(this@MusicLibraryActivity, JarvisMusicPlaybackService.ACTION_STOP) }
         })
         root.addView(Button(this).apply { text = "BACK"; setOnClickListener { finish() } })
+        JarvisUi.styleTree(root)
         setContentView(ScrollView(this).apply { addView(root) })
         refresh()
     }
