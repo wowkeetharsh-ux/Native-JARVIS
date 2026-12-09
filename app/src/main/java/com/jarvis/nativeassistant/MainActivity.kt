@@ -460,7 +460,7 @@ class MainActivity : Activity() {
             ).show()
         }, marginParams(top = 9))
         box.addView(text(
-            "Recording के दौरान PocketSphinx mic छोड़ देगा। हर 5 मिनट में audio file Music/JARVIS Recordings में सेव होगी। Android का mic indicator और ongoing notification चालू रहेंगे। Recording रोकने के लिए notification में Stop recording दबाएँ।",
+            "112 की audio सीधे phone storage में Files / File Manager → Internal storage → Music → JARVIS Recordings में सेव होती है। हर 5 मिनट में अलग M4A file दिखाई देगी; current segment को तुरंत दिखाने के लिए SAVE & STOP दबाएँ। Android mic indicator और ongoing notification चालू रहेंगे।",
             11f, Color.rgb(205, 172, 122), false
         ), marginParams(top = 10))
         box.addView(actionButton("MANAGE EXTRA VOICE CODES  +", true) {
@@ -797,7 +797,7 @@ class MainActivity : Activity() {
         }
         box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 8))
         box.addView(text(
-            "SCREEN READER: Accessibility ON करने के बाद floating JARVIS “J” button दिखेगा। उसे double-tap करें; स्क्रीन का visible text आपके configured JARVIS AI backend को भेजकर हिंदी में समझाया जाएगा। Password/typed input नहीं लिया जाएगा; answer केवल draft होगा।",
+            "SCREEN READER: Accessibility ON करके floating JARVIS “J” button double-tap करें। पहले accessible text पढ़ेगा; text कम हो तो Android screenshot से visual analysis होगा। Editable/password fields black out होंगे; screenshot phone में save नहीं होगा, configured AI backend को भेजा जाएगा।",
             11f, Color.rgb(205, 172, 122), false
         ), marginParams(bottom = 10))
         refreshPermissionCenterStatus()
