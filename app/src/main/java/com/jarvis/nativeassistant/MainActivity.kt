@@ -1170,27 +1170,32 @@ class MainActivity : Activity() {
         box.addView(actionButton("TEST AI CONNECTION", false) {
             val enteredEndpoint = endpoint.text?.toString().orEmpty().trim()
             val enteredToken = token.text?.toString().orEmpty().trim()
-            val tokenToTest = enteredToken.ifBlank { JarvisAiSettings.token(this@MainActivity) }
 
             if (enteredEndpoint.isBlank() || !enteredEndpoint.startsWith("https://", ignoreCase = true)) {
                 Toast.makeText(this@MainActivity, "Backend HTTPS URL जाँचें।", Toast.LENGTH_LONG).show()
-            } else if (tokenToTest.isBlank()) {
+            } else if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
                 Toast.makeText(this@MainActivity, "पहले Render का JARVIS_CLIENT_TOKEN डालकर SAVE करें।", Toast.LENGTH_LONG).show()
             } else {
-                if (enteredToken.isNotBlank()) {
-                    if (!JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
-                        Toast.makeText(this@MainActivity, "Token save नहीं हो पाया। दोबारा कोशिश करें।", Toast.LENGTH_LONG).show()
-                        return@actionButton
-                    }
-                    token.text?.clear()
+                // Persist the URL even when the token field is blank. The voice/accessibility
+                // service reads only saved settings; testing an unsaved URL can falsely pass here.
+                if (!JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
+                    Toast.makeText(this@MainActivity, "AI settings save नहीं हुईं। HTTPS URL और token जाँचें।", Toast.LENGTH_LONG).show()
+                    return@actionButton
+                }
+                token.text?.clear()
+                val savedEndpoint = JarvisAiSettings.endpoint(this@MainActivity)
+                val savedToken = JarvisAiSettings.token(this@MainActivity)
+                if (savedToken.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Saved backend token उपलब्ध नहीं है।", Toast.LENGTH_LONG).show()
+                    return@actionButton
                 }
                 refreshSavedState()
                 stateLabel.text = "Connecting to JARVIS Gemini backend…"
                 Thread({
                     try {
                         AssistantBackendClient.ask(
-                            enteredEndpoint,
-                            tokenToTest,
+                            savedEndpoint,
+                            savedToken,
                             "Reply with only: JARVIS AI connected successfully.",
                             JSONArray()
                         )
