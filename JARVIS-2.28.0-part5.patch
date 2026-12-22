@@ -207,7 +207,7 @@ index f0b6185..77fe996 100644
          scroll.addView(body)
          return scroll
      }
-@@ -1363,7 +1368,7 @@ class MainActivity : Activity() {
+@@ -1363,6 +1368,35 @@ class MainActivity : Activity() {
              "एक ही contact साफ़ match हुआ तो दोबारा confirmation नहीं माँगेगा। एक से अधिक matching contact हुए तो नाम स्पष्ट करवाएगा। Emergency numbers पर call नहीं करेगा।",
              11f, Color.rgb(158, 177, 200), false
          ), marginParams(top = 6, bottom = 10))
@@ -240,4 +240,15 @@ index f0b6185..77fe996 100644
 +        box.addView(actionButton("OPEN SCREEN CONTROL ACCESSIBILITY", false) {
 +            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
 +        }, marginParams(bottom = 8))
-+
+         box.addView(actionButton("GRANT CONTACTS + PHONE PERMISSION", false) {
+             requestPhonePermissions()
+         }, margins(bottom = 7))
+@@ -1426,7 +1460,7 @@ class MainActivity : Activity() {
+ 
+         val endpoint = EditText(this).apply {
+             setSingleLine(true)
+-            hint = "https://jarvis-ai-backend-us.onrender.com"
++            hint = "अपना HTTPS backend URL यहाँ paste करें"
+             setText(JarvisAiSettings.endpoint(this@MainActivity))
+             setTextColor(Color.WHITE)
+             setHintTextColor(Color.rgb(110, 132, 158))
