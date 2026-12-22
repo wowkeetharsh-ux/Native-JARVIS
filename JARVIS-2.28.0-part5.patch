@@ -207,10 +207,37 @@ index f0b6185..77fe996 100644
          scroll.addView(body)
          return scroll
      }
-
-diff --git a/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt b/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt
-index f0b6185..77fe996 100644
---- a/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt
-+++ b/app/src/main/java/com/jarvis/nativeassistant/MainActivity.kt
 @@ -1363,7 +1368,7 @@ class MainActivity : Activity() {
- 
+             "एक ही contact साफ़ match हुआ तो दोबारा confirmation नहीं माँगेगा। एक से अधिक matching contact हुए तो नाम स्पष्ट करवाएगा। Emergency numbers पर call नहीं करेगा।",
+             11f, Color.rgb(158, 177, 200), false
+         ), marginParams(top = 6, bottom = 10))
++
++        val directWhatsApp = CheckBox(this).apply {
++            text = "स्पष्ट command पर WhatsApp message सीधे भेजें"
++            textSize = 13f
++            setTextColor(Color.WHITE)
++            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
++            isChecked = prefs.getBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false)
++            setOnCheckedChangeListener { buttonView, checked ->
++                if (!checked) {
++                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false).apply()
++                } else if (!JarvisScreenAutomationService.isAccessibilityEnabled(this@MainActivity)) {
++                    buttonView.isChecked = false
++                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false).apply()
++                    Toast.makeText(this@MainActivity,
++                        "पहले Android Settings में JARVIS Screen Control ON करें।", Toast.LENGTH_LONG).show()
++                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
++                } else {
++                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, true).apply()
++                }
++            }
++        }
++        box.addView(directWhatsApp, marginParams(top = 7))
++        box.addView(text(
++            "ON करने के बाद स्पष्ट ‘WhatsApp message भेजो’ command, बोला हुआ पूरा number और message मिलने पर ही unlocked phone में auto-send होगा। OTP, PIN, password और CVV auto-send नहीं होंगे।",
++            11f, Color.rgb(158, 177, 200), false
++        ), marginParams(top = 4, bottom = 8))
++        box.addView(actionButton("OPEN SCREEN CONTROL ACCESSIBILITY", false) {
++            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
++        }, marginParams(bottom = 8))
++
