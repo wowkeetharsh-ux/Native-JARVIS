@@ -605,7 +605,7 @@ class MainActivity : Activity() {
         }
         val tapRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
         tapRow.addView(tapLabel, LinearLayout.LayoutParams(dp(164), dp(38)))
-        body.addView(tapRow, margins(bottom = 11))
+        body.addView(tapRow, marginParams(bottom = 11))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
