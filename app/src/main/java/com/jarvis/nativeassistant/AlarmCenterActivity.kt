@@ -585,13 +585,13 @@ class AlarmCenterActivity : Activity() {
     }
 
     private fun showSavedResult() {
-        refreshSavedList()
         if (JarvisAlarmScheduler.canScheduleExact(this)) {
             Toast.makeText(this, "Alarm सेव और schedule हो गया।", Toast.LENGTH_LONG).show()
         } else {
-            Toast.makeText(this, "Alarm सेव है, लेकिन exact-time permission अभी Allow नहीं है।", Toast.LENGTH_LONG).show()
-            requestExactAlarmAccess()
+            Toast.makeText(this, "Alarm सेव है, लेकिन exact-time permission Allow करें।", Toast.LENGTH_LONG).show()
         }
+        showSavedScreen()
+        if (!JarvisAlarmScheduler.canScheduleExact(this)) requestExactAlarmAccess()
     }
 
     private fun requestExactAlarmAccess() {
@@ -660,10 +660,12 @@ class AlarmCenterActivity : Activity() {
         if (bytes >= 1024 * 1024) String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
         else (bytes / 1024).toString() + " KB"
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
     override fun onResume() {
         super.onResume()
         JarvisAlarmScheduler.scheduleAll(this)
+        exactPermissionSwitch?.isChecked = JarvisAlarmScheduler.canScheduleExact(this)
         refreshSavedList()
     }
 
