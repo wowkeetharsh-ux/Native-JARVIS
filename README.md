@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.28.0 — Native Voice Assistant**
+**J.A.R.V.I.S 2.29.0 — Native Voice Assistant**
 
 ## Seven optional modules
 
@@ -72,7 +72,7 @@ Alarm Center presents only one selected alarm form at a time: System Alarm, Voic
 - Android requires the user to allow **Install unknown apps** for JARVIS and approve the system installer. Fully silent installation is not available to an ordinary sideloaded app.
 
 
-## J.A.R.V.I.S 2.28.0 — Simpler navigation, alarm and timer screens
+## J.A.R.V.I.S 2.29.0 — Simpler navigation, alarm and timer screens
 
 - Home layout is simplified around the existing animated Voice Core, status, main Voice Core control, Manual Mic and four Quick Actions.
 - Bottom navigation is Home, Tools, Assistant, Memory, Apps Notification and Settings. Alarm Center and Tasks & Timers are easy to open from Tools.

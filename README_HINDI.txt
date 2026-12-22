@@ -50,7 +50,7 @@ J.A.R.V.I.S 2.18.0 — सात optional modules:
 OAuth/Sync चालू करने के लिए backend/.env.example और backend/SUPABASE_SCHEMA.sql follow करें. Secrets APK में न डालें.
 
 
-J.A.R.V.I.S 2.28.0 — UI और hands-free updates:
+J.A.R.V.I.S 2.29.0 — UI और hands-free updates:
 - Home, Tools, Assistant, Memory, Apps Notification, Settings — 6 आसान bottom tabs.
 - Alarm Center में केवल चुना हुआ System / Voice / Audio form दिखेगा.
 - Tasks & Timers में Timer, Task और Countdown modes हैं.

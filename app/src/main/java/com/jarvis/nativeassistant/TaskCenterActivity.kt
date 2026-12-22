@@ -42,95 +42,136 @@ class TaskCenterActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(7, 13, 27)
-        window.navigationBarColor = Color.rgb(7, 13, 27)
-        val root = column().apply { setBackgroundColor(BG); setPadding(dp(16), dp(14), dp(16), dp(24)) }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        window.statusBarColor = Color.rgb(2, 7, 17)
+        window.navigationBarColor = Color.rgb(2, 7, 17)
+        window.decorView.systemUiVisibility = 0
 
-        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        top.addView(button("← BACK", false) { finish() }, LinearLayout.LayoutParams(dp(84), dp(44)))
-        val heading = column().apply {
-            addView(text("TASKS & TIMERS", 20f, Color.WHITE, true))
-            addView(text("Timer, Task या Countdown चुनें", 11f, MUTED, false))
+        val root = column().apply {
+            setBackgroundColor(BG)
+            setPadding(dp(16), dp(9), dp(16), dp(12))
         }
-        top.addView(heading, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(root)
+        }
+
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(button("←", false) { finish() }, LinearLayout.LayoutParams(dp(48), dp(46)))
+        val ruleLeft = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(22, 181, 226), Color.TRANSPARENT))
+        }
+        top.addView(ruleLeft, LinearLayout.LayoutParams(0, dp(2), 1f).apply { marginStart = dp(7); marginEnd = dp(5) })
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        brand.addView(text("⬡", 34f, ACCENT, true))
+        val name = column()
+        name.addView(text("J.A.R.V.I.S", 21f, Color.WHITE, true))
+        name.addView(text("PERSONAL AI • VOICE CORE", 8f, Color.rgb(180, 226, 242), true))
+        brand.addView(name, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
+        top.addView(brand)
+        val ruleRight = View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.RIGHT_LEFT,
+                intArrayOf(Color.rgb(22, 181, 226), Color.TRANSPARENT))
+        }
+        top.addView(ruleRight, LinearLayout.LayoutParams(0, dp(2), 1f).apply { marginStart = dp(5); marginEnd = dp(6) })
+        top.addView(View(this), LinearLayout.LayoutParams(dp(4), dp(46)))
         root.addView(top)
 
+        root.addView(text("◷", 46f, ACCENT, true).apply { gravity = Gravity.CENTER },
+            LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(2) })
+        root.addView(text("Tasks & Timers", 28f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        root.addView(text("अपने काम के लिए Timer, Countdown और Task सेट करें।", 13f, MUTED, false).apply {
+            gravity = Gravity.CENTER
+        }, margins(top = 3, bottom = 9))
+
         modeTabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        root.addView(modeTabs, margins(top = 16, bottom = 8))
-        modeDescription = text("साधारण Timer चलाएँ।", 12f, MUTED, false)
+        root.addView(modeTabs, margins(top = 8, bottom = 8))
+        modeDescription = text("समय चुनें और पूरा होने पर alert पाएँ।", 12f, MUTED, false).apply {
+            gravity = Gravity.CENTER
+        }
         root.addView(modeDescription, margins(bottom = 9))
 
         val form = panel(column())
         val content = form.getChildAt(0) as LinearLayout
+        content.addView(text("◷   नया Timer सेट करें", 17f, Color.WHITE, true), margins(bottom = 10))
+
         taskNameLabel = label("TASK NAME")
         content.addView(taskNameLabel, margins(bottom = 5))
         taskName = field("Task name (example: Study, Tea break, Workout)", false)
         content.addView(taskName)
 
+        minutes = field("10", true).apply {
+            setText("10")
+            gravity = Gravity.CENTER
+        }
+        seconds = field("0", true).apply {
+            setText("0")
+            gravity = Gravity.CENTER
+        }
         val durationRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        minutes = field("10", true)
-        seconds = field("0", true)
-        val minutesColumn = column().apply {
-            addView(label("MINUTES"), margins(bottom = 5))
-            addView(minutes)
-        }
-        val secondsColumn = column().apply {
-            addView(label("SECONDS"), margins(bottom = 5))
-            addView(seconds)
-        }
-        durationRow.addView(minutesColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        durationRow.addView(secondsColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
+        durationRow.addView(timeStepper("MINUTES", minutes, "मिनट", 60, 10080),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        durationRow.addView(timeStepper("SECONDS", seconds, "सेकंड", 5, 59),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(6) })
         content.addView(durationRow, margins(top = 11))
 
         countdown = CheckBox(this).apply {
-            text = "आखिरी 10 सेकंड में बोलकर countdown सुनाएँ"
+            text = "आखिरी 10 सेकंड में Countdown दिखाएँ और सुनाएँ"
             textSize = 12f
             setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(ACCENT)
             isChecked = false
         }
         content.addView(countdown, margins(top = 8))
-        content.addView(button("ATTACH COMPLETION AUDIO", false) {
+        val audioPick = button("♫   COMPLETE होने पर Audio चुनें", false) {
             pickerTarget = 0
             chooseAudio()
-        }, margins(top = 8))
-        attachedLabel = text("अलग audio नहीं चुना गया।", 11f, MUTED, false)
+        }
+        content.addView(audioPick, margins(top = 8))
+        attachedLabel = text("इस Timer के लिए अलग Audio नहीं चुना गया।", 11f, MUTED, false)
         content.addView(attachedLabel, margins(top = 5))
-        content.addView(button("START TIMER", true) { createTask() }, margins(top = 11))
+        content.addView(button("▶   Timer शुरू करें", true) { createTask() }, margins(top = 12))
         root.addView(form)
 
-        val defaultToggle = button("DEFAULT COMPLETION AUDIO  ▾", false) { }
-        val defaultBox = panel(column())
-        val defaultContent = defaultBox.getChildAt(0) as LinearLayout
-        defaultContent.addView(text(
-            "Voice command से बनाए गए timer पर यह audio बजेगा। किसी task पर अलग audio लगाया हो तो वही बजेगा।",
+        val settingsToggle = button("⚙   Settings  ›", false) { }
+        val settingsBox = panel(column())
+        val settingsContent = settingsBox.getChildAt(0) as LinearLayout
+        settingsContent.addView(text("Default completion audio", 14f, Color.WHITE, true))
+        settingsContent.addView(text(
+            "Voice command से बनाए गए timer पर यह audio बजेगा। किसी task पर अलग audio लगाया हो तो वही इस्तेमाल होगा।",
             11f, MUTED, false
-        ))
-        defaultContent.addView(button("CHOOSE DEFAULT AUDIO", false) {
+        ), margins(top = 4))
+        settingsContent.addView(button("CHOOSE DEFAULT AUDIO", false) {
             pickerTarget = 1
             chooseAudio()
         }, margins(top = 8))
         defaultAudioLabel = text("", 11f, MUTED, false)
-        defaultContent.addView(defaultAudioLabel, margins(top = 5))
-        defaultContent.addView(button("REMOVE DEFAULT AUDIO", false) {
+        settingsContent.addView(defaultAudioLabel, margins(top = 5))
+        settingsContent.addView(button("REMOVE DEFAULT AUDIO", false) {
             val prefs = getSharedPreferences(TASK_PREFS, MODE_PRIVATE)
             val old = prefs.getString(PREF_DEFAULT_AUDIO, "").orEmpty()
             prefs.edit().remove(PREF_DEFAULT_AUDIO).apply()
             if (old.isNotBlank()) File(old).delete()
             updateDefaultAudioLabel()
         }, margins(top = 7))
-        defaultContent.addView(button("ALLOW EXACT TIMER ALERTS", false) { requestExactAlarmAccess() }, margins(top = 7))
-        defaultBox.visibility = View.GONE
-        defaultToggle.setOnClickListener {
-            val expand = defaultBox.visibility != View.VISIBLE
-            defaultBox.visibility = if (expand) View.VISIBLE else View.GONE
-            defaultToggle.text = if (expand) "DEFAULT COMPLETION AUDIO  ▴" else "DEFAULT COMPLETION AUDIO  ▾"
+        settingsContent.addView(button("ALLOW EXACT TIMER ALERTS", false) { requestExactAlarmAccess() },
+            margins(top = 7))
+        settingsBox.visibility = View.GONE
+        settingsToggle.setOnClickListener {
+            val expanded = settingsBox.visibility != View.VISIBLE
+            settingsBox.visibility = if (expanded) View.VISIBLE else View.GONE
+            settingsToggle.text = if (expanded) "⚙   Settings  ▴" else "⚙   Settings  ›"
         }
-        root.addView(defaultToggle, margins(top = 12, bottom = 6))
-        root.addView(defaultBox)
+        root.addView(settingsToggle, margins(top = 12, bottom = 6))
+        root.addView(settingsBox)
 
-        val savedToggle = button("SAVED TASKS & TIMERS  ▾", false) { }
+        val savedToggle = button("☷   Saved Tasks / Timers  ›", false) { }
         val savedBox = panel(column())
         val savedContent = savedBox.getChildAt(0) as LinearLayout
         savedContent.addView(section("ACTIVE TIMERS"), margins(bottom = 5))
@@ -141,12 +182,12 @@ class TaskCenterActivity : Activity() {
         savedContent.addView(historyList)
         savedBox.visibility = View.GONE
         savedToggle.setOnClickListener {
-            val expand = savedBox.visibility != View.VISIBLE
-            savedBox.visibility = if (expand) View.VISIBLE else View.GONE
-            savedToggle.text = if (expand) "SAVED TASKS & TIMERS  ▴" else "SAVED TASKS & TIMERS  ▾"
-            if (expand) refreshTasks()
+            val expanded = savedBox.visibility != View.VISIBLE
+            savedBox.visibility = if (expanded) View.VISIBLE else View.GONE
+            savedToggle.text = if (expanded) "☷   Saved Tasks / Timers  ▴" else "☷   Saved Tasks / Timers  ›"
+            if (expanded) refreshTasks()
         }
-        root.addView(savedToggle, margins(top = 10, bottom = 6))
+        root.addView(savedToggle, margins(top = 8, bottom = 6))
         root.addView(savedBox)
 
         JarvisUi.styleTree(root)
@@ -154,6 +195,29 @@ class TaskCenterActivity : Activity() {
         updateDefaultAudioLabel()
         renderModeTabs()
         refreshTasks()
+    }
+
+    private fun timeStepper(title: String, value: EditText, unit: String, step: Int, max: Int): View {
+        val box = column()
+        box.addView(label(title), margins(bottom = 5))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = rounded(Color.rgb(8, 27, 47), 13)
+        }
+        row.addView(button("−", false) {
+            val current = value.text?.toString()?.toIntOrNull() ?: 0
+            value.setText((current - step).coerceAtLeast(0).toString())
+        }, LinearLayout.LayoutParams(dp(38), dp(40)))
+        row.addView(value, LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginStart = dp(4); marginEnd = dp(3) })
+        row.addView(text(unit, 10f, MUTED, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(34), -2))
+        row.addView(button("+", false) {
+            val current = value.text?.toString()?.toIntOrNull() ?: 0
+            value.setText((current + step).coerceAtMost(max).toString())
+        }, LinearLayout.LayoutParams(dp(38), dp(40)))
+        box.addView(row)
+        return box
     }
 
     private fun renderModeTabs() {
