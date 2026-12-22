@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.18.0 — Personal Intelligence Feature Pack**
+**J.A.R.V.I.S 2.28.0 — Native Voice Assistant**
 
 ## Seven optional modules
 
@@ -43,15 +43,16 @@
 
 ## J.A.R.V.I.S 2.25.0 — Navigation map
 
-The native app has exactly five bottom tabs:
+The native app has six compact bottom tabs:
 
-1. **होम (Home)** — cinematic Voice Core, live status, Start/Stop, Manual Mic, up to four Quick Action chips and a setup-health badge.
-2. **समय (Time)** — segmented Alarms, Timers & Tasks, and pending Reminders. Alarm Center and Task Center remain dedicated Activities so their existing scheduling, audio and permission flows are preserved.
-3. **टूल्स (Tools)** — separate entry screens for Memory, Expenses, Documents, Screen Understanding, Focus, Plugins & Accounts, and Music & Recordings. Feature Center sections can be opened individually; module preference keys remain unchanged.
-4. **कमांड्स (Commands)** — Voice Codes, Emergency WhatsApp SOS, Hands-free Calling and Device Shortcuts. Voice Codes and recording management are separate entry screens.
-5. **सेटिंग (Settings)** — Profile & Wake Words, Voice & Personality, AI Connection, Notifications & App Store, Permissions & Diagnostics, Modules, and Privacy & About.
+1. **Home** — Voice Core, live status, Start/Stop, Manual Mic, four Quick Actions and setup-health badge.
+2. **Tools** — Alarm Center, Tasks & Timers, Expenses, Documents, Screen Understanding, Focus, Plugins & Accounts, Music & Recordings.
+3. **Assistant** — Voice Codes, Emergency WhatsApp SOS, Hands-free Calling and Device Shortcuts.
+4. **Memory** — AI memory notes and long-term memory management.
+5. **Apps Notification** — spoken notification settings, per-app custom audio and App Store.
+6. **Settings** — Profile & Wake Words, Voice & Personality, AI Connection, Permissions & Diagnostics, Modules and Privacy & About.
 
-The shared `JarvisUi.kt` UI kit supplies the app's dark card palette, common buttons, setting rows, toggle rows, status badges and segmented tabs. Existing service, scheduler, SharedPreferences, Intent extras and Manifest component names are intentionally preserved.
+Alarm Center presents only one selected alarm form at a time: System Alarm, Voice Alarm or Audio Alarm. Tasks & Timers has simple Timer, Task and Countdown modes. The shared `JarvisUi.kt` UI kit supplies the dark card palette and common controls. Existing service, scheduler, SharedPreferences, Intent extras and Manifest component names are intentionally preserved.
 
 ## J.A.R.V.I.S 2.26.0 — Music, identity and AI connection
 
@@ -69,3 +70,15 @@ The shared `JarvisUi.kt` UI kit supplies the app's dark card palette, common but
 - Do not uninstall JARVIS before an update. Installing a higher `versionCode` APK with the same application ID and signing certificate updates the existing app and retains its app data.
 - The first APK containing this updater (2.27.0) must be installed over the current app once. Later releases can be detected and installed through the in-app flow.
 - Android requires the user to allow **Install unknown apps** for JARVIS and approve the system installer. Fully silent installation is not available to an ordinary sideloaded app.
+
+
+## J.A.R.V.I.S 2.28.0 — Simpler navigation, alarm and timer screens
+
+- Home layout is simplified around the existing animated Voice Core, status, main Voice Core control, Manual Mic and four Quick Actions.
+- Bottom navigation is Home, Tools, Assistant, Memory, Apps Notification and Settings. Alarm Center and Tasks & Timers are easy to open from Tools.
+- Alarm Center offers three clear choices (System, Voice, Audio); only the selected setup form is shown. Saved Alarms and exact-alarm permission remain available.
+- Tasks & Timers offers Timer, Task and Countdown modes. Per-task completion audio, default completion audio, active timers and completed history remain supported.
+- No backend URL is bundled in the APK or prefilled in the AI Connection form. Enter and save an HTTPS URL yourself; the app keeps the saved endpoint on-device.
+- Hands-free contact calling stays opt-in. With Contacts and Phone permissions enabled, one unique saved contact match can be called without a second confirmation; ambiguous matches and emergency numbers are refused.
+- WhatsApp direct-send is a separate opt-in. It requires user-enabled JARVIS Screen Control Accessibility, an unlocked phone, an explicit spoken send command containing the destination number and message, and verification of the visible sent message. OTP/password/PIN/CVV text is not auto-sent. Without the opt-in, the WhatsApp review flow remains.
+- Live Screen Control can read visible screen content and perform safe named clicks, scrolling and focused non-secret text entry after the user enables Android Accessibility. Payment, send, submit, delete, transfer and permission actions still require an explicit confirmation.

@@ -33,7 +33,7 @@ Setup:
 
 Downloads:
 https://github.com/wowkeetharsh-ux/Native-JARVIS/releases
-Backend: https://jarvis-ai-backend-us.onrender.com
+Backend URL: Settings > AI Connection में खुद दर्ज करें; APK में कोई URL prefilled नहीं है.
 AI setup: README_AI_BACKEND.md
 
 Android Notification Access और special permissions user को system settings से Allow करनी होंगी. Android/Xiaomi की background और force-stop restrictions लागू रहती हैं.
@@ -48,3 +48,13 @@ J.A.R.V.I.S 2.18.0 — सात optional modules:
 6. Plugins/Sync: Spotify, Drive, Notion OAuth, encrypted tokens, Watch Later और cloud sync.
 7. Focus Mode: Usage Access, daily limits, snooze और hourly nudge cap.
 OAuth/Sync चालू करने के लिए backend/.env.example और backend/SUPABASE_SCHEMA.sql follow करें. Secrets APK में न डालें.
+
+
+J.A.R.V.I.S 2.28.0 — UI और hands-free updates:
+- Home, Tools, Assistant, Memory, Apps Notification, Settings — 6 आसान bottom tabs.
+- Alarm Center में केवल चुना हुआ System / Voice / Audio form दिखेगा.
+- Tasks & Timers में Timer, Task और Countdown modes हैं.
+- AI Connection का backend URL APK में hard-coded या prefilled नहीं है; खुद HTTPS URL दर्ज करें.
+- Hands-free contact call एक बार permissions और direct-call toggle देने पर unique contact match के लिए दोबारा confirmation नहीं माँगता.
+- WhatsApp direct send अलग opt-in है; JARVIS Screen Control Accessibility, unlocked phone और स्पष्ट message-send voice command चाहिए. OTP/PIN/password/CVV auto-send नहीं होंगे.
+- Screen read और safe click/scroll/type काम कर सकते हैं; payment/send/submit/delete/permission जैसे sensitive actions पर confirmation बनी रहेगी.

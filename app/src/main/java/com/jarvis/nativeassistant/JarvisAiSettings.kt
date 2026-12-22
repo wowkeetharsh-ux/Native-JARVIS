@@ -21,19 +21,10 @@ internal object JarvisAiSettings {
     private const val KEY_ALIAS = "jarvis.ai.backend.token.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
-    fun endpoint(context: Context): String {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val stored = prefs.getString(ENDPOINT_KEY, "").orEmpty().trim().trimEnd('/')
-        // Migrate the previously deployed Singapore URL to the Oregon endpoint.
-        val resolved = when {
-            stored.isBlank() -> BuildConfig.JARVIS_BACKEND_URL
-            stored == "https://jarvis-ai-backend-cowa.onrender.com" ->
-                BuildConfig.JARVIS_BACKEND_URL
-            else -> stored
-        }
-        if (stored != resolved) prefs.edit().putString(ENDPOINT_KEY, resolved).apply()
-        return resolved
-    }
+    /** No backend address is bundled in the APK. The user supplies and saves it in AI Connection. */
+    fun endpoint(context: Context): String = context
+        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        .getString(ENDPOINT_KEY, "").orEmpty().trim().trimEnd('/')
 
     fun token(context: Context): String {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
