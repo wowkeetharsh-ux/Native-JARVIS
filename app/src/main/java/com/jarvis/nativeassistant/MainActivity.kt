@@ -40,6 +40,8 @@ import android.widget.SeekBar
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.text.InputType
+import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -490,7 +492,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val menuButton = homeIconButton("☰") { showHomeMenu(menuButtonPlaceholder()) }
+        val menuButton = homeIconButton("☰") { }
+        menuButton.setOnClickListener { showHomeMenu(menuButton) }
         top.addView(menuButton, LinearLayout.LayoutParams(dp(48), dp(46)))
         val leftLine = View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -539,8 +542,7 @@ class MainActivity : Activity() {
         }
         orb = VoiceOrbView(this)
         orbStage.addView(orb, FrameLayout.LayoutParams(-1, -1))
-        body.addView(orbStage, LinearLayout.LayoutParams(-1, 0, 1.08f).apply {
-            height = dp(276)
+        body.addView(orbStage, LinearLayout.LayoutParams(-1, dp(276)).apply {
             topMargin = dp(1)
         })
 
@@ -685,7 +687,7 @@ class MainActivity : Activity() {
             val centerY = height / 2f
             val maxBars = 39
             val gap = dp(5).toFloat()
-            val barWidth = dp(1.4f)
+            val barWidth = resources.displayMetrics.density * 1.4f
             val usable = width * 0.78f
             val total = (maxBars * barWidth) + ((maxBars - 1) * gap)
             val left = centerX - minOf(total, usable) / 2f
