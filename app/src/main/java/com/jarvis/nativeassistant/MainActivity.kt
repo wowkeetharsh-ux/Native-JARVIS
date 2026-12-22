@@ -44,6 +44,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.widget.PopupMenu
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -70,6 +71,7 @@ class MainActivity : Activity() {
     private var permissionCenterStatus: TextView? = null
     private var pendingNotificationAudioPackage: String? = null
     private var notificationAudioPreviewPlayer: MediaPlayer? = null
+    private var pendingQuickCommand: String? = null
 
     private fun inferOrbModeFromStatus(state: String): String {
         return when {
@@ -106,37 +108,30 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(7, 13, 27)
-        window.navigationBarColor = Color.rgb(7, 13, 27)
-        if (Build.VERSION.SDK_INT >= 23) window.decorView.systemUiVisibility = 0
+        window.statusBarColor = Color.rgb(2, 7, 17)
+        window.navigationBarColor = Color.rgb(2, 7, 17)
+        window.decorView.systemUiVisibility = 0
 
         val shell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(7, 13, 27))
+            setBackgroundColor(Color.rgb(2, 7, 17))
+            clipToPadding = false
         }
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(10))
-        }
-        header.addView(JarvisLogoView(this), LinearLayout.LayoutParams(dp(38), dp(38)))
-        val brand = column()
-        brand.addView(text("J.A.R.V.I.S", 20f, Color.WHITE, true))
-        brand.addView(text("PERSONAL AI  •  VOICE CORE", 9f, Color.rgb(104, 185, 207), true))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-        header.addView(pill("NATIVE • LOCAL WAKE"))
-        shell.addView(header)
-
         pageHost = FrameLayout(this)
         shell.addView(pageHost, LinearLayout.LayoutParams(-1, 0, 1f))
 
         bottomNav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), dp(5), dp(8), dp(7))
-            setBackgroundColor(Color.rgb(10, 20, 36))
+            setPadding(dp(7), dp(5), dp(7), dp(5))
+            background = rounded(Color.rgb(5, 17, 33), dp(24), Color.rgb(22, 119, 157), dp(1))
         }
-        shell.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(72)))
+        shell.addView(bottomNav, LinearLayout.LayoutParams(-1, dp(76)).apply {
+            leftMargin = dp(18)
+            rightMargin = dp(18)
+            topMargin = dp(5)
+            bottomMargin = dp(6)
+        })
         setContentView(shell)
         setupBottomNavigation()
         showPage(0)
@@ -159,9 +154,9 @@ class MainActivity : Activity() {
         val items = listOf(
             Triple("⌂", "Home", 0),
             Triple("▦", "Tools", 1),
-            Triple("◉", "Assistant", 2),
+            Triple("≋", "Assistant", 2),
             Triple("◇", "Memory", 3),
-            Triple("♧", "Apps Notification", 4),
+            Triple("♧", "Apps", 4),
             Triple("⚙", "Settings", 5)
         )
         items.forEach { (icon, label, index) ->
@@ -172,9 +167,10 @@ class MainActivity : Activity() {
                 setOnClickListener { showPage(index) }
                 isClickable = true
             }
-            item.addView(text(icon, 21f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, 10f, Color.rgb(158, 177, 200), true).apply {
+            item.addView(text(icon, 23f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            item.addView(text(label, if (label == "Apps") 9f else 10f, Color.rgb(158, 177, 200), true).apply {
                 gravity = Gravity.CENTER
+                maxLines = 1
                 setPadding(0, dp(2), 0, 0)
             })
             navItems.add(item)
@@ -482,52 +478,254 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(2, 7, 17))
+            overScrollMode = View.OVER_SCROLL_NEVER
         }
         val body = column().apply {
-            setPadding(dp(14), dp(10), dp(14), dp(18))
-            setBackgroundColor(Color.BLACK)
+            setPadding(dp(15), dp(9), dp(15), dp(8))
+            setBackgroundColor(Color.rgb(2, 7, 17))
         }
-        val userName = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
-            .getString(JarvisService.PREF_USER_NAME, "Boss").orEmpty().trim().ifBlank { "Boss" }
-        body.addView(text("Hello, $userName  👋", 23f, Color.WHITE, true))
-        body.addView(text("I'm J.A.R.V.I.S, your personal assistant", 12f, Color.rgb(158, 190, 220), false),
-            marginParams(top = 3, bottom = 2))
 
-        val hero = FrameLayout(this).apply {
-            setBackgroundColor(Color.BLACK)
-            clipChildren = true
-            clipToPadding = true
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val menuButton = homeIconButton("☰") { showHomeMenu(menuButtonPlaceholder()) }
+        top.addView(menuButton, LinearLayout.LayoutParams(dp(48), dp(46)))
+        val leftLine = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(29, 195, 255), Color.TRANSPARENT))
+        }
+        top.addView(leftLine, LinearLayout.LayoutParams(0, dp(2), 0.55f).apply {
+            marginStart = dp(6); marginEnd = dp(4)
+        })
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        brand.addView(JarvisLogoView(this), LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brandWords = column()
+        brandWords.addView(text("J.A.R.V.I.S", 23f, Color.WHITE, true))
+        brandWords.addView(text("PERSONAL AI ASSISTANT", 8.5f, Color.rgb(61, 208, 239), true))
+        brand.addView(brandWords, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
+        top.addView(brand, LinearLayout.LayoutParams(-2, -2))
+        val rightLine = View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.RIGHT_LEFT,
+                intArrayOf(Color.rgb(29, 195, 255), Color.TRANSPARENT))
+        }
+        top.addView(rightLine, LinearLayout.LayoutParams(0, dp(2), 0.55f).apply {
+            marginStart = dp(4); marginEnd = dp(6)
+        })
+        val bellHolder = FrameLayout(this)
+        val bellButton = homeIconButton("♟") { showPage(4) }
+        bellHolder.addView(bellButton, FrameLayout.LayoutParams(dp(48), dp(46)))
+        val badge = TextView(this).apply {
+            text = "•"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(238, 38, 59), dp(20), Color.rgb(238, 38, 59), dp(1))
+        }
+        bellHolder.addView(badge, FrameLayout.LayoutParams(dp(15), dp(15), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(1); rightMargin = dp(1)
+        })
+        top.addView(bellHolder, LinearLayout.LayoutParams(dp(48), dp(46)))
+        body.addView(top)
+
+        val orbStage = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
         }
         orb = VoiceOrbView(this)
-        hero.addView(orb, FrameLayout.LayoutParams(-1, -1))
-        body.addView(hero, LinearLayout.LayoutParams(-1, dp(345)))
+        orbStage.addView(orb, FrameLayout.LayoutParams(-1, -1))
+        body.addView(orbStage, LinearLayout.LayoutParams(-1, 0, 1.08f).apply {
+            height = dp(276)
+            topMargin = dp(1)
+        })
 
-        val voiceStatus = column().apply {
+        val userName = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+            .getString(JarvisService.PREF_USER_NAME, "Nikhil").orEmpty().trim().ifBlank { "Boss" }
+        val greeting = text("Hello, $userName  👋", 25f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(Color.rgb(7, 18, 34), dp(14), Color.rgb(42, 113, 138), dp(1))
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            maxLines = 1
         }
-        status = text("स्थिति: बंद", 15f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
-        detail = text("Wake word: JARVIS • बोलकर command दें", 11f, Color.rgb(158, 190, 220), false).apply {
+        val greetingLine = SpannableStringBuilder("Hello, ")
+            .append(SpannableString(userName).apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(0, 190, 239)), 0, userName.length, 0)
+            })
+            .append("  👋")
+        greeting.text = greetingLine
+        body.addView(greeting, marginParams(top = 0))
+        body.addView(text("I'm J.A.R.V.I.S, your personal assistant", 13f, Color.rgb(180, 204, 231), false).apply {
+            gravity = Gravity.CENTER
+        }, marginParams(top = 2, bottom = 4))
+
+        body.addView(HomeWaveformView(this), LinearLayout.LayoutParams(-1, dp(26)).apply {
+            topMargin = dp(1); bottomMargin = dp(2)
+        })
+
+        val micStage = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        micStage.addView(HomeWaveformView(this),
+            FrameLayout.LayoutParams(-1, dp(68), Gravity.CENTER))
+        micButton = TextView(this).apply {
+            text = "🎙"
+            textSize = 36f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(3, 45, 77), Color.rgb(1, 12, 28))).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(4), Color.rgb(0, 194, 255))
+            }
+            elevation = dp(8).toFloat()
+            contentDescription = "Start or stop JARVIS Voice Core"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                if (serviceActive) stopJarvisService() else requestPermissionsAndStart()
+            }
+        }
+        micStage.addView(micButton, FrameLayout.LayoutParams(dp(82), dp(82), Gravity.CENTER))
+        body.addView(micStage, LinearLayout.LayoutParams(-1, dp(86)).apply { topMargin = dp(1) })
+        val tapLabel = TextView(this).apply {
+            text = "Tap to Talk"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            background = rounded(Color.rgb(6, 26, 45), dp(25), Color.rgb(28, 148, 208), dp(1))
+            setPadding(dp(28), dp(7), dp(28), dp(7))
+            setOnClickListener { startManualListening() }
+        }
+        val tapRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        tapRow.addView(tapLabel, LinearLayout.LayoutParams(dp(164), dp(38)))
+        body.addView(tapRow, margins(bottom = 11))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        voiceStatus.addView(status)
-        voiceStatus.addView(detail, marginParams(top = 3))
-        body.addView(voiceStatus, marginParams(top = 2, bottom = 10))
-
-        micButton = actionButton("START VOICE CORE", true) {
-            if (serviceActive) stopJarvisService() else requestPermissionsAndStart()
-        }
-        body.addView(micButton, LinearLayout.LayoutParams(-1, dp(52)))
-        body.addView(actionButton("🎙  MANUAL MIC", false) { startManualListening() },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-
-        body.addView(sectionTitle("QUICK ACTIONS"), marginParams(top = 15, bottom = 6))
-        body.addView(actionGrid())
-        body.addView(setupHealthBadge(), marginParams(top = 11))
+        actions.addView(homeQuickAction("🔦", "Torch", Color.rgb(174, 224, 255)) {
+            sendQuickCommand("टॉर्च चालू करो")
+        }, LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginEnd = dp(5) })
+        actions.addView(homeQuickAction("▶", "YouTube", Color.rgb(255, 65, 65)) {
+            sendQuickCommand("YouTube खोलो")
+        }, LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+        actions.addView(homeQuickAction("☏", "WhatsApp", Color.rgb(65, 225, 151)) {
+            sendQuickCommand("WhatsApp खोलो")
+        }, LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginStart = dp(3); marginEnd = dp(3) })
+        actions.addView(homeQuickAction("◷", "Alarm", Color.rgb(255, 196, 91)) {
+            startActivity(Intent(this, AlarmCenterActivity::class.java))
+        }, LinearLayout.LayoutParams(0, dp(82), 1f).apply { marginStart = dp(5) })
+        body.addView(actions, marginParams(bottom = 0))
+        body.addView(HomeHorizonView(this), LinearLayout.LayoutParams(-1, dp(46)))
+        status = text("स्थिति: बंद", 1f, Color.TRANSPARENT, false).apply { visibility = View.GONE }
+        detail = text("", 1f, Color.TRANSPARENT, false).apply { visibility = View.GONE }
         scroll.addView(body)
         return scroll
+    }
+
+    private fun homeIconButton(glyph: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = glyph
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(4, 27, 46), dp(17), Color.rgb(22, 180, 224), dp(1))
+            elevation = dp(3).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun menuButtonPlaceholder(): View = View(this)
+
+    private fun showHomeMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add("Home").setOnMenuItemClickListener { showPage(0); true }
+        menu.menu.add("Tools").setOnMenuItemClickListener { showPage(1); true }
+        menu.menu.add("Assistant").setOnMenuItemClickListener { showPage(2); true }
+        menu.menu.add("Memory").setOnMenuItemClickListener { showPage(3); true }
+        menu.menu.add("Apps Notification").setOnMenuItemClickListener { showPage(4); true }
+        menu.menu.add("Settings").setOnMenuItemClickListener { showPage(5); true }
+        menu.menu.add("Alarm Center").setOnMenuItemClickListener {
+            startActivity(Intent(this, AlarmCenterActivity::class.java)); true
+        }
+        menu.menu.add("Tasks & Timers").setOnMenuItemClickListener {
+            startActivity(Intent(this, TaskCenterActivity::class.java)); true
+        }
+        menu.show()
+    }
+
+    private fun homeQuickAction(icon: String, title: String, tint: Int, action: () -> Unit): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(7), dp(4), dp(6))
+            background = rounded(Color.rgb(4, 21, 38), dp(18), Color.rgb(0, 171, 220), dp(1))
+            elevation = dp(3).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+        card.addView(text(icon, 28f, tint, true).apply { gravity = Gravity.CENTER })
+        card.addView(text(title, 12f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+        return card
+    }
+
+    private inner class HomeWaveformView(context: Context) : View(context) {
+        private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            val maxBars = 39
+            val gap = dp(5).toFloat()
+            val barWidth = dp(1.4f)
+            val usable = width * 0.78f
+            val total = (maxBars * barWidth) + ((maxBars - 1) * gap)
+            val left = centerX - minOf(total, usable) / 2f
+            for (i in 0 until maxBars) {
+                val balance = 1f - kotlin.math.abs((i - (maxBars - 1) / 2f) / ((maxBars - 1) / 2f))
+                val wave = 0.18f + balance * (0.25f + kotlin.math.abs(kotlin.math.sin(i * 1.73f)) * 0.72f)
+                val barHeight = minOf(height * 0.94f, height * wave)
+                wavePaint.color = Color.argb((125 + balance * 110).toInt(), 29, 203, 255)
+                wavePaint.strokeWidth = barWidth
+                wavePaint.strokeCap = Paint.Cap.ROUND
+                val x = left + i * (barWidth + gap)
+                canvas.drawLine(x, centerY - barHeight / 2f, x, centerY + barHeight / 2f, wavePaint)
+            }
+            wavePaint.color = Color.argb(125, 13, 144, 201)
+            wavePaint.strokeWidth = dp(1).toFloat()
+            canvas.drawLine(width * 0.08f, centerY, width * 0.92f, centerY, wavePaint)
+        }
+    }
+
+    private inner class HomeHorizonView(context: Context) : View(context) {
+        private val horizonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val y = height * 0.95f
+            val rect = RectF(-width * 0.18f, y - height * 0.68f, width * 1.18f, y + height * 0.88f)
+            horizonPaint.style = Paint.Style.STROKE
+            horizonPaint.strokeWidth = dp(2).toFloat()
+            horizonPaint.shader = LinearGradient(0f, y, width.toFloat(), y,
+                intArrayOf(Color.TRANSPARENT, Color.rgb(0, 151, 255), Color.rgb(44, 231, 255), Color.rgb(0, 151, 255), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawArc(rect, 185f, 170f, false, horizonPaint)
+            horizonPaint.shader = null
+            horizonPaint.style = Paint.Style.FILL
+            horizonPaint.shader = RadialGradient(cx, y, width * 0.52f,
+                intArrayOf(Color.argb(100, 0, 137, 225), Color.argb(24, 0, 88, 160), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawOval(RectF(0f, y - height * 0.22f, width.toFloat(), height.toFloat()), horizonPaint)
+            horizonPaint.shader = null
+        }
     }
 
     private fun alarmPage(): View = page(
@@ -2250,16 +2448,15 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val actions = listOf(
-            "🔦 TORCH" to "टॉर्च चालू करो",
-            "▶ YOUTUBE" to "YouTube खोलो",
-            "◉ WHATSAPP" to "WhatsApp खोलो",
-            "⏰ ALARM" to "07:30 पर अलार्म लगाओ"
+            "🔦" to ("Torch" to { sendQuickCommand("टॉर्च चालू करो") }),
+            "▶" to ("YouTube" to { sendQuickCommand("YouTube खोलो") }),
+            "☏" to ("WhatsApp" to { sendQuickCommand("WhatsApp खोलो") }),
+            "◷" to ("Alarm" to { startActivity(Intent(this, AlarmCenterActivity::class.java)) })
         )
         actions.forEachIndexed { index, item ->
-            row.addView(actionButton(item.first, false) { sendQuickCommand(item.second) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            row.addView(homeQuickAction(item.first, item.second.first, Color.rgb(73, 224, 243), item.second.second),
+                LinearLayout.LayoutParams(0, dp(82), 1f).apply {
                     if (index > 0) marginStart = dp(4)
-                    if (index < actions.lastIndex) marginEnd = dp(4)
                 })
         }
         return row
@@ -2276,16 +2473,21 @@ class MainActivity : Activity() {
 
     private fun sendQuickCommand(command: String) {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingQuickCommand = command
             requestPermissionsAndStart()
             return
         }
+        runQuickCommand(command)
+    }
+
+    private fun runQuickCommand(command: String) {
         val intent = Intent(this, JarvisService::class.java)
             .setAction(JarvisService.ACTION_QUICK_COMMAND)
             .putExtra(JarvisService.EXTRA_COMMAND, command)
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
         } catch (e: Exception) {
-            detail.text = "Quick action शुरू नहीं हुई: ${e.message}"
+            Toast.makeText(this, "Quick action शुरू नहीं हुई: ${e.message ?: "Android error"}", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -2483,8 +2685,12 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQUEST_PERMISSIONS) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startJarvisService()
-            else {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                val pending = pendingQuickCommand
+                pendingQuickCommand = null
+                if (pending != null) runQuickCommand(pending) else startJarvisService()
+            } else {
+                pendingQuickCommand = null
                 status.text = "स्थिति: Microphone permission अस्वीकार"
                 detail.text = "Android Settings में JARVIS के लिए Microphone permission Allow करें।"
             }
