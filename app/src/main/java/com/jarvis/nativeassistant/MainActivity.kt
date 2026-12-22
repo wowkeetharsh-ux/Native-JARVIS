@@ -2855,66 +2855,89 @@ class MainActivity : Activity() {
                 canvas.drawArc(ring, startAngle, 4.1f, false, paint)
             }
 
-            // Dark glass core with a luminous cyan-to-indigo center.
+            // A dark, original AI helmet sits inside the cyan circular HUD.
+            val helmet = android.graphics.Path().apply {
+                moveTo(cx - base * 0.39f, cy - base * 0.72f)
+                lineTo(cx - base * 0.24f, cy - base * 0.87f)
+                lineTo(cx + base * 0.24f, cy - base * 0.87f)
+                lineTo(cx + base * 0.39f, cy - base * 0.72f)
+                lineTo(cx + base * 0.48f, cy - base * 0.18f)
+                lineTo(cx + base * 0.43f, cy + base * 0.31f)
+                lineTo(cx + base * 0.28f, cy + base * 0.76f)
+                lineTo(cx + base * 0.17f, cy + base * 0.85f)
+                lineTo(cx - base * 0.17f, cy + base * 0.85f)
+                lineTo(cx - base * 0.28f, cy + base * 0.76f)
+                lineTo(cx - base * 0.43f, cy + base * 0.31f)
+                lineTo(cx - base * 0.48f, cy - base * 0.18f)
+                close()
+            }
+            glow(canvas, cx, cy + base * 0.10f, base * 0.92f,
+                intArrayOf(Color.argb(82, 0, 190, 255), Color.argb(25, 25, 90, 180), Color.TRANSPARENT))
             paint.style = Paint.Style.FILL
-            paint.color = Color.argb(230, 5, 18, 39)
-            canvas.drawCircle(cx, cy, base * 0.56f * pulse, paint)
+            paint.shader = LinearGradient(cx - base * 0.4f, cy - base * 0.75f,
+                cx + base * 0.4f, cy + base * 0.8f,
+                intArrayOf(Color.rgb(13, 39, 59), Color.rgb(1, 8, 20), Color.rgb(5, 24, 41)),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawPath(helmet, paint)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density * 2.2f
+            paint.color = Color.argb((190 + response * 60).toInt().coerceIn(190, 250), 69, 210, 255)
+            canvas.drawPath(helmet, paint)
+
+            // Forehead plate and the two luminous eye slits.
+            val forehead = android.graphics.Path().apply {
+                moveTo(cx - base * 0.28f, cy - base * 0.62f)
+                lineTo(cx + base * 0.28f, cy - base * 0.62f)
+                lineTo(cx + base * 0.24f, cy - base * 0.10f)
+                quadTo(cx, cy + base * 0.04f, cx - base * 0.24f, cy - base * 0.10f)
+                close()
+            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = density * 1.1f
+            paint.color = Color.argb(125, 104, 215, 255)
+            canvas.drawPath(forehead, paint)
+
+            val leftEye = android.graphics.Path().apply {
+                moveTo(cx - base * 0.40f, cy - base * 0.12f)
+                lineTo(cx - base * 0.09f, cy - base * 0.02f)
+                lineTo(cx - base * 0.18f, cy + base * 0.16f)
+                lineTo(cx - base * 0.35f, cy + base * 0.10f)
+                close()
+            }
+            val rightEye = android.graphics.Path().apply {
+                moveTo(cx + base * 0.40f, cy - base * 0.12f)
+                lineTo(cx + base * 0.09f, cy - base * 0.02f)
+                lineTo(cx + base * 0.18f, cy + base * 0.16f)
+                lineTo(cx + base * 0.35f, cy + base * 0.10f)
+                close()
+            }
+            val eyeTint = (190 + response * 65).toInt().coerceIn(190, 255)
+            glow(canvas, cx - base * 0.25f, cy + base * 0.02f, base * 0.28f,
+                intArrayOf(Color.argb(eyeTint, 0, 214, 255), Color.argb(30, 0, 130, 255), Color.TRANSPARENT))
+            glow(canvas, cx + base * 0.25f, cy + base * 0.02f, base * 0.28f,
+                intArrayOf(Color.argb(eyeTint, 0, 214, 255), Color.argb(30, 0, 130, 255), Color.TRANSPARENT))
+            paint.style = Paint.Style.FILL
+            paint.shader = LinearGradient(cx, cy - base * 0.08f, cx, cy + base * 0.18f,
+                intArrayOf(Color.WHITE, Color.rgb(0, 219, 255), Color.rgb(0, 95, 200)),
+                null, Shader.TileMode.CLAMP)
+            canvas.drawPath(leftEye, paint)
+            canvas.drawPath(rightEye, paint)
+            paint.shader = null
+
+            // Cheek plates, nose bridge and lower jaw seams.
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = density * 1.5f
-            paint.color = Color.argb(180, 108, 227, 255)
-            canvas.drawCircle(cx, cy, base * 0.55f * pulse, paint)
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.color = Color.argb(178, 77, 198, 242)
+            canvas.drawLine(cx - base * 0.31f, cy + base * 0.20f, cx - base * 0.22f, cy + base * 0.60f, paint)
+            canvas.drawLine(cx + base * 0.31f, cy + base * 0.20f, cx + base * 0.22f, cy + base * 0.60f, paint)
+            canvas.drawLine(cx, cy + base * 0.12f, cx - base * 0.08f, cy + base * 0.58f, paint)
+            canvas.drawLine(cx - base * 0.22f, cy + base * 0.64f, cx + base * 0.22f, cy + base * 0.64f, paint)
+            paint.color = Color.argb(105, 119, 222, 255)
+            canvas.drawArc(RectF(cx - base * 0.18f, cy + base * 0.62f,
+                cx + base * 0.18f, cy + base * 0.78f), 8f, 164f, false, paint)
 
-            val coreRadius = base * 0.43f * pulse
-            paint.shader = RadialGradient(
-                cx - coreRadius * 0.25f, cy - coreRadius * 0.30f, coreRadius * 1.55f,
-                intArrayOf(Color.WHITE, Color.rgb(134, 246, 255), blue, violet, Color.TRANSPARENT),
-                floatArrayOf(0f, 0.19f, 0.47f, 0.76f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            paint.style = Paint.Style.FILL
-            canvas.drawCircle(cx, cy, coreRadius, paint)
-            paint.shader = null
-
-            // Small waveform bars are part of the central mark, not a spinning graphic.
-            val barCount = 25
-            val barWidth = density * 2.3f
-            val gap = density * 4.1f
-            val total = barCount * (barWidth + gap) - gap
-            val left = cx - total / 2f
-            for (i in 0 until barCount) {
-                val wave = kotlin.math.abs(kotlin.math.sin(i * 0.52f + response * 4f))
-                val envelope = 0.18f + wave * (0.25f + response * 0.9f)
-                val h = base * envelope.coerceAtMost(0.62f)
-                paint.color = if (i % 2 == 0) Color.argb(230, 239, 255, 255)
-                    else Color.argb(225, 174, 225, 255)
-                val x = left + i * (barWidth + gap)
-                canvas.drawRoundRect(
-                    x, cy - h / 2f, x + barWidth, cy + h / 2f,
-                    barWidth, barWidth, paint
-                )
-            }
-
-            // Status and helper label stay below the core.
-            paint.shader = null
-            paint.textAlign = Paint.Align.CENTER
-            paint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            paint.textSize = dp(10).toFloat()
-            paint.color = when (mode) {
-                "SPEAKING" -> Color.rgb(173, 247, 255)
-                "LISTENING" -> cyan
-                "THINKING" -> violet
-                else -> Color.rgb(147, 176, 211)
-            }
-            val label = when (mode) {
-                "SPEAKING" -> "SPEAKING"
-                "LISTENING" -> "LISTENING"
-                "THINKING" -> "PROCESSING"
-                else -> "STANDBY"
-            }
-            canvas.drawText(label, cx, cy + base * 1.38f, paint)
-            paint.textSize = dp(8).toFloat()
-            paint.color = Color.argb(160, 157, 195, 220)
-            canvas.drawText("VOICE INTELLIGENCE CORE", cx, cy + base * 1.51f, paint)
         }
     }
 
