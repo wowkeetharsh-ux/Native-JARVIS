@@ -104,7 +104,7 @@ class MainActivity : Activity() {
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
             serviceActive = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false) || state.contains("बोल रहा")
             orb.setVisualState(inferOrbModeFromStatus(state), 0f)
-            micButton.text = if (serviceActive) "STOP VOICE CORE" else "START VOICE CORE"
+            micButton.text = if (serviceActive) "■" else "🎙"
         }
     }
 
@@ -158,7 +158,7 @@ class MainActivity : Activity() {
             Triple("▦", "Tools", 1),
             Triple("≋", "Assistant", 2),
             Triple("◇", "Memory", 3),
-            Triple("♧", "Apps", 4),
+            Triple("♧", "Apps Notification", 4),
             Triple("⚙", "Settings", 5)
         )
         items.forEach { (icon, label, index) ->
@@ -170,7 +170,7 @@ class MainActivity : Activity() {
                 isClickable = true
             }
             item.addView(text(icon, 23f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (label == "Apps") 9f else 10f, Color.rgb(158, 177, 200), true).apply {
+            item.addView(text(label, if (label == "Apps Notification") 7.6f else 10f, Color.rgb(158, 177, 200), true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(0, dp(2), 0, 0)
@@ -520,7 +520,7 @@ class MainActivity : Activity() {
             marginStart = dp(4); marginEnd = dp(6)
         })
         val bellHolder = FrameLayout(this)
-        val bellButton = homeIconButton("♟") { showPage(4) }
+        val bellButton = homeIconButton("♧") { showPage(4) }
         bellHolder.addView(bellButton, FrameLayout.LayoutParams(dp(48), dp(46)))
         val badge = TextView(this).apply {
             text = "•"
@@ -1639,7 +1639,7 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
             serviceActive = true
             orb.setListening(true)
-            micButton.text = "STOP VOICE CORE"
+            micButton.text = "■"
             status.text = "स्थिति: Manual listening…"
             detail.text = "अब अपना command बोलिए।"
         } catch (e: Exception) {
@@ -2470,7 +2470,7 @@ class MainActivity : Activity() {
         detail.text = "Voice Core रोक दिया गया।"
         serviceActive = false
         orb.setListening(false)
-        micButton.text = "START VOICE CORE"
+        micButton.text = "🎙"
     }
 
     private fun sendQuickCommand(command: String) {
