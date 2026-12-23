@@ -1732,6 +1732,7 @@ class MainActivity : Activity() {
             directStatus.text = "Google Gemini से secure connection जाँचा जा रहा है…"
             Thread({
                 try {
+                    val clipboardSecret = if (shouldSaveNewKey) candidateKey else ""
                     val model = GeminiDirectClient.verifyApiKey(candidateKey)
                     val saved = if (shouldSaveNewKey) {
                         JarvisAiSettings.saveGeminiApiKey(this@MainActivity, candidateKey, model)
@@ -1741,6 +1742,17 @@ class MainActivity : Activity() {
                     candidateKey = ""
                     if (!saved) throw IllegalStateException("API Key Android Keystore में secure save नहीं हुई।")
                     runOnUiThread {
+                        if (clipboardSecret.isNotBlank()) {
+                            runCatching {
+                                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                val copiedText = clipboard.primaryClip?.takeIf { it.itemCount > 0 }
+                                    ?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()?.trim().orEmpty()
+                                if (copiedText == clipboardSecret) {
+                                    if (Build.VERSION.SDK_INT >= 28) clipboard.clearPrimaryClip()
+                                    else clipboard.setPrimaryClip(android.content.ClipData.newPlainText("", ""))
+                                }
+                            }
+                        }
                         apiKeyField.text?.clear()
                         showHide.text = "SHOW"
                         apiKeyField.inputType = InputType.TYPE_CLASS_TEXT or
