@@ -34,12 +34,13 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.SignInButton
+import androidx.credentials.exceptions.NoCredentialException
 import java.util.concurrent.Executor
 
 class JarvisGoogleLoginActivity : Activity() {
     private lateinit var statusText: TextView
-    private lateinit var signInButton: TextView
-    private lateinit var signInContainer: LinearLayout
+    private lateinit var signInButton: SignInButton
     private lateinit var accountManager: CredentialManager
     private lateinit var firebaseAuth: FirebaseAuth
     private var signingIn = false
@@ -110,27 +111,14 @@ class JarvisGoogleLoginActivity : Activity() {
             textAlignment = View.TEXT_ALIGNMENT_CENTER
         }, params(bottom = 28))
 
-        signInContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                setColor(Color.rgb(249, 250, 252))
-                cornerRadius = dp(22).toFloat()
-            }
-            isClickable = true
-            isFocusable = true
+        // Use Google Play services' official sign-in button so the G mark stays crisp
+        // and follows the SDK-provided branding instead of a hand-drawn approximation.
+        signInButton = SignInButton(this).apply {
+            setSize(SignInButton.SIZE_WIDE)
+            setColorScheme(SignInButton.COLOR_LIGHT)
             setOnClickListener { beginSignIn() }
         }
-        signInContainer.addView(GoogleMarkView(this), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            marginEnd = dp(13)
-        })
-        signInButton = label("Continue with Google", 19f, Color.rgb(17, 20, 25), true).apply {
-            gravity = Gravity.CENTER
-            isClickable = false
-        }
-        signInContainer.addView(signInButton)
-        root.addView(signInContainer, LinearLayout.LayoutParams(-1, dp(76)).apply {
+        root.addView(signInButton, LinearLayout.LayoutParams(-1, dp(64)).apply {
             leftMargin = dp(7)
             rightMargin = dp(7)
         })
@@ -161,10 +149,8 @@ class JarvisGoogleLoginActivity : Activity() {
         if (JarvisAccountManager.isSignedIn(this)) {
             val display = JarvisAccountManager.name(this).ifBlank { JarvisAccountManager.email(this) }
             statusText.text = "SIGNED IN\n" + display + "\n" + JarvisAccountManager.email(this)
-            signInButton.text = "CHANGE GOOGLE ACCOUNT"
         } else if (firebaseUser != null) {
             statusText.text = "Google account connected. Restoring your secure session…"
-            signInButton.text = "Continue with Google"
         } else {
             statusText.text = "Continue securely with your Google account"
             signInButton.text = "Continue with Google"
@@ -215,9 +201,12 @@ class JarvisGoogleLoginActivity : Activity() {
                 }
 
                 override fun onError(e: GetCredentialException) {
-                    // Credential Manager can report NoCredentialException on some tablets
-                    // even when a Google account is present. Fall back to the Google account chooser.
-                    launchLegacyGooglePicker(serverClientId, e.message)
+                    if (e is NoCredentialException) {
+                        statusText.text = "इस डिवाइस पर Google credential नहीं मिला। Account chooser खोल रहे हैं…"
+                        launchLegacyGooglePicker(serverClientId, e.message)
+                    } else {
+                        fail("Credential Manager ${e.javaClass.simpleName}: ${e.message ?: "Google sign-in उपलब्ध नहीं है"}. Google Play services अपडेट करके दोबारा कोशिश करें।")
+                    }
                 }
             }
         )
@@ -248,11 +237,18 @@ class JarvisGoogleLoginActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_GOOGLE_SIGN_IN) return
-        if (resultCode != Activity.RESULT_OK || data == null) {
-            fail("Google Login रद्द हुआ। फिर से Continue with Google दबाएँ।")
+        if (data == null) {
+            val reason = if (resultCode == Activity.RESULT_CANCELED) {
+                "Google account chooser ने कोई response नहीं दिया। Tablet Settings > Accounts में Google account जोड़ें और Google Play services अपडेट करें।"
+            } else {
+                "Google account chooser से response नहीं मिला (resultCode=$resultCode). Google Play services जाँचें।"
+            }
+            fail(reason)
             return
         }
         try {
+            // Always inspect the returned intent, even when Android reports RESULT_CANCELED.
+            // Google Play services can include the real ApiException status in this intent.
             val account = GoogleSignIn.getSignedInAccountFromIntent(data)
                 .getResult(ApiException::class.java)
             val token = account.idToken.orEmpty()
@@ -277,7 +273,15 @@ class JarvisGoogleLoginActivity : Activity() {
                     persistFirebaseSession(user)
                 }
         } catch (error: ApiException) {
-            fail("Google Login error: ${error.statusCode}. Google account और Play services जाँचें।")
+            val reason = when (error.statusCode) {
+                10 -> "OAuth DEVELOPER_ERROR (10): Firebase Android package name, SHA-1 और Web client ID का मिलान जाँचें।"
+                12500 -> "Google sign-in failed (12500). Play services अपडेट करें और Google account दोबारा जोड़ें।"
+                12501 -> "Google account chooser रद्द हुआ (12501). अगर आपने Cancel नहीं दबाया, तो device में Google account और Play services जाँचें।"
+                12502 -> "Google sign-in पहले से चल रहा है (12502). कुछ देर बाद फिर कोशिश करें।"
+                4 -> "Google account को device पर फिर से sign in करना होगा (4)."
+                else -> "Google Play services error ${error.statusCode}: ${error.statusMessage ?: "अज्ञात त्रुटि"}"
+            }
+            fail(reason)
         } catch (error: Exception) {
             fail(error.localizedMessage ?: "Google Login असफल हुआ।")
         }
@@ -382,8 +386,6 @@ class JarvisGoogleLoginActivity : Activity() {
         signingIn = busy
         signInButton.isEnabled = !busy
         signInButton.alpha = if (busy) 0.55f else 1f
-        signInContainer.isEnabled = !busy
-        signInContainer.alpha = if (busy) 0.65f else 1f
     }
 
     private fun openMainAfterLogin() {
@@ -473,37 +475,6 @@ class JarvisGoogleLoginActivity : Activity() {
             paint.shader = null
             paint.color = Color.argb(180, 0, 222, 255)
             canvas.drawCircle(cx, cy, radius * 0.10f, paint)
-        }
-    }
-
-    private inner class GoogleMarkView(context: android.content.Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val side = minOf(width, height).toFloat()
-            if (side <= 0f) return
-            val stroke = side * 0.20f
-            val bounds = RectF(
-                width / 2f - side * 0.37f,
-                height / 2f - side * 0.37f,
-                width / 2f + side * 0.37f,
-                height / 2f + side * 0.37f
-            )
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = stroke
-            paint.strokeCap = Paint.Cap.BUTT
-            paint.color = Color.rgb(66, 133, 244)
-            canvas.drawArc(bounds, -42f, 90f, false, paint)
-            paint.color = Color.rgb(52, 168, 83)
-            canvas.drawArc(bounds, 48f, 88f, false, paint)
-            paint.color = Color.rgb(251, 188, 5)
-            canvas.drawArc(bounds, 136f, 86f, false, paint)
-            paint.color = Color.rgb(234, 67, 53)
-            canvas.drawArc(bounds, 224f, 94f, false, paint)
-            paint.strokeWidth = stroke * 0.94f
-            paint.color = Color.rgb(66, 133, 244)
-            canvas.drawLine(width / 2f, height / 2f, width / 2f + side * 0.35f, height / 2f, paint)
         }
     }
 
