@@ -77,6 +77,7 @@ class MainActivity : Activity() {
     private var welcomePlayer: MediaPlayer? = null
     private var lockedPromptPlayer: MediaPlayer? = null
     private var pendingQuickCommand: String? = null
+    private var lastKnownAccountState: String? = null
 
     private fun inferOrbModeFromStatus(state: String): String {
         return when {
@@ -2901,6 +2902,14 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        val accountState = if (JarvisAccountManager.isSignedIn(this)) {
+            JarvisAccountManager.userId(this) + "|" + JarvisAccountManager.email(this)
+        } else ""
+        if (lastKnownAccountState != null && lastKnownAccountState != accountState) {
+            pageViews.remove(5)
+            if (activePage == 5 && !subScreenOpen) showPage(5)
+        }
+        lastKnownAccountState = accountState
         refreshSubscriptionFromServer()
         JarvisAlarmScheduler.scheduleAll(this)
         refreshAlarmList()
