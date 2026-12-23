@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "134013400049",
+    "firebase_url": "https://jarvis-243f6-default-rtdb.firebaseio.com",
+    "project_id": "jarvis-243f6",
+    "storage_bucket": "jarvis-243f6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:134013400049:android:ad7d360a8f4f4d1fcd0a50",
+        "android_client_info": {
+          "package_name": "com.jarvis.nativeassistant.v20"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "134013400049-iiag6ef1fop0c08avk6mfsqvn45nc71i.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.jarvis.nativeassistant.v20",
+            "certificate_hash": "4bf31aa76767bc25bb0a7ca3f8b95f939df681bd"
+          }
+        },
+        {
+          "client_id": "134013400049-pkn0m7k69cruvcc54j0tq4qkck364gff.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCynmgj3Ga3mj5i_DuJOS0hBsgCFwJqgNA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "134013400049-pkn0m7k69cruvcc54j0tq4qkck364gff.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

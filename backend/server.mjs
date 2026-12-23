@@ -2,6 +2,7 @@ import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { handlePluginRequest } from "./plugin-sync.mjs";
 import { handleSubscriptionRequest } from "./subscription.mjs";
+import { handleAuthRequest } from "./auth.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -99,9 +100,17 @@ const server = http.createServer(async (req, res) => {
       aiConfigured: Boolean(GEMINI_API_KEY),
       clientTokenRequired: Boolean(CLIENT_TOKEN),
       model: GEMINI_MODEL,
-      provider: "google-gemini"
+      provider: "google-gemini",
+      razorpayLiveConfigured: String(process.env.RAZORPAY_KEY_ID || "").trim().startsWith("rzp_live_") &&
+        Boolean(String(process.env.RAZORPAY_KEY_SECRET || "").trim()),
+      razorpayWebhookConfigured: Boolean(String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim()),
+      subscriptionStoreConfigured: Boolean(
+        String(process.env.SUPABASE_URL || "").trim() &&
+        String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
+      )
     });
   }
+  if (await handleAuthRequest(req, res)) return;
   if (await handleSubscriptionRequest(req, res)) return;
   // A cheap authentication probe for the Android Settings screen. It deliberately
   // does not call Gemini and never returns or logs the configured secret.

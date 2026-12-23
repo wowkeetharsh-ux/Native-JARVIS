@@ -1,6 +1,7 @@
 package com.jarvis.nativeassistant
 
 import android.app.Activity
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -12,14 +13,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.razorpay.Checkout
-import com.razorpay.PaymentResultListener
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
+class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
     private lateinit var statusText: TextView
+    private lateinit var accountButton: TextView
     private lateinit var monthButton: TextView
     private lateinit var yearButton: TextView
     private lateinit var lifetimeButton: TextView
@@ -35,6 +38,10 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         Checkout.preload(applicationContext)
         render()
         playLockedVoice()
+    }
+
+    override fun onResume() {
+        super.onResume()
         refreshStatus()
     }
 
@@ -54,6 +61,13 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
             13f, Color.rgb(190, 205, 223), false
         ))
         root.addView(intro, params(bottom = 12))
+
+        val accountPanel = panel()
+        accountPanel.addView(label("GOOGLE ACCOUNT", 11f, Color.rgb(73, 224, 243), true), params(bottom = 8))
+        accountButton = button("CONTINUE WITH GOOGLE", true) { openGoogleLogin() }
+        accountPanel.addView(accountButton, params(bottom = 6))
+        accountPanel.addView(label("Premium खरीद और restore आपके Gmail account से जुड़े रहेंगे।", 11f, Color.rgb(158, 177, 200), false))
+        root.addView(accountPanel, params(bottom = 12))
 
         val plans = panel()
         plans.addView(label("CHOOSE YOUR PLAN", 11f, Color.rgb(73, 224, 243), true), params(bottom = 9))
@@ -79,18 +93,30 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         setContentView(scroll)
     }
 
+    private fun openGoogleLogin() {
+        startActivity(Intent(this, JarvisGoogleLoginActivity::class.java))
+    }
+
     private fun refreshStatus() {
+        val sessionToken = JarvisAccountManager.sessionToken(this)
+        accountButton.text = if (sessionToken.isBlank()) "CONTINUE WITH GOOGLE" else
+            "SIGNED IN • " + JarvisAccountManager.email(this)
+        if (sessionToken.isBlank()) {
+            JarvisSubscriptionManager.clear(this)
+            statusText.text = "Premium देखने, खरीदने या restore करने के लिए पहले Gmail से login करें।"
+            disablePlans(true)
+            return
+        }
         setBusy(true)
         val endpoint = JarvisAiSettings.endpoint(this)
-        val token = JarvisAiSettings.token(this)
-        if (endpoint.isBlank() || token.isBlank()) {
+        if (endpoint.isBlank()) {
             setBusy(false)
-            statusText.text = "Backend connect नहीं है। Settings → AI Connection में Render HTTPS URL और JARVIS access token save करें।"
+            statusText.text = "Settings → AI Connection में Render HTTPS Backend URL save करें।"
             return
         }
         Thread {
             val result = runCatching {
-                JarvisSubscriptionApi.status(endpoint, token, JarvisSubscriptionManager.deviceId(this))
+                JarvisSubscriptionApi.status(endpoint, sessionToken)
             }
             runOnUiThread {
                 setBusy(false)
@@ -120,10 +146,15 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
     }
 
     private fun buy(plan: String) {
+        val sessionToken = JarvisAccountManager.sessionToken(this)
+        if (sessionToken.isBlank()) {
+            statusText.text = "Payment से पहले Gmail login करें।"
+            openGoogleLogin()
+            return
+        }
         val endpoint = JarvisAiSettings.endpoint(this)
-        val token = JarvisAiSettings.token(this)
-        if (endpoint.isBlank() || token.isBlank()) {
-            statusText.text = "पहले Settings → AI Connection में Render HTTPS URL और JARVIS access token configure करें।"
+        if (endpoint.isBlank()) {
+            statusText.text = "पहले Settings → AI Connection में Render HTTPS Backend URL save करें।"
             return
         }
         if (JarvisSubscriptionManager.isPremium(this) && JarvisSubscriptionManager.plan(this) == "lifetime") {
@@ -135,7 +166,7 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         statusText.text = "Secure payment order बनाया जा रहा है…"
         Thread {
             val result = runCatching {
-                JarvisSubscriptionApi.createOrder(endpoint, token, plan, JarvisSubscriptionManager.deviceId(this))
+                JarvisSubscriptionApi.createOrder(endpoint, sessionToken, plan)
             }
             runOnUiThread {
                 setBusy(false)
@@ -143,8 +174,9 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
                     pendingOrderId = order.optString("orderId")
                     val keyId = order.optString("keyId")
                     val amount = order.optInt("amount")
-                    if (pendingOrderId.isBlank() || keyId.isBlank() || amount <= 0) {
-                        statusText.text = "Payment server ने अधूरी order information दी।"
+                    if (pendingOrderId.isBlank() || keyId.isBlank() || amount <= 0 ||
+                        !keyId.startsWith("rzp_live_") || order.optString("mode") != "live") {
+                        statusText.text = "Live Razorpay order information नहीं मिली। Live API keys और backend configuration जाँचें।"
                         return@onSuccess
                     }
                     try {
@@ -168,19 +200,29 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         }.start()
     }
 
-    override fun onPaymentSuccess(razorpayPaymentId: String?) {
-        val paymentId = razorpayPaymentId.orEmpty()
-        if (paymentId.isBlank() || pendingOrderId.isBlank()) {
-            statusText.text = "Payment callback में order या payment ID नहीं मिली। Premium अभी locked है।"
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val callbackData = paymentData?.data
+        val paymentId = callbackData?.optString("razorpay_payment_id").orEmpty()
+            .ifBlank { razorpayPaymentId.orEmpty() }
+        val orderId = callbackData?.optString("razorpay_order_id").orEmpty()
+            .ifBlank { pendingOrderId }
+        val signature = callbackData?.optString("razorpay_signature").orEmpty()
+
+        if (paymentId.isBlank() || orderId.isBlank() || signature.isBlank()) {
+            statusText.text = "Razorpay का order/payment/signature response अधूरा है। Premium locked रहेगा। Restore / Check Premium दबाएँ।"
+            return
+        }
+        if (pendingOrderId.isNotBlank() && orderId != pendingOrderId) {
+            statusText.text = "Payment order mismatch मिला। Premium locked रहेगा।"
             return
         }
         setBusy(true)
-        statusText.text = "Payment मिल गया। Server से secure verification हो रहा है…"
+        statusText.text = "Payment मिल गया। Server से signature और captured status verify हो रहा है…"
         Thread {
             val result = runCatching {
                 JarvisSubscriptionApi.verifyPayment(
-                    JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this),
-                    pendingOrderId, paymentId, JarvisSubscriptionManager.deviceId(this)
+                    JarvisAiSettings.endpoint(this), JarvisAccountManager.sessionToken(this),
+                    orderId, paymentId, signature
                 )
             }
             runOnUiThread {
@@ -200,13 +242,15 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         }.start()
     }
 
-    override fun onPaymentError(code: Int, response: String?) {
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
         statusText.text = "Payment cancel/failed (code $code). Premium locked है। " + response.orEmpty().take(160)
         Toast.makeText(this, "Payment पूरा नहीं हुआ।", Toast.LENGTH_LONG).show()
     }
 
     private fun playLockedVoice() {
-        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_premium_locked) }.getOrNull() ?: return
+        val audioResource = resources.getIdentifier("jarvis_premium_locked", "raw", packageName)
+        if (audioResource == 0) return
+        val player = runCatching { MediaPlayer.create(this, audioResource) }.getOrNull() ?: return
         lockedPlayer = player
         player.setOnCompletionListener { completed ->
             runCatching { completed.release() }
@@ -216,18 +260,20 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
     }
 
     private fun setBusy(busy: Boolean) {
-        monthButton.isEnabled = !busy
-        yearButton.isEnabled = !busy
-        lifetimeButton.isEnabled = !busy
-        monthButton.alpha = if (busy) 0.55f else 1f
-        yearButton.alpha = if (busy) 0.55f else 1f
-        lifetimeButton.alpha = if (busy) 0.55f else 1f
+        val enabled = !busy && JarvisAccountManager.isSignedIn(this)
+        monthButton.isEnabled = enabled
+        yearButton.isEnabled = enabled
+        lifetimeButton.isEnabled = enabled && JarvisSubscriptionManager.plan(this) != "lifetime"
+        monthButton.alpha = if (monthButton.isEnabled) 1f else 0.45f
+        yearButton.alpha = if (yearButton.isEnabled) 1f else 0.45f
+        lifetimeButton.alpha = if (lifetimeButton.isEnabled) 1f else 0.45f
     }
 
     private fun disablePlans(disabled: Boolean) {
-        monthButton.isEnabled = !disabled
-        yearButton.isEnabled = !disabled
-        lifetimeButton.isEnabled = !disabled && JarvisSubscriptionManager.plan(this) != "lifetime"
+        val signedIn = JarvisAccountManager.isSignedIn(this)
+        monthButton.isEnabled = !disabled && signedIn
+        yearButton.isEnabled = !disabled && signedIn
+        lifetimeButton.isEnabled = !disabled && signedIn && JarvisSubscriptionManager.plan(this) != "lifetime"
         monthButton.alpha = if (monthButton.isEnabled) 1f else 0.45f
         yearButton.alpha = if (yearButton.isEnabled) 1f else 0.45f
         lifetimeButton.alpha = if (lifetimeButton.isEnabled) 1f else 0.45f

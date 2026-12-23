@@ -23,11 +23,13 @@ internal object JarvisAiSettings {
     private const val BACKEND_KEY_ALIAS = "jarvis.ai.backend.token.v1"
     private const val GEMINI_KEY_ALIAS = "jarvis.gemini.api.key.v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val DEFAULT_ENDPOINT = "https://jarvis-ai-backend-us.onrender.com"
 
-    /** No backend address is bundled in the APK. The user supplies and saves it in AI Connection. */
+    /** Fresh installs use the documented JARVIS backend; a saved endpoint can override it. */
     fun endpoint(context: Context): String = context
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getString(ENDPOINT_KEY, "").orEmpty().trim().trimEnd('/')
+        .ifBlank { DEFAULT_ENDPOINT }
 
     fun token(context: Context): String {
         val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

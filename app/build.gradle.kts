@@ -1,18 +1,73 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
+}
+
+
+val pocketsphinxAarFile = file("libs/pocketsphinx-android-5prealpha-release.aar")
+val preparePocketSphinxAar = tasks.register("preparePocketSphinxAar") {
+    outputs.file(pocketsphinxAarFile)
+    doLast {
+        if (!pocketsphinxAarFile.isFile) {
+            pocketsphinxAarFile.parentFile.mkdirs()
+            val temporaryFile = File(pocketsphinxAarFile.parentFile, pocketsphinxAarFile.name + ".part")
+            val source = URL(
+                "https://github.com/cmusphinx/pocketsphinx-android-demo/raw/refs/heads/master/aars/pocketsphinx-android-5prealpha-release.aar"
+            ).openConnection() as HttpURLConnection
+            source.apply {
+                connectTimeout = 15000
+                readTimeout = 30000
+                setRequestProperty("User-Agent", "JARVIS-Android-Builder")
+            }
+            source.getInputStream().use { input ->
+                temporaryFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (temporaryFile.length() < 1_000_000L) {
+                temporaryFile.delete()
+                throw GradleException("PocketSphinx download was incomplete. Check the network and retry.")
+            }
+            if (!temporaryFile.renameTo(pocketsphinxAarFile)) {
+                temporaryFile.delete()
+                throw GradleException("PocketSphinx AAR could not be saved to app/libs.")
+            }
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preBuild") dependsOn(preparePocketSphinxAar)
 }
 
 android {
     namespace = "com.jarvis.nativeassistant"
     compileSdk = 35
+    // Explicitly sign every CI debug APK with the same key whose SHA-1 is
+    // registered in Firebase and the Android OAuth client.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = File(System.getProperty("user.home"), ".android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
     defaultConfig {
         // New install ID avoids signature conflicts with earlier CI debug APKs.
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "2.32.1"
+        versionCode = 65
+        versionName = "2.35.4"
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
     buildFeatures { buildConfig = true }
@@ -20,10 +75,20 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
 }
 dependencies {
     implementation(files("libs/pocketsphinx-android-5prealpha-release.aar"))
     implementation("com.razorpay:checkout:1.6.41")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
     testImplementation("junit:junit:4.13.2")
 }
