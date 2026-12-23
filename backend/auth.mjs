@@ -1,0 +1,234 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { OAuth2Client } from "google-auth-library";
+
+const googleClient = new OAuth2Client();
+const ISSUER = "jarvis-auth";
+const AUDIENCE = "jarvis-android";
+const SESSION_DAYS = 30;
+
+function send(res, status, body) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff"
+  });
+  res.end(JSON.stringify(body));
+}
+
+function authorized(req) {
+  const expected = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  if (!expected || !supplied) return false;
+  const left = Buffer.from(supplied), right = Buffer.from(expected);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+function secret() {
+  const value = String(process.env.JARVIS_AUTH_SECRET || "");
+  if (Buffer.byteLength(value, "utf8") < 32) {
+    const error = new Error("JARVIS_AUTH_SECRET must contain at least 32 characters.");
+    error.status = 503;
+    throw error;
+  }
+  return value;
+}
+
+function webClientId() {
+  return String(process.env.GOOGLE_WEB_CLIENT_ID || "").trim();
+}
+
+function constantTimeTextEqual(a, b) {
+  const left = Buffer.from(String(a || ""));
+  const right = Buffer.from(String(b || ""));
+  return left.length === right.length && left.length > 0 && timingSafeEqual(left, right);
+}
+
+function signSession(account) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(JSON.stringify({
+    iss: ISSUER,
+    aud: AUDIENCE,
+    sub: account.sub,
+    email: account.email,
+    name: account.name || "",
+    picture: account.picture || "",
+    iat: now,
+    exp: now + SESSION_DAYS * 24 * 60 * 60
+  })).toString("base64url");
+  const unsigned = header + "." + payload;
+  const signature = createHmac("sha256", secret()).update(unsigned).digest("base64url");
+  return { token: unsigned + "." + signature, expiresAtEpochMs: (now + SESSION_DAYS * 24 * 60 * 60) * 1000 };
+}
+
+export function getSession(req) {
+  try {
+    const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const [headerPart, payloadPart, signaturePart] = parts;
+    const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8"));
+    const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+    if (header.alg !== "HS256" || header.typ !== "JWT") return null;
+    const expected = createHmac("sha256", secret()).update(headerPart + "." + payloadPart).digest();
+    const supplied = Buffer.from(signaturePart, "base64url");
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.iss !== ISSUER || payload.aud !== AUDIENCE || !payload.sub ||
+        !Number.isFinite(payload.exp) || payload.exp <= now ||
+        !Number.isFinite(payload.iat) || payload.iat > now + 60) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 24 * 1024) {
+      const error = new Error("Request body too large.");
+      error.status = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+function databaseConfig() {
+  const url = String(process.env.SUPABASE_URL || "").trim().replace(/\\/+$/, "");
+  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!url || !key) {
+    const error = new Error("Supabase is not configured for JARVIS accounts.");
+    error.status = 503;
+    throw error;
+  }
+  return { url, key };
+}
+
+async function saveAccount(account) {
+  const cfg = databaseConfig();
+  const response = await fetch(cfg.url + "/rest/v1/jarvis_users?on_conflict=user_id", {
+    method: "POST",
+    headers: {
+      apikey: cfg.key,
+      Authorization: "Bearer " + cfg.key,
+      "Content-Type": "application/json",
+      Prefer: "resolution=merge-duplicates,return=minimal"
+    },
+    body: JSON.stringify({
+      user_id: account.sub,
+      email: account.email,
+      display_name: account.name || "",
+      picture_url: account.picture || "",
+      last_login_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) {
+    const message = await response.text();
+    const error = new Error("Account record could not be saved: " + message.slice(0, 220));
+    error.status = 502;
+    throw error;
+  }
+}
+
+async function migrateLegacyPurchase(deviceId, accountId) {
+  const clean = String(deviceId || "").trim();
+  if (!/^[A-Za-z0-9._-]{8,100}$/.test(clean) || clean === accountId) return;
+  const cfg = databaseConfig();
+  const base = cfg.url + "/rest/v1/";
+  const headers = {
+    apikey: cfg.key,
+    Authorization: "Bearer " + cfg.key,
+    Accept: "application/json",
+    "Content-Type": "application/json"
+  };
+  const [legacyResponse, accountResponse] = await Promise.all([
+    fetch(base + "jarvis_subscriptions?select=user_id,status,plan,expires_at,payment_id&user_id=eq." + encodeURIComponent(clean) + "&limit=1", { headers, signal: AbortSignal.timeout(12000) }),
+    fetch(base + "jarvis_subscriptions?select=user_id&user_id=eq." + encodeURIComponent(accountId) + "&limit=1", { headers, signal: AbortSignal.timeout(12000) })
+  ]);
+  if (!legacyResponse.ok || !accountResponse.ok) throw new Error("Could not check legacy Premium status.");
+  const legacyRows = await legacyResponse.json();
+  const accountRows = await accountResponse.json();
+  if (!legacyRows.length || accountRows.length) return;
+  const legacy = legacyRows[0];
+  const active = legacy.status === "active" && (!legacy.expires_at || Date.parse(legacy.expires_at) > Date.now());
+  if (!active) return;
+
+  const moved = await fetch(base + "jarvis_subscriptions?user_id=eq." + encodeURIComponent(clean), {
+    method: "PATCH",
+    headers: { ...headers, Prefer: "return=minimal" },
+    body: JSON.stringify({ user_id: accountId, updated_at: new Date().toISOString() }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!moved.ok) throw new Error("Existing Premium could not be linked to this Google account.");
+  const orders = await fetch(base + "jarvis_payment_orders?user_id=eq." + encodeURIComponent(clean), {
+    method: "PATCH",
+    headers: { ...headers, Prefer: "return=minimal" },
+    body: JSON.stringify({ user_id: accountId, updated_at: new Date().toISOString() }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!orders.ok) throw new Error("Existing payment history could not be linked to this Google account.");
+}
+
+export async function handleAuthRequest(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/api/auth/config") {
+    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+    const clientId = webClientId();
+    if (!clientId) return send(res, 503, { error: "Set GOOGLE_WEB_CLIENT_ID in Render before enabling Gmail Login." });
+    return send(res, 200, { googleWebClientId: clientId });
+  }
+  if (req.method === "POST" && url.pathname === "/api/auth/google") {
+    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+    try {
+      const clientId = webClientId();
+      if (!clientId) return send(res, 503, { error: "Set GOOGLE_WEB_CLIENT_ID in Render." });
+      const body = await readJson(req);
+      const idToken = String(body.idToken || "");
+      const nonce = String(body.nonce || "");
+      if (idToken.length < 100 || idToken.length > 10000 || nonce.length < 20 || nonce.length > 160) {
+        return send(res, 400, { error: "Google sign-in response is incomplete." });
+      }
+      const ticket = await googleClient.verifyIdToken({ idToken, audience: clientId });
+      const payload = ticket.getPayload();
+      if (!payload || !payload.sub || !payload.email || payload.email_verified !== true ||
+          !String(payload.email).toLowerCase().endsWith("@gmail.com")) {
+        return send(res, 401, { error: "Verified Gmail account से sign in करें।" });
+      }
+      if (!constantTimeTextEqual(payload.nonce, nonce)) {
+        return send(res, 401, { error: "Google sign-in security check failed. दोबारा कोशिश करें।" });
+      }
+      const account = {
+        sub: String(payload.sub),
+        email: String(payload.email).toLowerCase(),
+        name: String(payload.name || "").slice(0, 180),
+        picture: String(payload.picture || "").slice(0, 1000)
+      };
+      await saveAccount(account);
+      await migrateLegacyPurchase(body.legacyDeviceId, account.sub);
+      const session = signSession(account);
+      return send(res, 200, {
+        sessionToken: session.token,
+        expiresAtEpochMs: session.expiresAtEpochMs,
+        user: { id: account.sub, email: account.email, name: account.name, picture: account.picture }
+      });
+    } catch (error) {
+      return send(res, Number(error.status) || 401, { error: error.message || "Google sign-in failed." });
+    }
+  }
+  if (req.method === "GET" && url.pathname === "/api/auth/me") {
+    const account = getSession(req);
+    if (!account) return send(res, 401, { error: "JARVIS session expired. Gmail से फिर sign in करें।" });
+    return send(res, 200, {
+      user: { id: account.sub, email: account.email, name: account.name || "", picture: account.picture || "" },
+      expiresAtEpochMs: account.exp * 1000
+    });
+  }
+  return false;
+}
