@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -26,6 +28,8 @@ class JarvisAlarmPlaybackService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var mediaPlayer: MediaPlayer? = null
     private var playbackInterrupted = false
+    private var fallbackRingtone: Ringtone? = null
+    private var defaultEngineFallbackAttempted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -75,9 +79,16 @@ class JarvisAlarmPlaybackService : Service() {
             .addAction(android.R.drawable.ic_media_pause, "STOP", stop)
             .addAction(android.R.drawable.ic_btn_speak_now, "VOICE REPLY", enableVoice)
             .build()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        } else startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            } else startForeground(NOTIFICATION_ID, notification)
+        } catch (error: Exception) {
+            Log.e(TAG, "Alarm media foreground service could not start", error)
+            playFallbackAlarmTone()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
         try {
             wakeLock = getSystemService(PowerManager::class.java)
@@ -93,22 +104,82 @@ class JarvisAlarmPlaybackService : Service() {
 
     private fun startLocalSpeech() {
         if (ready) {
-            speakPending()
-        } else if (engine == null) {
-            val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
-            val enginePackage = profile.getString(JarvisService.PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
-            val listener = TextToSpeech.OnInitListener { status ->
-                if (status == TextToSpeech.SUCCESS) {
-                    ready = true
+            runCatching { speakPending() }.onFailure {
+                Log.e(TAG, "Alarm TTS playback failed; using alarm tone fallback", it)
+                playFallbackAlarmTone()
+            }
+            return
+        }
+        if (engine != null) return
+        val profile = getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE)
+        val enginePackage = profile.getString(JarvisService.PREF_TTS_ENGINE_PACKAGE, "").orEmpty().trim()
+        createSpeechEngine(enginePackage.ifBlank { null })
+    }
+
+    private fun createSpeechEngine(preferredPackage: String?) {
+        val listener = TextToSpeech.OnInitListener { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                ready = true
+                val configured = runCatching {
                     configureVoice()
                     speakPending()
-                } else {
-                    Log.e(TAG, "Selected Android TTS engine could not initialize")
-                    stopSelf()
+                }.isSuccess
+                if (!configured) {
+                    Log.w(TAG, "Selected TTS voice could not speak the alarm; using alarm tone fallback")
+                    playFallbackAlarmTone()
                 }
+            } else if (!preferredPackage.isNullOrBlank() && !defaultEngineFallbackAttempted) {
+                defaultEngineFallbackAttempted = true
+                Log.w(TAG, "Saved TTS engine failed to initialize; retrying with Android default")
+                getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
+                    .remove(JarvisService.PREF_TTS_ENGINE_PACKAGE).apply()
+                runCatching { engine?.shutdown() }
+                engine = null
+                createSpeechEngine(null)
+            } else {
+                Log.e(TAG, "Android TTS engine could not initialize; playing alarm tone instead")
+                playFallbackAlarmTone()
             }
-            engine = if (enginePackage.isBlank()) TextToSpeech(this, listener)
-            else TextToSpeech(this, listener, enginePackage)
+        }
+        try {
+            engine = if (preferredPackage.isNullOrBlank()) TextToSpeech(this, listener)
+            else TextToSpeech(this, listener, preferredPackage)
+        } catch (error: Exception) {
+            Log.w(TAG, "TTS engine construction failed", error)
+            runCatching { engine?.shutdown() }
+            engine = null
+            if (!preferredPackage.isNullOrBlank() && !defaultEngineFallbackAttempted) {
+                defaultEngineFallbackAttempted = true
+                getSharedPreferences(JarvisService.PROFILE_PREFS, MODE_PRIVATE).edit()
+                    .remove(JarvisService.PREF_TTS_ENGINE_PACKAGE).apply()
+                createSpeechEngine(null)
+            } else {
+                playFallbackAlarmTone()
+            }
+        }
+    }
+
+    private fun playFallbackAlarmTone() {
+        if (fallbackRingtone?.isPlaying == true) return
+        try {
+            val uri = RingtoneManager.getActualDefaultRingtoneUri(this, RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            if (uri == null) {
+                Log.e(TAG, "No default Android alarm ringtone is configured")
+                return
+            }
+            val ring = RingtoneManager.getRingtone(this, uri)
+                ?: throw IllegalStateException("Android alarm ringtone could not be loaded.")
+            ring.audioAttributes = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ring.isLooping = true
+            fallbackRingtone = ring
+            ring.play()
+        } catch (error: Exception) {
+            Log.e(TAG, "Could not play Android fallback alarm tone", error)
         }
     }
 
@@ -158,7 +229,7 @@ class JarvisAlarmPlaybackService : Service() {
     }
 
     private fun configureVoice() {
-        val tts = engine ?: return
+        val tts = engine ?: throw IllegalStateException("Android TTS engine is not available.")
         tts.setAudioAttributes(AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -166,7 +237,7 @@ class JarvisAlarmPlaybackService : Service() {
     }
 
     private fun speakPending() {
-        val tts = engine ?: return
+        val tts = engine ?: throw IllegalStateException("Android TTS engine is not available.")
         val message = pendingMessage.ifBlank { "आपका JARVIS अलार्म बज रहा है।" }
         val hindi = message.any { it.code in 0x0900..0x097F }
         val locale = if (hindi) Locale("hi", "IN") else Locale("en", "IN")
@@ -195,12 +266,16 @@ class JarvisAlarmPlaybackService : Service() {
             override fun onError(utteranceId: String?) { stopSelf() }
         })
         val result = tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-custom-alarm")
-        if (result == TextToSpeech.ERROR) stopSelf()
+        if (result == TextToSpeech.ERROR) {
+            throw IllegalStateException("Android TTS refused to speak the alarm.")
+        }
     }
 
     private fun stopPlayback() {
         try { mediaPlayer?.stop() } catch (_: Exception) {}
         try { engine?.stop() } catch (_: Exception) {}
+        try { fallbackRingtone?.stop() } catch (_: Exception) {}
+        fallbackRingtone = null
     }
 
     private fun stopForegroundCompat() {
@@ -214,6 +289,8 @@ class JarvisAlarmPlaybackService : Service() {
         mediaPlayer = null
         try { engine?.stop(); engine?.shutdown() } catch (_: Exception) {}
         engine = null
+        try { fallbackRingtone?.stop() } catch (_: Exception) {}
+        fallbackRingtone = null
         if (deleteAudioWhenDone && pendingAudioPath.isNotBlank()) {
             try { File(pendingAudioPath).delete() } catch (_: Exception) {}
         }
