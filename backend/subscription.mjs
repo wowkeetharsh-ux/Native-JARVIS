@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { getSession } from "./auth.mjs";
 
 const PLANS = Object.freeze({
   month: { amount: 2100, days: 30, label: "1 Month" },
@@ -108,15 +109,16 @@ function statusPayload(row) {
 }
 
 async function createOrder(req, res) {
-  if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+  const account = getSession(req);
+  if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
+  const accountId = String(account.sub);
   const cfg = config();
   const body = await readJson(req);
-  const deviceId = cleanDeviceId(body.deviceId);
   const planId = String(body.plan || "");
   const plan = PLANS[planId];
   if (!plan) return send(res, 400, { error: "Please choose a valid Premium plan." });
 
-  const existing = await readSubscription(cfg, deviceId);
+  const existing = await readSubscription(cfg, accountId);
   if (existing?.status === "active" && existing.plan === "lifetime" && !existing.expires_at) {
     return send(res, 409, { error: "Lifetime Premium पहले से active है।" });
   }
@@ -125,10 +127,10 @@ async function createOrder(req, res) {
     amount: plan.amount,
     currency: "INR",
     receipt: ("jarvis_" + Date.now().toString(36)).slice(0, 40),
-    notes: { product: "J.A.R.V.I.S Premium", plan: planId, device_id: deviceId }
+    notes: { product: "J.A.R.V.I.S Premium", plan: planId, user_id: accountId }
   });
   await supabaseRequest(cfg, "jarvis_payment_orders", "POST", "", {
-    order_id: order.id, user_id: deviceId, plan: planId,
+    order_id: order.id, user_id: accountId, plan: planId,
     amount_paise: plan.amount, currency: "INR", status: "created"
   }, "return=minimal");
   return send(res, 200, {
@@ -138,10 +140,11 @@ async function createOrder(req, res) {
 }
 
 async function verifyPayment(req, res) {
-  if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+  const account = getSession(req);
+  if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
+  const accountId = String(account.sub);
   const cfg = config();
   const body = await readJson(req);
-  const deviceId = cleanDeviceId(body.deviceId);
   const orderId = String(body.orderId || "").trim();
   const paymentId = String(body.paymentId || "").trim();
   if (!/^order_[A-Za-z0-9]+$/.test(orderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
@@ -149,11 +152,11 @@ async function verifyPayment(req, res) {
   }
 
   const rows = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
-    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(deviceId) + "&select=*&limit=1");
+    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(accountId) + "&select=*&limit=1");
   const order = rows[0];
-  if (!order) return send(res, 404, { error: "Payment order was not found for this installation." });
+  if (!order) return send(res, 404, { error: "Payment order was not found for this Google account." });
   if (order.status === "paid" && order.payment_id === paymentId) {
-    return send(res, 200, statusPayload(await readSubscription(cfg, deviceId)));
+    return send(res, 200, statusPayload(await readSubscription(cfg, accountId)));
   }
   if (order.status !== "created") return send(res, 409, { error: "This payment order is no longer pending." });
   if (Number(order.amount_paise) !== PLANS[order.plan]?.amount || order.currency !== "INR") {
@@ -178,7 +181,7 @@ async function verifyPayment(req, res) {
   }
 
   const plan = PLANS[order.plan];
-  const current = await readSubscription(cfg, deviceId);
+  const current = await readSubscription(cfg, accountId);
   const now = Date.now();
   if (current?.status === "active" && current.plan === "lifetime" && !current.expires_at) {
     return send(res, 409, { error: "Lifetime Premium पहले से active है।" });
@@ -191,22 +194,21 @@ async function verifyPayment(req, res) {
   }
 
   await supabaseRequest(cfg, "jarvis_subscriptions", "POST", "on_conflict=user_id", {
-    user_id: deviceId, plan: order.plan, status: "active", expires_at: expiry,
+    user_id: accountId, plan: order.plan, status: "active", expires_at: expiry,
     payment_id: paymentId, updated_at: new Date().toISOString()
   }, "resolution=merge-duplicates,return=minimal");
   await supabaseRequest(cfg, "jarvis_payment_orders", "PATCH",
-    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(deviceId), {
+    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(accountId), {
       status: "paid", payment_id: paymentId, updated_at: new Date().toISOString()
     }, "return=minimal");
-  return send(res, 200, statusPayload(await readSubscription(cfg, deviceId)));
+  return send(res, 200, statusPayload(await readSubscription(cfg, accountId)));
 }
 
 async function subscriptionStatus(req, res) {
-  if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+  const account = getSession(req);
+  if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const cfg = config();
-  const url = new URL(req.url, "http://localhost");
-  const deviceId = cleanDeviceId(url.searchParams.get("deviceId"));
-  return send(res, 200, statusPayload(await readSubscription(cfg, deviceId)));
+  return send(res, 200, statusPayload(await readSubscription(cfg, String(account.sub))));
 }
 
 export async function handleSubscriptionRequest(req, res) {
