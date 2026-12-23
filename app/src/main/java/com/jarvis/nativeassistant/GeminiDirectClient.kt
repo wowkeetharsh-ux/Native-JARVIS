@@ -155,6 +155,64 @@ internal object GeminiDirectClient {
         }
     }
 
+    fun extractPdfText(apiKey: String, model: String, bytes: ByteArray): String {
+        require(bytes.isNotEmpty() && bytes.size <= 7_000_000) { "PDF file 7 MB से छोटा होना चाहिए।" }
+        return generateMediaText(
+            apiKey, model, "application/pdf", bytes,
+            "Extract all readable document text faithfully. Preserve headings, lists and tables. Before each page's extracted text, write an exact standalone marker in the form Page 1, Page 2, etc. Do not summarize or invent missing content. Return plain text only.",
+            "Extract the PDF content.", 8192
+        )
+    }
+
+    fun analyzeScreen(apiKey: String, model: String, jpeg: ByteArray): String {
+        require(jpeg.isNotEmpty() && jpeg.size <= 3_500_000) { "Screen image बहुत बड़ी है।" }
+        return generateMediaText(
+            apiKey, model, "image/jpeg", jpeg,
+            "Describe the current device screen for the user. Read visible text accurately, identify app/page and visible controls, and explain the current state. Do not infer hidden information or perform actions. Return concise Hindi/Hinglish if the visible UI is Hindi, otherwise match the screen language.",
+            "Understand this user-requested screen capture.", 1200
+        )
+    }
+
+    private fun generateMediaText(
+        apiKey: String,
+        model: String,
+        mimeType: String,
+        bytes: ByteArray,
+        prompt: String,
+        userPrompt: String,
+        maxOutputTokens: Int
+    ): String {
+        val cleanKey = apiKey.trim()
+        val selectedModel = model.trim().removePrefix("models/")
+        require(cleanKey.isNotBlank() && selectedModel.startsWith("gemini-") && !selectedModel.contains('/')) {
+            "Gemini API Key या model सेटिंग सही नहीं है।"
+        }
+        val data = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", userPrompt))
+            .put(JSONObject().put("inlineData", JSONObject().put("mimeType", mimeType).put("data", data)))
+        val request = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt))))
+            .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", parts)))
+            .put("generationConfig", JSONObject().put("maxOutputTokens", maxOutputTokens))
+        val encodedModel = URLEncoder.encode(selectedModel, Charsets.UTF_8.name())
+        val connection = openConnection("$API_ROOT/models/$encodedModel:generateContent", cleanKey, "POST").apply {
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+        }
+        try {
+            connection.outputStream.use { it.write(request.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val body = readBody(connection, status)
+            if (status !in 200..299) throw apiError(status, body)
+            return extractText(JSONObject(body)).ifBlank {
+                throw IllegalStateException("Gemini ने कोई readable content नहीं लौटाया।")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun responseSchema(): JSONObject {
         val parameters = JSONObject()
             .put("type", "OBJECT")
