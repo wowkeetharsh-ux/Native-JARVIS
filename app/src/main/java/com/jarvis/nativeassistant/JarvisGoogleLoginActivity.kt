@@ -153,7 +153,6 @@ class JarvisGoogleLoginActivity : Activity() {
             statusText.text = "Google account connected. Restoring your secure session…"
         } else {
             statusText.text = "Continue securely with your Google account"
-            signInButton.text = "Continue with Google"
         }
     }
 
