@@ -190,12 +190,13 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
+        val hadPreviousPage = pageHost.childCount > 0
         activePage = index.coerceIn(0, 5)
         subScreenOpen = false
         bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
         val page: View = if (activePage in 0..3 && !JarvisSubscriptionManager.isPremium(this)) {
-            if (pageHost.childCount > 0) playPremiumLockedPrompt()
+            if (hadPreviousPage) playPremiumLockedPrompt()
             premiumGatePage()
         } else {
             pageViews.getOrPut(activePage) {
@@ -252,7 +253,7 @@ class MainActivity : Activity() {
         }
         player.setOnErrorListener { failed, _, _ ->
             runCatching { failed.release() }
-            if (welcomePlayer === failed) lockedPromptPlayer = null
+            if (welcomePlayer === failed) welcomePlayer = null
             true
         }
         player.start()
@@ -276,7 +277,6 @@ class MainActivity : Activity() {
 
     private fun requirePremium(): Boolean {
         if (JarvisSubscriptionManager.isPremium(this)) return true
-        playPremiumLockedPrompt()
         startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
         return false
     }
