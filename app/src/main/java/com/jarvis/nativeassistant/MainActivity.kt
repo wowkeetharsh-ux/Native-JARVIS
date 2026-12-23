@@ -1650,14 +1650,172 @@ class MainActivity : Activity() {
 
     private fun aiSettingsCard(): View {
         val box = column().apply {
-            background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
-            setPadding(dp(14), dp(12), dp(14), dp(14))
+            background = rounded(Color.rgb(6, 21, 39), dp(17), Color.rgb(16, 155, 204), dp(1))
+            setPadding(dp(14), dp(13), dp(14), dp(14))
         }
+        // Keep the API-key entry screen out of screenshots, screen recordings and Recents previews.
+        box.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) {
+                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            override fun onViewDetachedFromWindow(view: View) {
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
+        })
+
         box.addView(text(
-            "JARVIS uses this secure backend for AI answers. Save the URL and app token once, then run a lightweight token check here before using voice commands.",
-            12f, Color.rgb(158, 177, 200), false
+            "Gemini API Key सीधे यहाँ डालें। Verify होने के बाद J.A.R.V.I.S voice AI सीधे Google Gemini से जुड़ेगा।",
+            12f, Color.rgb(184, 211, 232), false
         ))
 
+        val apiKeyField = EditText(this).apply {
+            setSingleLine(true)
+            hint = "अपनी Gemini API Key यहाँ paste करें"
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.rgb(119, 150, 180))
+            textSize = 13f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            setTextIsSelectable(false)
+            background = rounded(Color.rgb(3, 11, 24), dp(11), Color.rgb(34, 132, 175), dp(1))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        val keyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        keyRow.addView(apiKeyField, LinearLayout.LayoutParams(0, dp(50), 1f))
+        val showHide = TextView(this).apply {
+            text = "SHOW"
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(65, 219, 244))
+            setPadding(dp(9), 0, dp(3), 0)
+            setOnClickListener {
+                val reveal = text == "SHOW"
+                val cursor = apiKeyField.selectionStart.coerceAtLeast(0)
+                apiKeyField.inputType = InputType.TYPE_CLASS_TEXT or
+                    (if (reveal) InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD else InputType.TYPE_TEXT_VARIATION_PASSWORD) or
+                    InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                apiKeyField.setSelection(cursor.coerceAtMost(apiKeyField.text?.length ?: 0))
+                text = if (reveal) "HIDE" else "SHOW"
+            }
+        }
+        keyRow.addView(showHide, LinearLayout.LayoutParams(dp(54), dp(50)))
+        box.addView(text("GEMINI API KEY", 10f, Color.rgb(63, 217, 241), true), marginParams(top = 11, bottom = 5))
+        box.addView(keyRow)
+
+        val directStatus = text("", 11f, Color.rgb(129, 212, 184), false).apply {
+            setPadding(0, dp(8), 0, dp(7))
+        }
+        fun refreshDirectStatus() {
+            directStatus.text = when {
+                JarvisAiSettings.hasUnreadableGeminiApiKey(this@MainActivity) ->
+                    "Saved Gemini key इस install पर unlock नहीं हुई। नई API Key दोबारा verify करें।"
+                JarvisAiSettings.hasGeminiApiKey(this@MainActivity) ->
+                    "SECURE KEY SAVED ✓  Direct Gemini mode • model: " + JarvisAiSettings.geminiModel(this@MainActivity)
+                else -> "API Key अभी save नहीं है। पहले Google AI Studio से key लें।"
+            }
+        }
+        refreshDirectStatus()
+        box.addView(directStatus)
+
+        box.addView(actionButton("SAVE & VERIFY GEMINI API KEY", true) {
+            var candidateKey = apiKeyField.text?.toString().orEmpty().trim()
+            if (candidateKey.isBlank()) candidateKey = JarvisAiSettings.geminiApiKey(this@MainActivity)
+            if (candidateKey.isBlank()) {
+                directStatus.text = "पहले अपनी Gemini API Key paste करें।"
+                Toast.makeText(this@MainActivity, "Gemini API Key दर्ज करें।", Toast.LENGTH_LONG).show()
+                return@actionButton
+            }
+            directStatus.text = "Google Gemini से secure connection जाँचा जा रहा है…"
+            Thread({
+                try {
+                    val model = GeminiDirectClient.verifyApiKey(candidateKey)
+                    val saved = if (apiKeyField.text?.isNotBlank() == true) {
+                        JarvisAiSettings.saveGeminiApiKey(this@MainActivity, candidateKey, model)
+                    } else {
+                        true
+                    }
+                    candidateKey = ""
+                    if (!saved) throw IllegalStateException("API Key Android Keystore में secure save नहीं हुई।")
+                    runOnUiThread {
+                        apiKeyField.text?.clear()
+                        showHide.text = "SHOW"
+                        apiKeyField.inputType = InputType.TYPE_CLASS_TEXT or
+                            InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                        refreshDirectStatus()
+                        Toast.makeText(this@MainActivity,
+                            "Gemini API connected ✓  Model: " + model, Toast.LENGTH_LONG).show()
+                    }
+                } catch (error: Exception) {
+                    candidateKey = ""
+                    val message = error.message?.take(350).orEmpty().ifBlank { "Gemini API verification असफल हुई।" }
+                    runOnUiThread {
+                        directStatus.text = message
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, "Jarvis-Gemini-Key-Verify").start()
+        }, LinearLayout.LayoutParams(-1, dp(50)))
+
+        box.addView(actionButton("GOOGLE AI STUDIO खोलें  ↗", false) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")))
+            } catch (_: Exception) {
+                Toast.makeText(this@MainActivity, "Google AI Studio link नहीं खुल पाया। Browser में aistudio.google.com/app/apikey खोलें।",
+                    Toast.LENGTH_LONG).show()
+            }
+        }, marginParams(top = 8))
+
+        box.addView(actionButton("CLEAR SAVED GEMINI API KEY", false) {
+            android.app.AlertDialog.Builder(this@MainActivity)
+                .setTitle("Gemini API Key हटाएँ?")
+                .setMessage("इस device से encrypted Gemini API Key और चुना हुआ model हट जाएगा। JARVIS फिर optional backend connection इस्तेमाल करेगा।")
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CLEAR KEY") { _, _ ->
+                    JarvisAiSettings.clearGeminiApiKey(this@MainActivity)
+                    apiKeyField.text?.clear()
+                    refreshDirectStatus()
+                    Toast.makeText(this@MainActivity, "Gemini API Key इस device से हटा दी गई।", Toast.LENGTH_LONG).show()
+                }.show()
+        }, marginParams(top = 7))
+
+        val steps = column().apply {
+            background = rounded(Color.rgb(239, 249, 253), dp(13), Color.rgb(168, 220, 235), dp(1))
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+        }
+        steps.addView(text("GEMINI API KEY कैसे पाएँ?", 15f, Color.rgb(4, 24, 42), true))
+        steps.addView(text("1. ऊपर Google AI Studio खोलें।", 12f, Color.rgb(8, 29, 48), true), marginParams(top = 8))
+        steps.addView(text("2. अपने Google Account से sign in करें और Get API key → Create API key दबाएँ।", 12f, Color.rgb(8, 29, 48), false), marginParams(top = 4))
+        steps.addView(text("3. बनी हुई key Copy करें, J.A.R.V.I.S में वापस आएँ और ऊपर वाले बॉक्स में Paste करें।", 12f, Color.rgb(8, 29, 48), false), marginParams(top = 4))
+        steps.addView(text("4. SAVE & VERIFY दबाएँ। “SECURE KEY SAVED” आने पर Direct Gemini mode तैयार है।", 12f, Color.rgb(8, 29, 48), false), marginParams(top = 4))
+        box.addView(steps, marginParams(top = 12))
+
+        val privacy = column().apply {
+            background = rounded(Color.rgb(27, 20, 16), dp(11), Color.rgb(179, 108, 58), dp(1))
+            setPadding(dp(11), dp(9), dp(11), dp(9))
+        }
+        privacy.addView(text("SECURITY & PRIVACY", 11f, Color.rgb(255, 195, 125), true))
+        privacy.addView(text(
+            "• Key Android Keystore की non-exportable AES-GCM key से encrypt होकर private app storage में रहती है।\n" +
+            "• Key APK, GitHub, Render, logs या Android backup में नहीं जाती; save के बाद input खाली हो जाता है।\n" +
+            "• इस screen पर screenshot और screen recording रोकी जाती है। Key केवल secure HTTPS header में Google को भेजी जाती है।\n" +
+            "• 100% hack-proof कोई on-device key नहीं होती। Rooted/tampered phone से runtime में key misuse हो सकती है; Google Cloud में API restriction और usage limits लगाएँ।",
+            10f, Color.rgb(244, 229, 214), false
+        ), marginParams(top = 5))
+        box.addView(privacy, marginParams(top = 10))
+
+        val backendToggle = actionButton("OPTIONAL BACKEND CONNECTION  ▾", false) { }
+        val backendBox = column().apply {
+            background = rounded(Color.rgb(15, 27, 49), dp(14), Color.rgb(31, 75, 105), dp(1))
+            setPadding(dp(12), dp(11), dp(12), dp(12))
+            visibility = View.GONE
+        }
+        backendBox.addView(text(
+            "यह connection PDF extraction, Screen Understanding, Plugins और cloud sync जैसी server सुविधाओं के लिए है। सामान्य Gemini voice chat के लिए ऊपर Direct Gemini Key काफी है।",
+            11f, Color.rgb(158, 177, 200), false
+        ))
         val endpoint = EditText(this).apply {
             setSingleLine(true)
             hint = "अपना HTTPS backend URL यहाँ paste करें"
@@ -1669,134 +1827,91 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        box.addView(text("BACKEND HTTPS URL", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
-        box.addView(endpoint, LinearLayout.LayoutParams(-1, dp(48)))
-
-        val token = EditText(this).apply {
+        backendBox.addView(text("BACKEND HTTPS URL", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 9, bottom = 4))
+        backendBox.addView(endpoint, LinearLayout.LayoutParams(-1, dp(46)))
+        val backendToken = EditText(this).apply {
             setSingleLine(true)
-            hint = "Saved token is hidden • paste only to replace it"
+            hint = "Saved backend token hidden • paste to replace"
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(110, 132, 158))
-            textSize = 13f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 12f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             background = rounded(Color.rgb(7, 13, 27), dp(10), Color.rgb(43, 80, 108), dp(1))
             setPadding(dp(12), dp(10), dp(12), dp(10))
         }
-        box.addView(text("BACKEND ACCESS TOKEN", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 10, bottom = 4))
-        box.addView(token, LinearLayout.LayoutParams(-1, dp(48)))
-
-        val stateLabel = text("", 11f, Color.rgb(125, 190, 174), false).apply {
-            setPadding(0, dp(8), 0, dp(8))
+        backendBox.addView(text("BACKEND ACCESS TOKEN", 10f, Color.rgb(74, 199, 224), true), marginParams(top = 9, bottom = 4))
+        backendBox.addView(backendToken, LinearLayout.LayoutParams(-1, dp(46)))
+        val backendStatus = text("", 11f, Color.rgb(125, 190, 174), false).apply {
+            setPadding(0, dp(6), 0, dp(6))
         }
-        fun refreshSavedState() {
-            stateLabel.text = when {
-                JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity) ->
-                    "Saved token इस install पर unlock नहीं हो पाया। Render से current token दोबारा paste करके SAVE करें।"
-                JarvisAiSettings.endpoint(this@MainActivity).isBlank() ->
-                    "Backend URL missing • URL दर्ज करें।"
-                JarvisAiSettings.hasToken(this@MainActivity) ->
-                    "Token इस device पर encrypted save है। Server acceptance अभी verify नहीं हुई है।"
-                else ->
-                    "Backend URL ready • access token अभी save नहीं हुआ है।"
+        fun refreshBackendStatus() {
+            backendStatus.text = when {
+                JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity) -> "Saved backend token unlock नहीं हुआ। Current token दोबारा paste करें।"
+                JarvisAiSettings.endpoint(this@MainActivity).isBlank() -> "Optional backend URL अभी दर्ज नहीं है।"
+                JarvisAiSettings.hasToken(this@MainActivity) -> "Backend app token इस device पर encrypted save है।"
+                else -> "Backend URL दर्ज है; app token अभी save नहीं है।"
             }
         }
-        refreshSavedState()
-        box.addView(stateLabel)
-
-        box.addView(actionButton("SAVE AI SETTINGS", false) {
-            val enteredEndpoint = endpoint.text?.toString().orEmpty()
-            val enteredToken = token.text?.toString().orEmpty()
-            if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
-                val message = if (JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity))
-                    "Saved token unlock नहीं हुआ। Render से current JARVIS_CLIENT_TOKEN दोबारा paste करें।"
-                else "Render से JARVIS_CLIENT_TOKEN डालें।"
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-            } else if (JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
-                token.text?.clear()
-                refreshSavedState()
-                Toast.makeText(this@MainActivity, "AI backend settings saved", Toast.LENGTH_LONG).show()
+        refreshBackendStatus()
+        backendBox.addView(backendStatus)
+        backendBox.addView(actionButton("SAVE BACKEND SETTINGS", false) {
+            val newEndpoint = endpoint.text?.toString().orEmpty()
+            val newToken = backendToken.text?.toString().orEmpty()
+            if (newToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
+                Toast.makeText(this@MainActivity, "Render का JARVIS_CLIENT_TOKEN paste करें।", Toast.LENGTH_LONG).show()
+            } else if (JarvisAiSettings.save(this@MainActivity, newEndpoint, newToken)) {
+                backendToken.text?.clear()
+                refreshBackendStatus()
+                Toast.makeText(this@MainActivity, "Optional backend settings saved.", Toast.LENGTH_LONG).show()
             } else {
-                Toast.makeText(this@MainActivity, "Valid HTTPS URL दर्ज करें।", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@MainActivity, "Valid HTTPS backend URL दर्ज करें।", Toast.LENGTH_LONG).show()
             }
-        }, LinearLayout.LayoutParams(-1, dp(48)))
-
-        box.addView(actionButton("VERIFY BACKEND TOKEN", true) {
-            val enteredEndpoint = endpoint.text?.toString().orEmpty().trim()
-            val enteredToken = token.text?.toString().orEmpty().trim()
-
-            if (enteredEndpoint.isBlank() || !enteredEndpoint.startsWith("https://", ignoreCase = true)) {
-                Toast.makeText(this@MainActivity, "Backend HTTPS URL जाँचें।", Toast.LENGTH_LONG).show()
-            } else if (enteredToken.isBlank() && !JarvisAiSettings.hasToken(this@MainActivity)) {
-                val message = if (JarvisAiSettings.hasUnreadableSavedToken(this@MainActivity))
-                    "Saved token unlock नहीं हुआ। Current Render token paste करके SAVE करें।"
-                else "Render का JARVIS_CLIENT_TOKEN paste करके SAVE करें।"
-                stateLabel.text = message
-                Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+        }, marginParams(top = 7))
+        backendBox.addView(actionButton("VERIFY BACKEND TOKEN", false) {
+            val endpointValue = endpoint.text?.toString().orEmpty().trim()
+            val tokenValue = backendToken.text?.toString().orEmpty().trim()
+                .ifBlank { JarvisAiSettings.token(this@MainActivity) }
+            if (!endpointValue.startsWith("https://", ignoreCase = true) || tokenValue.isBlank()) {
+                Toast.makeText(this@MainActivity, "HTTPS URL और JARVIS_CLIENT_TOKEN दोनों दर्ज करें।", Toast.LENGTH_LONG).show()
             } else {
-                if (!JarvisAiSettings.save(this@MainActivity, enteredEndpoint, enteredToken)) {
-                    Toast.makeText(this@MainActivity, "Settings save नहीं हुईं। HTTPS URL और token जाँचें।", Toast.LENGTH_LONG).show()
-                    return@actionButton
-                }
-                token.text?.clear()
-                val savedEndpoint = JarvisAiSettings.endpoint(this@MainActivity)
-                val savedToken = JarvisAiSettings.token(this@MainActivity)
-                if (savedToken.isBlank()) {
-                    stateLabel.text = "Saved token उपलब्ध नहीं है। Current Render token दोबारा save करें।"
-                    return@actionButton
-                }
-                stateLabel.text = "Checking secure backend access…"
+                backendStatus.text = "Backend token verify हो रहा है…"
                 Thread({
                     try {
-                        val result = AssistantBackendClient.testConnection(savedEndpoint, savedToken)
-                        val aiConfigured = result.optBoolean("aiConfigured", false)
+                        val result = AssistantBackendClient.testConnection(endpointValue, tokenValue)
                         runOnUiThread {
-                            stateLabel.text = if (aiConfigured) {
-                                "TOKEN ACCEPTED ✓ Backend AI service configured है।"
-                            } else {
-                                "TOKEN ACCEPTED ✓ लेकिन backend पर GEMINI_API_KEY configured नहीं है।"
-                            }
-                            Toast.makeText(this@MainActivity, "JARVIS backend token accepted ✓", Toast.LENGTH_LONG).show()
+                            backendStatus.text = if (result.optBoolean("aiConfigured", false))
+                                "BACKEND TOKEN ACCEPTED ✓  AI backend configured है।"
+                            else "TOKEN ACCEPTED ✓  Render में GEMINI_API_KEY configure नहीं है।"
+                            backendToken.text?.clear()
                         }
                     } catch (error: Exception) {
-                        val detail = error.message.orEmpty()
-                        val message = when {
-                            detail.contains("HTTP 401") || detail.contains("client_token_rejected") ->
-                                "Backend ने token accept नहीं किया। Render में latest JARVIS_CLIENT_TOKEN से मिलाएँ और फिर SAVE करें।"
-                            detail.contains("HTTP 503") || detail.contains("client_token_not_configured") ->
-                                "Render backend में JARVIS_CLIENT_TOKEN configured नहीं है।"
-                            detail.contains("UnknownHost", true) || detail.contains("timed out", true) ||
-                                detail.contains("timeout", true) || detail.contains("Unable to resolve", true) ->
-                                "Backend तक network connection नहीं हो रहा। Internet और URL जाँचें।"
-                            else -> "Backend check असफल हुआ: $detail"
-                        }
-                        runOnUiThread {
-                            stateLabel.text = message
-                            Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
-                        }
+                        val message = error.message.orEmpty().take(300).ifBlank { "Backend token verify नहीं हुआ।" }
+                        runOnUiThread { backendStatus.text = message }
                     }
                 }, "Jarvis-Backend-Token-Check").start()
             }
-        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(8) })
-
-        box.addView(actionButton("CLEAR SAVED TOKEN", false) {
+        }, marginParams(top = 6))
+        backendBox.addView(actionButton("CLEAR SAVED BACKEND TOKEN", false) {
             android.app.AlertDialog.Builder(this@MainActivity)
-                .setTitle("Clear saved backend token?")
-                .setMessage("This removes the encrypted app token from this device. It does not change Render settings.")
+                .setTitle("Backend token हटाएँ?")
+                .setMessage("यह केवल इस device पर saved app token हटाएगा।")
                 .setNegativeButton("CANCEL", null)
                 .setPositiveButton("CLEAR") { _, _ ->
                     JarvisAiSettings.clearToken(this@MainActivity)
-                    refreshSavedState()
-                    Toast.makeText(this@MainActivity, "Saved token cleared.", Toast.LENGTH_SHORT).show()
+                    refreshBackendStatus()
                 }.show()
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+        }, marginParams(top = 6))
 
-        box.addView(text(
-            "Gemini API key stays private in Render as GEMINI_API_KEY. The app stores only JARVIS_CLIENT_TOKEN using Android Keystore encryption.",
-            10f, Color.rgb(125, 145, 170), false
-        ).apply { setPadding(0, dp(8), 0, 0) })
+        backendToggle.setOnClickListener {
+            val expand = backendBox.visibility != View.VISIBLE
+            backendBox.visibility = if (expand) View.VISIBLE else View.GONE
+            backendToggle.text = if (expand) "OPTIONAL BACKEND CONNECTION  ▴" else "OPTIONAL BACKEND CONNECTION  ▾"
+        }
+        box.addView(backendToggle, marginParams(top = 12))
+        box.addView(backendBox)
         return box
     }
-
 
     private fun profileCard(): View {
         val box = column()
