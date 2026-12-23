@@ -110,9 +110,14 @@ class JarvisScreenCaptureService : Service() {
     private fun sendForAnalysis(jpeg: ByteArray) {
         Thread {
             try {
-                val result = AssistantBackendClient.analyzeScreen(
-                    JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), jpeg
-                )
+                val directKey = JarvisAiSettings.geminiApiKey(this)
+                val result = if (directKey.isNotBlank()) {
+                    GeminiDirectClient.analyzeScreen(directKey, JarvisAiSettings.geminiModel(this), jpeg)
+                } else {
+                    AssistantBackendClient.analyzeScreen(
+                        JarvisAiSettings.endpoint(this), JarvisAiSettings.token(this), jpeg
+                    )
+                }
                 finishWithResult(result)
             } catch (error: Exception) {
                 finishWithError("Screen analysis failed: ${error.message}")
