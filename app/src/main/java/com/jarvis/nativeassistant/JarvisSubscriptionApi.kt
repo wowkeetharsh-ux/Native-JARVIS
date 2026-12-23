@@ -9,9 +9,9 @@ internal object JarvisSubscriptionApi {
         request(endpoint, sessionToken, "/api/subscription/create-order", "POST",
             JSONObject().put("plan", plan))
 
-    fun verifyPayment(endpoint: String, sessionToken: String, orderId: String, paymentId: String): JSONObject =
+    fun verifyPayment(endpoint: String, sessionToken: String, orderId: String, paymentId: String, signature: String): JSONObject =
         request(endpoint, sessionToken, "/api/subscription/verify", "POST",
-            JSONObject().put("orderId", orderId).put("paymentId", paymentId))
+            JSONObject().put("orderId", orderId).put("paymentId", paymentId).put("signature", signature))
 
     fun status(endpoint: String, sessionToken: String): JSONObject =
         request(endpoint, sessionToken, "/api/subscription/status", "GET", null)
