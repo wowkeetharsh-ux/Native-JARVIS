@@ -1,0 +1,27 @@
+name: Publish JARVIS APK release
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful JARVIS APK build workflow run ID
+        required: true
+        default: "51372419332"
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download APK build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "JARVIS-2.35.4-APK-artifact" --dir release-files
+          test -s release-files/JARVIS-2.35.4.apk
+      - name: Publish public APK release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v2.35.4 release-files/JARVIS-2.35.4.apk --repo "$GITHUB_REPOSITORY" --title "J.A.R.V.I.S 2.35.4" --notes "J.A.R.V.I.S Android APK release."
