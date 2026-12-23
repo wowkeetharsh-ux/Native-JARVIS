@@ -991,9 +991,10 @@ class MainActivity : Activity() {
         "सेटअप और रोज़मर्रा के controls अलग-अलग समूहों में।"
     ) { body ->
         val signedInEmail = JarvisAccountManager.email(this)
+        val signedIn = JarvisAccountManager.isSignedIn(this)
         body.addView(settingRowView(
             "Google Account",
-            if (signedInEmail.isBlank()) "Continue with Google / Gmail login" else "Signed in • $signedInEmail"
+            if (!signedIn) "Continue with Google / Gmail login" else "Signed in • $signedInEmail"
         ) {
             startActivity(Intent(this, JarvisGoogleLoginActivity::class.java))
         }, marginParams(bottom = 9))
