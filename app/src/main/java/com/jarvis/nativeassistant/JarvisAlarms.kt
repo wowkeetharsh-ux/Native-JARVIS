@@ -199,13 +199,23 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
             android.util.Log.e("JarvisAlarmReceiver", "Alarm playback service could not start", error)
             runCatching {
                 val manager = context.getSystemService(android.app.NotificationManager::class.java)
+                val fallbackChannel = "jarvis_custom_alarm_fallback_v2"
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val alarmUri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                        ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                    val attributes = android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
                     manager?.createNotificationChannel(
                         android.app.NotificationChannel(
-                            JarvisAlarmPlaybackService.CHANNEL_ID,
-                            "JARVIS custom alarms",
+                            fallbackChannel,
+                            "JARVIS alarm fallback",
                             android.app.NotificationManager.IMPORTANCE_HIGH
-                        )
+                        ).apply {
+                            setSound(alarmUri, attributes)
+                            enableVibration(true)
+                        }
                     )
                 }
                 val reply = PendingIntent.getActivity(
@@ -216,7 +226,7 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 )
                 val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-                    android.app.Notification.Builder(context, JarvisAlarmPlaybackService.CHANNEL_ID)
+                    android.app.Notification.Builder(context, fallbackChannel)
                 else @Suppress("DEPRECATION") android.app.Notification.Builder(context)
                 val notification = builder
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
