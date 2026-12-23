@@ -85,7 +85,7 @@ class JarvisAlarmPlaybackService : Service() {
             } else startForeground(NOTIFICATION_ID, notification)
         } catch (error: Exception) {
             Log.e(TAG, "Alarm media foreground service could not start", error)
-            playFallbackAlarmTone()
+            postFallbackAlarmNotification(description, open, enableVoice)
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -100,6 +100,46 @@ class JarvisAlarmPlaybackService : Service() {
 
         if (pendingAudioPath.isNotBlank()) playAttachedAudio() else startLocalSpeech()
         return START_NOT_STICKY
+    }
+
+    private fun postFallbackAlarmNotification(
+        message: String,
+        openIntent: PendingIntent,
+        voiceIntent: PendingIntent
+    ) {
+        runCatching {
+            val fallbackChannel = "jarvis_custom_alarm_fallback_v2"
+            val manager = getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val alarmUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val attributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                manager.createNotificationChannel(
+                    NotificationChannel(fallbackChannel, "JARVIS alarm fallback", NotificationManager.IMPORTANCE_HIGH)
+                        .apply {
+                            setSound(alarmUri, attributes)
+                            enableVibration(true)
+                            description = "Fallback audible alert for JARVIS custom alarms"
+                        }
+                )
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                Notification.Builder(this, fallbackChannel)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+            manager.notify(NOTIFICATION_ID, builder
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("JARVIS • आपका अलार्म")
+                .setContentText(message.take(120))
+                .setContentIntent(openIntent)
+                .addAction(android.R.drawable.ic_btn_speak_now, "VOICE REPLY", voiceIntent)
+                .setAutoCancel(true)
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .build())
+        }.onFailure { Log.e(TAG, "Fallback alarm notification could not be posted", it) }
     }
 
     private fun startLocalSpeech() {
