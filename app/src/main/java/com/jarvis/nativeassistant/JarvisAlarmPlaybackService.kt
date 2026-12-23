@@ -171,10 +171,10 @@ class JarvisAlarmPlaybackService : Service() {
             }
             val ring = RingtoneManager.getRingtone(this, uri)
                 ?: throw IllegalStateException("Android alarm ringtone could not be loaded.")
-            ring.audioAttributes = AudioAttributes.Builder()
+            ring.setAudioAttributes(AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
+                .build())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) ring.isLooping = true
             fallbackRingtone = ring
             ring.play()
