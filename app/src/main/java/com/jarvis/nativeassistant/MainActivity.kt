@@ -1813,7 +1813,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         backendBox.addView(text(
-            "यह connection PDF extraction, Screen Understanding, Plugins और cloud sync जैसी server सुविधाओं के लिए है। सामान्य Gemini voice chat के लिए ऊपर Direct Gemini Key काफी है।",
+            "यह connection PDF/Document import, Plugins/OAuth और cloud sync जैसी server सुविधाओं के लिए है। Direct Gemini Key से voice AI और user-approved Screen Understanding सीधे Google से चलते हैं।",
             11f, Color.rgb(158, 177, 200), false
         ))
         val endpoint = EditText(this).apply {
