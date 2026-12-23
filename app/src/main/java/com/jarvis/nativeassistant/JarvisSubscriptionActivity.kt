@@ -13,13 +13,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.razorpay.Checkout
-import com.razorpay.PaymentResultListener
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
+class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
     private lateinit var statusText: TextView
     private lateinit var accountButton: TextView
     private lateinit var monthButton: TextView
@@ -173,8 +174,9 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
                     pendingOrderId = order.optString("orderId")
                     val keyId = order.optString("keyId")
                     val amount = order.optInt("amount")
-                    if (pendingOrderId.isBlank() || keyId.isBlank() || amount <= 0) {
-                        statusText.text = "Payment server ने अधूरी order information दी।"
+                    if (pendingOrderId.isBlank() || keyId.isBlank() || amount <= 0 ||
+                        !keyId.startsWith("rzp_live_") || order.optString("mode") != "live") {
+                        statusText.text = "Live Razorpay order information नहीं मिली। Live API keys और backend configuration जाँचें।"
                         return@onSuccess
                     }
                     try {
@@ -198,19 +200,29 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         }.start()
     }
 
-    override fun onPaymentSuccess(razorpayPaymentId: String?) {
-        val paymentId = razorpayPaymentId.orEmpty()
-        if (paymentId.isBlank() || pendingOrderId.isBlank()) {
-            statusText.text = "Payment callback में order या payment ID नहीं मिली। Premium अभी locked है।"
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val callbackData = paymentData?.data
+        val paymentId = callbackData?.optString("razorpay_payment_id").orEmpty()
+            .ifBlank { razorpayPaymentId.orEmpty() }
+        val orderId = callbackData?.optString("razorpay_order_id").orEmpty()
+            .ifBlank { pendingOrderId }
+        val signature = callbackData?.optString("razorpay_signature").orEmpty()
+
+        if (paymentId.isBlank() || orderId.isBlank() || signature.isBlank()) {
+            statusText.text = "Razorpay का order/payment/signature response अधूरा है। Premium locked रहेगा। Restore / Check Premium दबाएँ।"
+            return
+        }
+        if (pendingOrderId.isNotBlank() && orderId != pendingOrderId) {
+            statusText.text = "Payment order mismatch मिला। Premium locked रहेगा।"
             return
         }
         setBusy(true)
-        statusText.text = "Payment मिल गया। Server से secure verification हो रहा है…"
+        statusText.text = "Payment मिल गया। Server से signature और captured status verify हो रहा है…"
         Thread {
             val result = runCatching {
                 JarvisSubscriptionApi.verifyPayment(
                     JarvisAiSettings.endpoint(this), JarvisAccountManager.sessionToken(this),
-                    pendingOrderId, paymentId
+                    orderId, paymentId, signature
                 )
             }
             runOnUiThread {
@@ -230,7 +242,7 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
         }.start()
     }
 
-    override fun onPaymentError(code: Int, response: String?) {
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
         statusText.text = "Payment cancel/failed (code $code). Premium locked है। " + response.orEmpty().take(160)
         Toast.makeText(this, "Payment पूरा नहीं हुआ।", Toast.LENGTH_LONG).show()
     }
