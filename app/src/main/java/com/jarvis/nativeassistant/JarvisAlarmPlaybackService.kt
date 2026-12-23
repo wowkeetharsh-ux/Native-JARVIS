@@ -233,8 +233,8 @@ class JarvisAlarmPlaybackService : Service() {
     private fun playAttachedAudio() {
         val file = File(pendingAudioPath)
         if (!file.isFile || !file.canRead()) {
-            Log.e(TAG, "Saved alarm audio is missing or unreadable")
-            stopSelf()
+            Log.e(TAG, "Saved alarm audio is missing or unreadable; using voice/tone fallback")
+            startLocalSpeech()
             return
         }
         try {
@@ -257,14 +257,14 @@ class JarvisAlarmPlaybackService : Service() {
                 }
                 setOnErrorListener { _, what, extra ->
                     Log.e(TAG, "Alarm audio playback error: " + what + "/" + extra)
-                    stopSelf()
+                    if (pendingMessage.isNotBlank()) startLocalSpeech() else playFallbackAlarmTone()
                     true
                 }
                 prepareAsync()
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Unable to play saved alarm audio", e)
-            stopSelf()
+            Log.e(TAG, "Unable to play saved alarm audio; using voice/tone fallback", e)
+            if (pendingMessage.isNotBlank()) startLocalSpeech() else playFallbackAlarmTone()
         }
     }
 
