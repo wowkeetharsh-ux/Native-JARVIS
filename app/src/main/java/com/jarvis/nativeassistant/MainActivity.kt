@@ -114,6 +114,16 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisAccountManager.isSignedIn(this)) {
+            val login = Intent(this, JarvisGoogleLoginActivity::class.java)
+                .putExtra(JarvisGoogleLoginActivity.EXTRA_FORCE_LOGIN, true)
+            if (intent?.getBooleanExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, false) == true) {
+                login.putExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, true)
+            }
+            startActivity(login)
+            finish()
+            return
+        }
         // Clear stale service status left behind if Android killed the previous process.
         if (!JarvisService.isRunningInCurrentProcess()) {
             getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).edit()
@@ -163,6 +173,7 @@ class MainActivity : Activity() {
     private fun setupBottomNavigation() {
         bottomNav.removeAllViews()
         navItems.clear()
+        val premium = JarvisSubscriptionManager.isPremium(this)
         val items = listOf(
             Triple("⌂", "Home", 0),
             Triple("▦", "Tools", 1),
@@ -174,13 +185,29 @@ class MainActivity : Activity() {
         items.forEach { (icon, label, index) ->
             val item = column().apply {
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(5), dp(3), dp(5))
+                setPadding(dp(2), dp(4), dp(2), dp(4))
                 background = rounded(Color.TRANSPARENT, dp(13), Color.TRANSPARENT, 0)
                 setOnClickListener { showPage(index) }
                 isClickable = true
+                isFocusable = true
             }
-            item.addView(text(icon, 23f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (label == "Apps Notification") 7.6f else 10f, Color.rgb(158, 177, 200), true).apply {
+            val iconHolder = FrameLayout(this)
+            iconHolder.addView(text(icon, 22f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(-1, -1))
+            if (index in 1..4 && !premium) {
+                val lock = text("🔒", 8f, Color.rgb(255, 202, 40), true).apply {
+                    gravity = Gravity.CENTER
+                    setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.rgb(255, 177, 0))
+                }
+                iconHolder.addView(lock, FrameLayout.LayoutParams(dp(14), dp(14), Gravity.TOP or Gravity.END).apply {
+                    topMargin = dp(0)
+                    rightMargin = dp(0)
+                })
+            }
+            item.addView(iconHolder, LinearLayout.LayoutParams(dp(32), dp(28)))
+            item.addView(text(label, if (label == "Apps Notification") 7.4f else 9.5f,
+                Color.rgb(158, 177, 200), true).apply {
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(0, dp(2), 0, 0)
@@ -191,8 +218,9 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
-        val hadPreviousPage = pageHost.childCount > 0
-        activePage = index.coerceIn(0, 5)
+        val requestedPage = index.coerceIn(0, 5)
+        if (requestedPage in 1..4 && !requirePremium()) return
+        activePage = requestedPage
         subScreenOpen = false
         bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
@@ -325,9 +353,11 @@ class MainActivity : Activity() {
                 val wasPremium = JarvisSubscriptionManager.isPremium(this)
                 JarvisSubscriptionManager.applyServerStatus(this, result)
                 val isPremium = JarvisSubscriptionManager.isPremium(this)
-                if (wasPremium != isPremium || isPremium) {
+                if (wasPremium != isPremium) {
                     pageViews.clear()
-                    if (activePage in 0..3) showPage(activePage)
+                    setupBottomNavigation()
+                    val destination = if (!isPremium && activePage in 1..4) 0 else activePage
+                    showPage(destination)
                 }
             }
         }.start()
@@ -604,7 +634,219 @@ class MainActivity : Activity() {
         return scroll
     }
 
-    private fun homePage(): View {
+    private fun homePage(): View =
+        if (JarvisSubscriptionManager.isPremium(this)) assistantHomePage() else premiumRequiredHomePage()
+
+    private fun premiumRequiredHomePage(): View {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackgroundColor(Color.rgb(1, 6, 16))
+        }
+        val body = column().apply {
+            setPadding(dp(14), dp(7), dp(14), dp(12))
+            setBackgroundColor(Color.rgb(1, 6, 16))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val menu = homeIconButton("☰") { showHomeMenu(header) }
+        header.addView(menu, LinearLayout.LayoutParams(dp(43), dp(43)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        brand.addView(JarvisLogoView(this), LinearLayout.LayoutParams(dp(39), dp(39)))
+        val words = column()
+        words.addView(text("J.A.R.V.I.S", 22f, Color.WHITE, true))
+        words.addView(text("PERSONAL AI ASSISTANT", 8f, Color.rgb(0, 218, 235), true))
+        brand.addView(words, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            gravity = Gravity.CENTER
+        })
+        val notify = homeIconButton("♧") { showPage(4) }
+        header.addView(notify, LinearLayout.LayoutParams(dp(43), dp(43)))
+        body.addView(header)
+
+        val orbStage = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        orb = VoiceOrbView(this)
+        orb.setVisualState("IDLE", 0f)
+        orbStage.addView(orb, FrameLayout.LayoutParams(-1, -1))
+        body.addView(orbStage, LinearLayout.LayoutParams(-1, dp(208)).apply {
+            topMargin = dp(0)
+        })
+
+        body.addView(text("🔒", 26f, Color.rgb(255, 204, 35), true).apply {
+            gravity = Gravity.CENTER
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.rgb(255, 178, 0))
+        }, marginParams(top = 0, bottom = 0))
+        body.addView(text("Premium Required", 24f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }, marginParams(top = 0, bottom = 2))
+        body.addView(text(
+            "Subscribe to unlock J.A.R.V.I.S and use voice commands",
+            11.5f, Color.rgb(228, 238, 250), false
+        ).apply {
+            gravity = Gravity.CENTER
+            maxLines = 2
+        }, marginParams(bottom = 6))
+
+        val micStage = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        micStage.addView(HomeWaveformView(this), FrameLayout.LayoutParams(-1, dp(55), Gravity.CENTER))
+        micButton = TextView(this).apply {
+            text = "🎙"
+            textSize = 34f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(162, 183, 201))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(4, 16, 31))
+                setStroke(dp(2), Color.rgb(110, 195, 224))
+            }
+            elevation = dp(6).toFloat()
+            contentDescription = "Premium locked microphone"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { requirePremium() }
+        }
+        micStage.addView(micButton, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
+        body.addView(micStage, LinearLayout.LayoutParams(-1, dp(78)))
+        body.addView(text("🔒  PREMIUM REQUIRED", 11f, Color.rgb(255, 215, 49), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(22), dp(7), dp(22), dp(7))
+            background = rounded(Color.rgb(24, 21, 8), dp(22), Color.rgb(244, 202, 27), dp(1))
+            isClickable = true
+            setOnClickListener { requirePremium() }
+        }, marginParams(top = 0, bottom = 9))
+
+        val features = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val featureSpecs = listOf(
+            Triple("🔦", "Torch", Color.rgb(196, 222, 255)),
+            Triple("▶", "YouTube", Color.rgb(255, 80, 75)),
+            Triple("☏", "WhatsApp", Color.rgb(65, 225, 151)),
+            Triple("◷", "Alarm", Color.rgb(255, 210, 45))
+        )
+        featureSpecs.forEachIndexed { index, spec ->
+            features.addView(premiumLockedFeature(spec.first, spec.second, spec.third),
+                LinearLayout.LayoutParams(0, dp(78), 1f).apply {
+                    if (index > 0) marginStart = dp(5)
+                    if (index < featureSpecs.lastIndex) marginEnd = dp(2)
+                })
+        }
+        body.addView(features, marginParams(bottom = 9))
+
+        val subscription = column().apply {
+            setPadding(dp(11), dp(10), dp(11), dp(11))
+            background = rounded(Color.rgb(4, 18, 34), dp(23), Color.rgb(0, 194, 255), dp(2))
+            elevation = dp(4).toFloat()
+        }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heading.addView(text("👑", 31f, Color.rgb(255, 210, 40), true),
+            LinearLayout.LayoutParams(dp(58), dp(54)))
+        val headingWords = column()
+        headingWords.addView(text("J.A.R.V.I.S Premium Subscription", 16f, Color.WHITE, true))
+        headingWords.addView(text(
+            "सभी Advanced Features का उपयोग करने के लिए Subscription लें।",
+            10.5f, Color.rgb(220, 230, 243), false
+        ), marginParams(top = 2))
+        heading.addView(headingWords, LinearLayout.LayoutParams(0, -2, 1f))
+        subscription.addView(heading)
+        val goldLine = View(this).apply { setBackgroundColor(Color.rgb(0, 171, 218)) }
+        subscription.addView(goldLine, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(5)
+            bottomMargin = dp(8)
+        })
+
+        val plans = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val planSpecs = listOf(
+            Triple("1 Month", "₹21", "/ Month"),
+            Triple("1 Year", "₹49", "/ Year"),
+            Triple("Lifetime", "₹99", "/ One Time")
+        )
+        planSpecs.forEachIndexed { index, plan ->
+            val planCard = column().apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(8), dp(4), dp(8))
+                background = rounded(
+                    if (index == 2) Color.rgb(23, 21, 10) else Color.rgb(5, 25, 43),
+                    dp(14),
+                    if (index == 2) Color.rgb(255, 196, 20) else Color.rgb(0, 185, 233),
+                    dp(if (index == 2) 2 else 1)
+                )
+                isClickable = true
+                setOnClickListener { startActivity(Intent(this@MainActivity, JarvisSubscriptionActivity::class.java)) }
+            }
+            planCard.addView(text(plan.first, 10f, Color.WHITE, true).apply { gravity = Gravity.CENTER })
+            planCard.addView(text(plan.second, 22f,
+                if (index == 2) Color.rgb(255, 219, 62) else Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+            }, marginParams(top = 3))
+            planCard.addView(text(plan.third, 8.5f, Color.rgb(190, 205, 221), false).apply {
+                gravity = Gravity.CENTER
+            }, marginParams(top = 1))
+            plans.addView(planCard, LinearLayout.LayoutParams(0, dp(88), 1f).apply {
+                if (index > 0) marginStart = dp(5)
+            })
+        }
+        subscription.addView(plans, marginParams(bottom = 9))
+        subscription.addView(actionButton("👑  SUBSCRIBE NOW  »", true) {
+            startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+        })
+        body.addView(subscription, marginParams(bottom = 8))
+
+        body.addView(HomeHorizonView(this), LinearLayout.LayoutParams(-1, dp(38)))
+        status = text("", 1f, Color.TRANSPARENT, false).apply { visibility = View.GONE }
+        detail = text("", 1f, Color.TRANSPARENT, false).apply { visibility = View.GONE }
+        scroll.addView(body)
+        return scroll
+    }
+
+    private fun premiumLockedFeature(icon: String, label: String, tint: Int): View {
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(5), dp(3), dp(5))
+            background = rounded(Color.rgb(4, 19, 35), dp(17), Color.rgb(0, 183, 226), dp(1))
+            elevation = dp(2).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { requirePremium() }
+        }
+        val iconHolder = FrameLayout(this)
+        iconHolder.addView(text(icon, 25f, tint, true).apply {
+            gravity = Gravity.CENTER
+        }, FrameLayout.LayoutParams(-1, -1))
+        iconHolder.addView(text("🔒", 9f, Color.rgb(255, 202, 35), true).apply {
+            gravity = Gravity.CENTER
+            setShadowLayer(dp(3).toFloat(), 0f, 0f, Color.rgb(255, 184, 0))
+        }, FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.END))
+        tile.addView(iconHolder, LinearLayout.LayoutParams(-1, dp(43)))
+        tile.addView(text(label, 10.5f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        return tile
+    }
+
+    private fun assistantHomePage(): View {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
@@ -2906,6 +3148,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!JarvisAccountManager.isSignedIn(this)) {
+            startActivity(Intent(this, JarvisGoogleLoginActivity::class.java)
+                .putExtra(JarvisGoogleLoginActivity.EXTRA_FORCE_LOGIN, true))
+            finish()
+            return
+        }
         val accountState = if (JarvisAccountManager.isSignedIn(this)) {
             JarvisAccountManager.userId(this) + "|" + JarvisAccountManager.email(this)
         } else ""

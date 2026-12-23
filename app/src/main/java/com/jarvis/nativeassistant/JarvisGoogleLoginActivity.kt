@@ -1,12 +1,19 @@
 package com.jarvis.nativeassistant
 
 import android.app.Activity
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.util.Base64
 import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -26,16 +33,23 @@ import java.util.concurrent.Executor
 class JarvisGoogleLoginActivity : Activity() {
     private lateinit var statusText: TextView
     private lateinit var signInButton: TextView
+    private lateinit var signInContainer: LinearLayout
     private lateinit var accountManager: CredentialManager
     private var pendingNonce = ""
     private var signingIn = false
+    private var forceLogin = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(2, 7, 17)
         window.navigationBarColor = Color.rgb(2, 7, 17)
         window.decorView.systemUiVisibility = 0
+        forceLogin = intent.getBooleanExtra(EXTRA_FORCE_LOGIN, false)
         accountManager = CredentialManager.create(this)
+        if (forceLogin && JarvisAccountManager.isSignedIn(this)) {
+            openMainAfterLogin()
+            return
+        }
         render()
         renderAccountState()
     }
@@ -43,36 +57,100 @@ class JarvisGoogleLoginActivity : Activity() {
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(22), dp(20), dp(22))
-            setBackgroundColor(Color.rgb(2, 7, 17))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(14), dp(20), dp(22))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(1, 7, 18), Color.rgb(1, 12, 27), Color.rgb(0, 5, 15))
+            )
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
-        root.addView(label("J.A.R.V.I.S ACCOUNT", 22f, Color.WHITE, true))
-        root.addView(label("Gmail Login", 15f, Color.rgb(73, 224, 243), true), params(top = 5, bottom = 18))
-        val card = panel()
-        card.addView(label("अपना Google account connect करें", 17f, Color.WHITE, true))
-        card.addView(label(
-            "आपका Premium इस Gmail account से सुरक्षित रूप से जुड़ेगा। दूसरे फोन में इसी Gmail से login करने पर खरीदा हुआ Premium वापस मिल जाएगा।",
-            13f, Color.rgb(177, 195, 216), false
-        ), params(top = 9, bottom = 14))
-        statusText = label("Login status check हो रहा है…", 12f, Color.rgb(190, 205, 223), false)
-        card.addView(statusText, params(bottom = 12))
-        signInButton = button("CONTINUE WITH GOOGLE", true) { beginSignIn() }
-        card.addView(signInButton, params(bottom = 9))
-        card.addView(button("SIGN OUT", false) { signOut() })
-        root.addView(card)
-        root.addView(button("BACK TO J.A.R.V.I.S", false) { finish() }, params(top = 14))
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(root)
+            setBackgroundColor(Color.rgb(1, 7, 18))
+        }
+
+        root.addView(ReactorView(this), LinearLayout.LayoutParams(-1, dp(285)).apply {
+            topMargin = dp(0)
+        })
+        root.addView(label("J.A.R.V.I.S", 42f, Color.rgb(81, 218, 255), true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.20f
+            setShadowLayer(dp(12).toFloat(), 0f, 0f, Color.rgb(0, 123, 255))
+        })
+        root.addView(label("Your Personal AI Assistant", 16f, Color.rgb(211, 231, 250), false).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.05f
+        }, params(top = 0, bottom = 30))
+
+        val welcome = label("Welcome to JARVIS", 29f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+        }
+        root.addView(welcome, params(bottom = 9))
+        root.addView(label(
+            "Log in to unlock your personal AI assistant, settings, and premium features.",
+            14f, Color.rgb(194, 210, 229), false
+        ).apply {
+            gravity = Gravity.CENTER
+            maxLines = 3
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }, params(bottom = 28))
+
+        signInContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(249, 250, 252))
+                cornerRadius = dp(22).toFloat()
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { beginSignIn() }
+        }
+        signInContainer.addView(GoogleMarkView(this), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginEnd = dp(13)
+        })
+        signInButton = label("Continue with Google", 19f, Color.rgb(17, 20, 25), true).apply {
+            gravity = Gravity.CENTER
+            isClickable = false
+        }
+        signInContainer.addView(signInButton)
+        root.addView(signInContainer, LinearLayout.LayoutParams(-1, dp(76)).apply {
+            leftMargin = dp(7)
+            rightMargin = dp(7)
+        })
+
+        statusText = label(
+            "Secure Google sign-in  •  One account",
+            12f, Color.rgb(183, 207, 230), false
+        ).apply {
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
+        }
+        root.addView(statusText, params(top = 19, bottom = 10))
+
+        root.addView(label("◇   Secure     •     Private     •     One Account", 13f,
+            Color.rgb(182, 207, 232), false).apply {
+            gravity = Gravity.CENTER
+        }, params(top = 8, bottom = 6))
+
+        if (!forceLogin) {
+            root.addView(button("SIGN OUT", false) { signOut() }, params(top = 12, bottom = 5))
+            root.addView(button("BACK TO J.A.R.V.I.S", false) { finish() }, params(top = 4))
+        }
         setContentView(scroll)
     }
 
     private fun renderAccountState() {
         if (JarvisAccountManager.isSignedIn(this)) {
             val display = JarvisAccountManager.name(this).ifBlank { JarvisAccountManager.email(this) }
-            statusText.text = "SIGNED IN\n$display\n" + JarvisAccountManager.email(this)
+            statusText.text = "SIGNED IN\n" + display + "\n" + JarvisAccountManager.email(this)
             signInButton.text = "CHANGE GOOGLE ACCOUNT"
         } else {
-            statusText.text = "अभी कोई Gmail account login नहीं है।"
-            signInButton.text = "CONTINUE WITH GOOGLE"
+            statusText.text = "Continue securely with your Google account"
+            signInButton.text = "Continue with Google"
         }
     }
 
@@ -80,8 +158,8 @@ class JarvisGoogleLoginActivity : Activity() {
         if (signingIn) return
         val endpoint = JarvisAiSettings.endpoint(this)
         val backendToken = JarvisAiSettings.token(this)
-        if (endpoint.isBlank() || backendToken.isBlank()) {
-            statusText.text = "पहले Settings → AI Connection में Render HTTPS URL और JARVIS backend access token save करें।"
+        if (endpoint.isBlank()) {
+            statusText.text = "JARVIS sign-in server उपलब्ध नहीं है। Internet connection जाँचें।"
             return
         }
         setBusy(true)
@@ -166,7 +244,7 @@ class JarvisGoogleLoginActivity : Activity() {
                     }
                     Toast.makeText(this, "Gmail Login successful", Toast.LENGTH_LONG).show()
                     setResult(Activity.RESULT_OK)
-                    finish()
+                    if (forceLogin) openMainAfterLogin() else finish()
                 }.onFailure { error ->
                     statusText.text = error.message ?: "Gmail account verify नहीं हुआ।"
                     renderAccountState()
@@ -192,6 +270,8 @@ class JarvisGoogleLoginActivity : Activity() {
         signingIn = busy
         signInButton.isEnabled = !busy
         signInButton.alpha = if (busy) 0.55f else 1f
+        signInContainer.isEnabled = !busy
+        signInContainer.alpha = if (busy) 0.65f else 1f
     }
 
     private fun secureNonce(): String {
@@ -201,6 +281,127 @@ class JarvisGoogleLoginActivity : Activity() {
             bytes,
             Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING
         )
+    }
+
+    private fun openMainAfterLogin() {
+        val next = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (intent.getBooleanExtra(MainActivity.EXTRA_AUTO_START_VOICE_FROM_ALARM, false)) {
+                putExtra(MainActivity.EXTRA_AUTO_START_VOICE_FROM_ALARM, true)
+            }
+        }
+        startActivity(next)
+        finish()
+    }
+
+    @Deprecated("Deprecated in Android API")
+    override fun onBackPressed() {
+        if (forceLogin) {
+            Toast.makeText(this, "J.A.R.V.I.S खोलने के लिए पहले Google से sign in करें।", Toast.LENGTH_SHORT).show()
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    private inner class ReactorView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height * 0.52f
+            val radius = minOf(width * 0.43f, height * 0.48f)
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(
+                cx, cy, radius * 1.20f,
+                intArrayOf(Color.argb(125, 0, 153, 255), Color.argb(34, 0, 92, 220), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.60f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, radius * 1.20f, paint)
+            paint.shader = null
+
+            val outer = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            for (ring in 0..5) {
+                val r = radius * (0.34f + ring * 0.115f)
+                paint.strokeWidth = dp(if (ring == 0) 3 else 1).toFloat()
+                paint.color = Color.argb(190 - ring * 22, 20, 185, 255)
+                canvas.drawCircle(cx, cy, r, paint)
+            }
+            paint.strokeWidth = dp(6).toFloat()
+            paint.color = Color.rgb(0, 190, 255)
+            canvas.drawArc(
+                RectF(cx - radius * 0.72f, cy - radius * 0.72f, cx + radius * 0.72f, cy + radius * 0.72f),
+                -45f, 78f, false, paint
+            )
+            paint.color = Color.rgb(0, 126, 255)
+            canvas.drawArc(
+                RectF(cx - radius * 0.72f, cy - radius * 0.72f, cx + radius * 0.72f, cy + radius * 0.72f),
+                95f, 90f, false, paint
+            )
+            paint.color = Color.rgb(52, 225, 255)
+            canvas.drawArc(
+                RectF(cx - radius * 0.72f, cy - radius * 0.72f, cx + radius * 0.72f, cy + radius * 0.72f),
+                220f, 72f, false, paint
+            )
+
+            paint.strokeWidth = dp(2).toFloat()
+            for (i in 0 until 48) {
+                val angle = Math.toRadians(i * 7.5 - 90.0)
+                val inner = radius * 0.78f
+                val outerR = radius * if (i % 4 == 0) 0.94f else 0.87f
+                paint.color = if (i % 4 == 0) Color.rgb(56, 217, 255) else Color.argb(105, 15, 157, 245)
+                canvas.drawLine(
+                    cx + kotlin.math.cos(angle).toFloat() * inner,
+                    cy + kotlin.math.sin(angle).toFloat() * inner,
+                    cx + kotlin.math.cos(angle).toFloat() * outerR,
+                    cy + kotlin.math.sin(angle).toFloat() * outerR,
+                    paint
+                )
+            }
+            paint.style = Paint.Style.FILL
+            paint.shader = RadialGradient(
+                cx, cy, radius * 0.34f,
+                intArrayOf(Color.WHITE, Color.rgb(0, 222, 255), Color.rgb(0, 100, 220), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, radius * 0.34f, paint)
+            paint.shader = null
+            paint.color = Color.argb(180, 0, 222, 255)
+            canvas.drawCircle(cx, cy, radius * 0.10f, paint)
+        }
+    }
+
+    private inner class GoogleMarkView(context: android.content.Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val side = minOf(width, height).toFloat()
+            if (side <= 0f) return
+            val stroke = side * 0.20f
+            val bounds = RectF(
+                width / 2f - side * 0.37f,
+                height / 2f - side * 0.37f,
+                width / 2f + side * 0.37f,
+                height / 2f + side * 0.37f
+            )
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = stroke
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.color = Color.rgb(66, 133, 244)
+            canvas.drawArc(bounds, -42f, 90f, false, paint)
+            paint.color = Color.rgb(52, 168, 83)
+            canvas.drawArc(bounds, 48f, 88f, false, paint)
+            paint.color = Color.rgb(251, 188, 5)
+            canvas.drawArc(bounds, 136f, 86f, false, paint)
+            paint.color = Color.rgb(234, 67, 53)
+            canvas.drawArc(bounds, 224f, 94f, false, paint)
+            paint.strokeWidth = stroke * 0.94f
+            paint.color = Color.rgb(66, 133, 244)
+            canvas.drawLine(width / 2f, height / 2f, width / 2f + side * 0.35f, height / 2f, paint)
+        }
     }
 
     private fun panel() = LinearLayout(this).apply {
@@ -245,4 +446,8 @@ class JarvisGoogleLoginActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_FORCE_LOGIN = "jarvis_force_google_login"
+    }
 }

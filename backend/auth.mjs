@@ -5,6 +5,39 @@ const googleClient = new OAuth2Client();
 const ISSUER = "jarvis-auth";
 const AUDIENCE = "jarvis-android";
 const SESSION_DAYS = 30;
+const AUTH_RATE_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_RATE_LIMIT = 25;
+const authRateBuckets = new Map();
+const consumedNonces = new Map();
+
+function authRateAllowed(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const ip = forwarded || String(req.socket?.remoteAddress || "unknown");
+  const now = Date.now();
+  const current = authRateBuckets.get(ip);
+  if (!current || now - current.startedAt >= AUTH_RATE_WINDOW_MS) {
+    authRateBuckets.set(ip, { startedAt: now, count: 1 });
+  } else {
+    if (current.count >= AUTH_RATE_LIMIT) return false;
+    current.count += 1;
+  }
+  if (authRateBuckets.size > 5000) {
+    for (const [key, bucket] of authRateBuckets) {
+      if (now - bucket.startedAt >= AUTH_RATE_WINDOW_MS) authRateBuckets.delete(key);
+    }
+  }
+  return true;
+}
+
+function consumeNonce(nonce) {
+  const now = Date.now();
+  for (const [value, expiresAt] of consumedNonces) {
+    if (expiresAt <= now) consumedNonces.delete(value);
+  }
+  if (consumedNonces.has(nonce)) return false;
+  consumedNonces.set(nonce, now + 10 * 60 * 1000);
+  return true;
+}
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -179,13 +212,13 @@ async function migrateLegacyPurchase(deviceId, accountId) {
 export async function handleAuthRequest(req, res) {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "GET" && url.pathname === "/api/auth/config") {
-    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+    if (!authRateAllowed(req)) return send(res, 429, { error: "Too many sign-in attempts. Try again in a few minutes." });
     const clientId = webClientId();
     if (!clientId) return send(res, 503, { error: "Set GOOGLE_WEB_CLIENT_ID in Render before enabling Gmail Login." });
     return send(res, 200, { googleWebClientId: clientId });
   }
   if (req.method === "POST" && url.pathname === "/api/auth/google") {
-    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend access token is incorrect." });
+    if (!authRateAllowed(req)) return send(res, 429, { error: "Too many sign-in attempts. Try again in a few minutes." });
     try {
       const clientId = webClientId();
       if (!clientId) return send(res, 503, { error: "Set GOOGLE_WEB_CLIENT_ID in Render." });
@@ -201,7 +234,7 @@ export async function handleAuthRequest(req, res) {
           !String(payload.email).toLowerCase().endsWith("@gmail.com")) {
         return send(res, 401, { error: "Verified Gmail account से sign in करें।" });
       }
-      if (!constantTimeTextEqual(payload.nonce, nonce)) {
+      if (!constantTimeTextEqual(payload.nonce, nonce) || !consumeNonce(nonce)) {
         return send(res, 401, { error: "Google sign-in security check failed. दोबारा कोशिश करें।" });
       }
       const account = {

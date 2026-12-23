@@ -39,15 +39,12 @@ internal object JarvisAccountApi {
         require(base.startsWith("https://", ignoreCase = true)) {
             "Settings → AI Connection में Render का HTTPS Backend URL दर्ज करें।"
         }
-        require(token.isNotBlank()) {
-            "Settings → AI Connection में JARVIS backend access token save करें।"
-        }
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12000
             readTimeout = 25000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Authorization", "Bearer $token")
+            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
             if (payload != null) {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")

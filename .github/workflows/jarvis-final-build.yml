@@ -1,0 +1,163 @@
+name: JARVIS 2.34.0 Final APK and ZIP
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ feature/google-account-login ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jarvis-final-2-34-0
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Restore bundled JARVIS audio and guide assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/jarvis-assets app/src/main/res/raw app/src/main/res/drawable
+          cat build-assets/assets-*.txt | base64 -d > /tmp/jarvis-assets.zip
+          unzip -oq /tmp/jarvis-assets.zip -d /tmp/jarvis-assets
+          cp /tmp/jarvis-assets/jarvis_welcome.ogg app/src/main/res/raw/jarvis_welcome.ogg
+          cp /tmp/jarvis-assets/jarvis_premium_locked.ogg app/src/main/res/raw/jarvis_premium_locked.ogg
+          cp /tmp/jarvis-assets/notification_access_guide.webp app/src/main/res/drawable/notification_access_guide.webp
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Download pinned PocketSphinx library and offline model
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/cmusphinx/pocketsphinx-android-demo/8f5ccb88eb24eb5155f52a7366911e5c615e254e"
+          mkdir -p app/libs app/src/main/assets/sync/en-us-ptm
+          curl -fL --retry 3 "$BASE/aars/pocketsphinx-android-5prealpha-release.aar" -o app/libs/pocketsphinx-android-5prealpha-release.aar
+          curl -fL --retry 3 "$BASE/models/src/main/assets/sync/cmudict-en-us.dict" -o app/src/main/assets/sync/cmudict-en-us.dict
+          for file in feat.params mdef means noisedict sendump transition_matrices variances; do
+            curl -fL --retry 3 "$BASE/models/src/main/assets/sync/en-us-ptm/$file" -o "app/src/main/assets/sync/en-us-ptm/$file"
+          done
+
+      - name: Restore stable debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-stable-debug-keystore-v1
+          restore-keys: |
+            jarvis-stable-debug-keystore-
+
+      - name: Ensure debug signing key exists
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Verify restored model and audio assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/src/main/res/raw/jarvis_welcome.ogg
+          test -s app/src/main/res/raw/jarvis_premium_locked.ogg
+          test -s app/src/main/res/drawable/notification_access_guide.webp
+          test -s app/src/main/assets/sync/cmudict-en-us.dict
+          for file in feat.params mdef means noisedict sendump transition_matrices variances; do
+            test -s "app/src/main/assets/sync/en-us-ptm/$file"
+          done
+
+      - name: Validate backend and install backend dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in backend/*.mjs; do node --check "$file"; done
+          npm --prefix backend install --ignore-scripts --no-audit --no-fund
+          npm --prefix backend test
+
+      - name: Run Android unit tests
+        run: gradle testDebugUnitTest
+
+      - name: Build debug APK
+        run: gradle assembleDebug
+
+      - name: Verify APK package, version and wake-word assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
+          unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.jarvis.nativeassistant.v20'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.34.0'"
+
+      - name: Build source ZIP and combined final ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/package release/source-staging
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.34.0.apk
+          git archive HEAD | tar -x -C release/source-staging
+          mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/src/main/res/drawable
+          cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
+          cp app/src/main/res/drawable/notification_access_guide.webp release/source-staging/app/src/main/res/drawable/
+          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.34.0-source.zip .)
+          cp THIRD_PARTY_NOTICES.txt release/package/
+          cat > release/package/START-HERE-HI.txt <<'EOF'
+          J.A.R.V.I.S 2.34.0 — FINAL LOGIN + PREMIUM PACKAGE
+
+          1. JARVIS खोलते ही Welcome / Continue with Google स्क्रीन खुलेगी.
+          2. Continue with Google दबाएँ और अपना verified Gmail account चुनें.
+          3. Login सफल होने के बाद Premium Required / Subscription वाला Home खुल जाएगा.
+          4. Tools, Assistant, Memory और Apps Notification पर GOLD LOCK दिखेगा. Free account से ये pages नहीं खुलेंगे.
+          5. Settings खुली रहेगी. Premium खरीदने के लिए Subscribe Now दबाएँ.
+          6. Plans: ₹21 / Month, ₹49 / Year, ₹99 / Lifetime. Payment Razorpay और server verification के बाद ही Premium active होगा.
+          7. Google account, verified ID token और nonce server पर verify होते हैं. Login session Android Keystore से encrypted रहता है.
+          8. Fresh install पर Google login के लिए documented JARVIS Render backend URL default है; user को पहले Settings में जाने की जरूरत नहीं.
+          9. Backend में GOOGLE_WEB_CLIENT_ID, JARVIS_AUTH_SECRET (कम-से-कम 32 characters), SUPABASE_URL और SUPABASE_SERVICE_ROLE_KEY आवश्यक हैं.
+          10. Render server पर नवीनतम backend/auth.mjs deploy करें और backend/SUPABASE_SCHEMA.sql Supabase में run करें. OAuth Web + Android clients में package com.jarvis.nativeassistant.v20 और matching signing SHA-1 configure करें.
+          11. AI, notification integrations और अन्य client APIs के लिए Settings > AI Connection में अपना JARVIS_CLIENT_TOKEN भरें. Secrets केवल Render पर रखें; APK या GitHub source में न डालें.
+          12. Premium checkout के लिए Render में Razorpay और Supabase environment variables भी आवश्यक हैं.
+          13. यह debug-signed test build है. फोन पर Google OAuth SHA-1 को इसी स्थिर debug signing certificate से match होना चाहिए.
+          EOF
+          cd release/package
+          zip -qr ../JARVIS-2.34.0-Final.zip JARVIS-2.34.0.apk Native-JARVIS-2.34.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+
+      - name: Upload installable APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.34.0-APK
+          path: release/package/JARVIS-2.34.0.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.34.0-Source
+          path: release/package/Native-JARVIS-2.34.0-source.zip
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload combined final ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.34.0-Final-ZIP
+          path: release/JARVIS-2.34.0-Final.zip
+          if-no-files-found: error
+          retention-days: 90
