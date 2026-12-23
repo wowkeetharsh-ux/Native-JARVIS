@@ -236,7 +236,9 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultListener {
     }
 
     private fun playLockedVoice() {
-        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_premium_locked) }.getOrNull() ?: return
+        val audioResource = resources.getIdentifier("jarvis_premium_locked", "raw", packageName)
+        if (audioResource == 0) return
+        val player = runCatching { MediaPlayer.create(this, audioResource) }.getOrNull() ?: return
         lockedPlayer = player
         player.setOnCompletionListener { completed ->
             runCatching { completed.release() }
