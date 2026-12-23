@@ -13,22 +13,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply pending JARVIS 2.30.1 source patches
+      - name: Apply pending JARVIS 2.31.0 source patches
         shell: bash
         run: |
           set -euo pipefail
           shopt -s nullglob
-          patches=(JARVIS-2.30.1-part*.patch)
+          patches=(JARVIS-2.31.0-part*.patch)
           if (( ${#patches[@]} > 0 )); then
             for patch in "${patches[@]}"; do
               git apply --check "$patch"
               git apply "$patch"
             done
-            rm JARVIS-2.30.1-part*.patch
+            rm JARVIS-2.31.0-part*.patch
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add -A
-            git commit -m "Apply J.A.R.V.I.S 2.30.1 UI and assistant improvements"
+            git commit -m "Apply J.A.R.V.I.S 2.31.0 UI and assistant improvements"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
       - uses: actions/setup-java@v4
@@ -98,15 +98,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.30.1.apk
-          git archive --format=zip --prefix=Native-JARVIS-2.30.1-source/ HEAD -o release/package/Native-JARVIS-2.30.1-source.zip
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.31.0.apk
+          git archive --format=zip --prefix=Native-JARVIS-2.31.0-source/ HEAD -o release/package/Native-JARVIS-2.31.0-source.zip
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.30.1 — INSTALL & SETUP
-          1. ZIP खोलें और JARVIS-2.30.1.apk को Android device में install/update करें. मौजूदा JARVIS को delete न करें; नया APK उसी app को update करेगा.
+          J.A.R.V.I.S 2.31.0 — INSTALL & SETUP
+          1. ZIP खोलें और JARVIS-2.31.0.apk को Android device में install/update करें. मौजूदा JARVIS को delete न करें; नया APK उसी app को update करेगा.
           2. Settings > Permission & Background Setup Center खोलें और ONE-TAP CORE PERMISSIONS दबाएँ.
           3. Notification Access को Android settings में जाकर JARVIS के लिए Allow करें.
-          4. Battery/background और Exact Alarm access के लिए Permission Center के buttons इस्तेमाल करें; Xiaomi Autostart उपलब्ध हो तो enable करें.
+          4. Permission Center में EXACT ALARM ACCESS Allow करें. Xiaomi में Settings → Apps → Permissions → Background autostart → J.A.R.V.I.S ON करें. Settings → Apps → Manage apps → J.A.R.V.I.S → Battery saver → No restrictions चुनें. Recent apps में JARVIS को lock रखें और Force stop न करें.
           5. Settings > Spoken Notifications में “सिर्फ भेजने वाले का नाम + App” Default है. “भेजने वाले का नाम + पूरा Message पढ़ो” चुनने पर ही text पढ़ेगा.
           6. पहले से मौजूद notification पुराने माने जाते हैं और बोलकर नहीं पढ़े जाते. duplicate events persistent cache से केवल एक बार announce होते हैं; 24 घंटे से पुराने message events skip होते हैं.
           7. Settings में APP STORE खोलें. App चुनकर ATTACH AUDIO दबाएँ और ElevenLabs MP3/WAV चुनें; TEST से सुनें और REMOVE से हटाएँ.
@@ -143,38 +143,42 @@ jobs:
           38. Main navigation has six tabs: Home, Tools, Assistant, Memory, Apps Notification and Settings. Alarm Center and Tasks & Timers are opened from Tools. Assistant contains Voice Codes, Emergency SOS, Calling and Device Shortcuts. Settings keeps Voice & Personality, AI Connection, Notifications, Permissions and Privacy in grouped sub-screens.
           39. Home keeps a compact cinematic Voice Core, live status, Start/Stop, Manual Mic and four Quick Actions. The cool cyan/blue/violet neural core remains; setup and diagnostics stay out of the daily screen.
           40. App Updates: JARVIS app खुलने पर हर 6 घंटे में नया official GitHub release check करेगा. नया version मिले तो DOWNLOAD UPDATE दबाएँ; download पूरा होने पर notification खोलें और Android installer में UPDATE दबाएँ. Settings > Notifications & App Store > CHECK FOR UPDATES NOW से manual check भी कर सकते हैं. App data रखने के लिए uninstall न करें. Android install approval माँगे तो Settings में JARVIS को Install unknown apps allow करें.
+          41. Alarm reliability: Android 14+ background alarm receiver microphone foreground service शुरू नहीं करता (OS while-in-use restriction). System/Voice/Audio alarm अपने आप चलेगा; JARVIS voice reply चाहिए तो alarm notification में VOICE REPLY दबाएँ. इससे visible app खुलकर microphone शुरू करेगा.
+          42. Exact-time permission बंद हो तो Android inexact fallback alarm दे सकता है; समय थोड़ा late हो सकता है. सही समय के लिए Settings → Apps → Special app access → Alarms & reminders → J.A.R.V.I.S Allow करें. Xiaomi Autostart और Battery Saver No restrictions भी चालू रखें.
           सुरक्षा: रिकॉर्डिंग शुरू करने से पहले आसपास मौजूद लोगों की सहमति और लागू कानूनों का ध्यान रखें. JARVIS stealth recording नहीं करता. Android special permissions खुद allow नहीं कर सकता; हर switch पर आपकी मंजूरी जरूरी है. Gemini, OAuth और Supabase secrets केवल Render environment में रखें.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.30.1-Final.zip JARVIS-2.30.1.apk Native-JARVIS-2.30.1-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.31.0-Final.zip JARVIS-2.31.0.apk Native-JARVIS-2.31.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
       - name: Upload installable APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.30.1-APK
-          path: release/package/JARVIS-2.30.1.apk
+          name: JARVIS-2.31.0-APK
+          path: release/package/JARVIS-2.31.0.apk
           if-no-files-found: error
           retention-days: 90
       - name: Upload source ZIP as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.30.1-Source
-          path: release/package/Native-JARVIS-2.30.1-source.zip
+          name: JARVIS-2.31.0-Source
+          path: release/package/Native-JARVIS-2.31.0-source.zip
           if-no-files-found: error
           retention-days: 90
       - name: Upload combined ZIP package as workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.30.1-Final-ZIP
-          path: release/JARVIS-2.30.1-Final.zip
+          name: JARVIS-2.31.0-Final-ZIP
+          path: release/JARVIS-2.31.0-Final.zip
           if-no-files-found: error
           retention-days: 90
       - name: Publish GitHub Release download
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: JARVIS-v2.30.1
-          name: J.A.R.V.I.S 2.30.1 — Automatic In-App Updates
+          tag_name: JARVIS-v2.31.0
+          name: J.A.R.V.I.S 2.31.0 — Automatic In-App Updates
           body: |
-            J.A.R.V.I.S 2.30.1 adds a Direct Gemini API connection screen. Paste a Google Gemini API key, press SAVE & VERIFY GEMINI API KEY, and the app discovers an available Gemini generateContent model. Main voice-AI requests then go directly to Google's HTTPS API using the x-goog-api-key header; the key is encrypted with a separate Android Keystore AES-GCM key, not bundled in the APK, BuildConfig, GitHub, app logs or Android backup, and the entry screen blocks screenshots and screen recordings. The key is not shown again after saving; an explicit clear-key action deletes the encrypted value and its Keystore alias. If the system clipboard still contains the exact key that was pasted, J.A.R.V.I.S clears that matching clipboard item after a successful save. The optional Render backend settings remain available for Plugins/OAuth, screen/document and cloud-sync features. No on-device API key can be guaranteed fully extraction-proof on a rooted or instrumented device; users are told to restrict the key to Generative Language API and monitor usage. Version 2.30.1 preserves the Home, Alarm Center and Tasks & Timers redesign, the six-tab navigation, wake word, scheduler, reminders and local recordings.
+            J.A.R.V.I.S 2.31.0 fixes the alarm-time process crash found on Android 14+ devices. A background alarm receiver no longer attempts to start the microphone foreground service; it only hands off to a voice service confirmed alive in the same process. When the voice core is not running, alarm playback remains independent and the notification's VOICE REPLY action opens JARVIS visibly before requesting microphone startup. Alarm/TTS playback now falls back from a missing or failed selected TTS engine to Android's default engine and then the device alarm ringtone. Saved alarm persistence is committed before scheduling, exact alarms use AlarmClockInfo, missing exact-alarm access uses an explicitly documented inexact fallback, task timer TTS/startup failures publish fallback notifications, and stale service state is cleared after process restart. Xiaomi setup instructions now cover Autostart, No restrictions battery mode, and Alarms & reminders. Real device testing is still required because MIUI/HyperOS can impose its own app lifecycle limits.
+
+            J.A.R.V.I.S 2.31.0 adds a Direct Gemini API connection screen. Paste a Google Gemini API key, press SAVE & VERIFY GEMINI API KEY, and the app discovers an available Gemini generateContent model. Main voice-AI requests then go directly to Google's HTTPS API using the x-goog-api-key header; the key is encrypted with a separate Android Keystore AES-GCM key, not bundled in the APK, BuildConfig, GitHub, app logs or Android backup, and the entry screen blocks screenshots and screen recordings. The key is not shown again after saving; an explicit clear-key action deletes the encrypted value and its Keystore alias. If the system clipboard still contains the exact key that was pasted, J.A.R.V.I.S clears that matching clipboard item after a successful save. The optional Render backend settings remain available for Plugins/OAuth, screen/document and cloud-sync features. No on-device API key can be guaranteed fully extraction-proof on a rooted or instrumented device; users are told to restrict the key to Generative Language API and monitor usage. Version 2.31.0 preserves the Home, Alarm Center and Tasks & Timers redesign, the six-tab navigation, wake word, scheduler, reminders and local recordings.
             - Long-term local memory with edit/delete, sensitive-memory confirmation and Hindi/English voice commands.
             - Formal, funny, sarcastic and default response styles; serious topics override humour.
             - SQLite expense tracker, Hindi/English amount parsing, undo, monthly category budgets and CSV export.
@@ -190,7 +194,7 @@ jobs:
             New floating JARVIS accessibility bubble can be dragged and double-tapped to read visible screen text and explain it in Hindi using the configured AI backend. Screen question follow-ups produce reply-only drafts; they do not execute actions, click, submit or send. Password and editable input contents are excluded.
             Music Library supports importing user-selected local audio and MP4 files into named playlists. Assign a voice code to a playlist or song, and use voice commands for next, previous, pause, resume and stop. Everyday controls do not need numeric codes. Recording is never hidden. Android microphone indicators and recording notifications remain visible. Screen text analysis and document uploads are user initiated. Sensitive memories are excluded from cloud sync.
           files: |
-            release/package/JARVIS-2.30.1.apk
-            release/JARVIS-2.30.1-Final.zip
+            release/package/JARVIS-2.31.0.apk
+            release/JARVIS-2.31.0-Final.zip
           fail_on_unmatched_files: true
           overwrite_files: true
