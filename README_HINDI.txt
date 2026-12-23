@@ -67,3 +67,14 @@ J.A.R.V.I.S 2.30.1 — Direct Gemini API और key security:
 - API key screen पर screenshot और screen recording रोकी जाती है. Save होते ही input field खाली हो जाती है; clipboard में वही key बची हो तो उसे भी clear किया जाता है. App में saved key दिखाने या share करने का option नहीं है.
 - PDF/Document import, Plugins/OAuth और cloud sync जैसी backend features के लिए नीचे Optional Backend Connection अलग से सेट कर सकते हैं. Screen Understanding direct Gemini Key से चलेगा.
 - कोई भी on-device secret 100% hack-proof नहीं होता, खासकर rooted/tampered device पर. Google Cloud में Generative Language API restriction और usage limits लगाएँ; key leak हो तो Google AI Studio से revoke करें.
+
+J.A.R.V.I.S 2.31.0 — Alarm crash और native background fixes:
+- असली कारण: Android 14+ में background alarm receiver से नया microphone foreground service शुरू नहीं किया जा सकता. Exact alarm permission microphone की while-in-use restriction नहीं हटाती. अब alarm receiver background से नया JarvisService start नहीं करता. Alarm playback अलग चलेगा; पहले से foreground Voice Core हो तभी उसे alarm context भेजा जाएगा.
+- Voice Core बंद होने पर alarm notification में VOICE REPLY दबाएँ. JARVIS visible screen पर खुलेगा, फिर Android microphone permission/foreground service के जरिए voice reply शुरू करेगा.
+- Process restart के बाद पुराना PREF_RUNNING flag भरोसेमंद नहीं माना जाएगा. अब process-local service status इस्तेमाल होता है और Android mic start रोक दे तो app crash नहीं होगा.
+- Saved TTS engine uninstall/disable या fail होने पर Android default TTS engine try होगा; वह भी न चले तो Android का default alarm ringtone fallback बजेगा.
+- Missing/corrupt attached audio पर भी voice/ringtone fallback है.
+- Saved alarms schedule से पहले disk पर commit होते हैं. Exact permission हो तो Android AlarmClockInfo exact alarm; permission न हो तो best-effort inexact alarm लगाया जाता है, जिसमें Android delay कर सकता है. Daily alarm अगली तारीख, reboot, time change और permission restore पर re-schedule होगा.
+- Task Timer में TTS या foreground startup failure पर fallback notification आता है.
+- Xiaomi setup: Settings > Apps > Permissions > Background autostart में JARVIS ON करें; Settings > Apps > Manage apps > JARVIS > Battery saver > No restrictions चुनें; Alarms & reminders permission Allow करें; Recent apps में JARVIS lock रखें और Force stop न करें.
+- Android/Xiaomi force-stop और background restrictions को कोई app bypass नहीं कर सकता. Alarm अपने आप बज सकता है; Voice Core बंद हो तो voice interaction के लिए VOICE REPLY notification tap करना जरूरी है.
