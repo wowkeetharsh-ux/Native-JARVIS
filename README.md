@@ -99,3 +99,24 @@ Alarm Center presents only one selected alarm form at a time: System Alarm, Voic
 - Task timer TTS/foreground-start failures now produce fallback alerts instead of uncaught process crashes.
 - Xiaomi setup is documented in Settings → Permissions & Diagnostics and START-HERE-HI.txt: Alarms & reminders, Background autostart, Battery saver → No restrictions, and keeping JARVIS locked in Recents.
 - Android still controls microphone while-in-use access and OEM background/force-stop restrictions. Alarm playback can start in the background; hands-free voice reply requires the user to tap **VOICE REPLY** when JARVIS voice core was not already running.
+
+## Gmail Login and account-linked Premium
+
+J.A.R.V.I.S uses Google Credential Manager for in-app Gmail sign-in. The backend verifies the Google ID token and nonce, then uses Google's stable account sub as the JARVIS account ID. Premium orders, captured payments and subscription status are stored against that account ID, so signing in with the same Google account on another phone restores Premium.
+
+### One-time setup
+
+1. In Google Cloud Console, configure the OAuth consent screen and create an OAuth 2.0 Web application client ID for JARVIS. Also configure the Android OAuth client for package name com.jarvis.nativeassistant.v20 and the SHA-1 signing certificate fingerprint used to sign the APK.
+2. Copy the Web application client ID (ending in .apps.googleusercontent.com) to Render as GOOGLE_WEB_CLIENT_ID. The Android app requests this value from the backend; do not put a client secret in the APK.
+3. Generate a random secret of at least 32 characters and set it as JARVIS_AUTH_SECRET in Render. Keep JARVIS_CLIENT_TOKEN, SUPABASE_SERVICE_ROLE_KEY, RAZORPAY_KEY_SECRET and JARVIS_AUTH_SECRET server-side only.
+4. Confirm these Render variables are set: JARVIS_CLIENT_TOKEN, JARVIS_PUBLIC_URL (where used), GOOGLE_WEB_CLIENT_ID, JARVIS_AUTH_SECRET, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.
+5. Run the updated backend/SUPABASE_SCHEMA.sql in the Supabase SQL Editor. This adds the private jarvis_users account table alongside the Premium payment tables.
+6. Deploy the backend. In J.A.R.V.I.S open Settings → AI Connection, save the Render HTTPS backend URL and the existing JARVIS backend access token, then open Settings → Google Account and choose Continue with Google.
+
+### Account and payment behaviour
+
+- Users may continue exploring non-Premium screens without signing in. Gmail login is required before buying or restoring Premium and before opening Premium-protected features.
+- Google ID tokens are verified by the backend. The server uses the verified Google sub, not the email address or a client-supplied user ID, as the account key.
+- Razorpay order creation and verification require the signed JARVIS account session. Premium is unlocked only after the backend confirms that the matching Razorpay payment is captured.
+- A payment made on the previous installation can be linked to the Gmail account when the user first signs in on that same installation. After that, the same Gmail account restores it on other devices. Existing subscriptions that were never linked from their original device cannot be safely claimed from a different device.
+- JARVIS stores the session token encrypted with Android Keystore on the device. Sessions expire after 30 days; sign in again with Google when prompted.
