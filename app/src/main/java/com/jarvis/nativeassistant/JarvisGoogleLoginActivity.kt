@@ -31,6 +31,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingExcept
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import java.util.concurrent.Executor
 
 class JarvisGoogleLoginActivity : Activity() {
@@ -41,6 +44,7 @@ class JarvisGoogleLoginActivity : Activity() {
     private lateinit var firebaseAuth: FirebaseAuth
     private var signingIn = false
     private var forceLogin = false
+    private var legacyFallbackStarted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -211,10 +215,72 @@ class JarvisGoogleLoginActivity : Activity() {
                 }
 
                 override fun onError(e: GetCredentialException) {
-                    fail(e.message?.take(180) ?: "Google Login cancel या fail हो गया।")
+                    // Credential Manager can report NoCredentialException on some tablets
+                    // even when a Google account is present. Fall back to the Google account chooser.
+                    launchLegacyGooglePicker(serverClientId, e.message)
                 }
             }
         )
+    }
+
+
+    @Suppress("DEPRECATION")
+    private fun launchLegacyGooglePicker(serverClientId: String, credentialError: String?) {
+        if (legacyFallbackStarted) {
+            fail(credentialError?.take(180) ?: "Google account उपलब्ध नहीं है। Tablet में Google account जोड़कर फिर कोशिश करें।")
+            return
+        }
+        legacyFallbackStarted = true
+        try {
+            val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestEmail()
+                .requestIdToken(serverClientId)
+                .build()
+            val client = GoogleSignIn.getClient(this, options)
+            statusText.text = "Google account chooser खुल रहा है…"
+            startActivityForResult(client.signInIntent, REQUEST_GOOGLE_SIGN_IN)
+        } catch (error: Exception) {
+            fail("Google account chooser नहीं खुला। Tablet में Google Play services और Google account जाँचें।")
+        }
+    }
+
+    @Deprecated("Deprecated Android callback; used for Google Sign-In fallback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_GOOGLE_SIGN_IN) return
+        if (resultCode != Activity.RESULT_OK || data == null) {
+            fail("Google Login रद्द हुआ। फिर से Continue with Google दबाएँ।")
+            return
+        }
+        try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(data)
+                .getResult(ApiException::class.java)
+            val token = account.idToken.orEmpty()
+            if (token.isBlank()) {
+                fail("Google ID token नहीं मिला। Firebase Web OAuth client ID जाँचें।")
+                return
+            }
+            statusText.text = "Firebase Authentication से account verify हो रहा है…"
+            val firebaseCredential = GoogleAuthProvider.getCredential(token, null)
+            firebaseAuth.signInWithCredential(firebaseCredential)
+                .addOnCompleteListener(this) { task ->
+                    if (isFinishing || isDestroyed) return@addOnCompleteListener
+                    if (!task.isSuccessful) {
+                        fail(task.exception?.localizedMessage ?: "Firebase Google Login असफल हुआ।")
+                        return@addOnCompleteListener
+                    }
+                    val user = task.result?.user ?: firebaseAuth.currentUser
+                    if (user == null) {
+                        fail("Firebase ने account return नहीं किया। फिर कोशिश करें।")
+                        return@addOnCompleteListener
+                    }
+                    persistFirebaseSession(user)
+                }
+        } catch (error: ApiException) {
+            fail("Google Login error: ${error.statusCode}. Google account और Play services जाँचें।")
+        } catch (error: Exception) {
+            fail(error.localizedMessage ?: "Google Login असफल हुआ।")
+        }
     }
 
     private fun handleCredential(result: GetCredentialResponse) {
@@ -485,6 +551,7 @@ class JarvisGoogleLoginActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        private const val REQUEST_GOOGLE_SIGN_IN = 7401
         const val EXTRA_FORCE_LOGIN = "jarvis_force_google_login"
     }
 }
