@@ -183,6 +183,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onCreate() {
         super.onCreate()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             sendStatus("स्थिति: Microphone permission नहीं मिली", "Android Settings में Microphone permission Allow करें।")
             stopSelf()
@@ -196,20 +197,45 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         if (alarmSessionActive && alarmSessionContext.isNotBlank()) {
             addAlarmContextToHistory()
         }
-        createNotificationChannel()
-        startForegroundCompat()
+        try {
+            createNotificationChannel()
+            startForegroundCompat()
+        } catch (error: Exception) {
+            Log.e(TAG, "Microphone foreground service could not start safely", error)
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
+            sendStatus("स्थिति: Microphone service शुरू नहीं हुई", "Android ने background microphone access रोका। JARVIS खोलकर Start Voice Core दबाएँ।")
+            stopSelf()
+            return
+        }
         acquireWakeLock()
         handler.postDelayed(focusMonitorTask, 60_000L)
 
-        val voicePreferences = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
-        val selectedEnginePackage = voicePreferences.getString(PREF_TTS_ENGINE_PACKAGE, "").orEmpty()
-        tts = if (selectedEnginePackage.isBlank()) {
-            TextToSpeech(this, this)
-        } else {
-            TextToSpeech(this, this, selectedEnginePackage)
-        }
+        initializeTextToSpeechEngine()
         // Let onStartCommand() apply alarm/session mode before the first keyword list is built.
-        handler.postDelayed({ initializePocketSphinx() }, 300)
+        handler.postDelayed({ if (!stopped) initializePocketSphinx() }, 300)
+    }
+
+    private var defaultTtsFallbackAttempted = false
+
+    private fun initializeTextToSpeechEngine() {
+        val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+        val selectedPackage = profile.getString(PREF_TTS_ENGINE_PACKAGE, "").orEmpty().trim()
+        try {
+            tts = if (selectedPackage.isBlank()) TextToSpeech(this, this)
+            else TextToSpeech(this, this, selectedPackage)
+        } catch (error: Exception) {
+            Log.w(TAG, "Saved TTS engine could not be created; falling back to Android default", error)
+            profile.edit().remove(PREF_TTS_ENGINE_PACKAGE).apply()
+            defaultTtsFallbackAttempted = true
+            try {
+                tts = TextToSpeech(this, this)
+            } catch (fallbackError: Exception) {
+                Log.e(TAG, "Android default TTS engine could not be created", fallbackError)
+                tts = null
+                ttsReady = false
+                sendStatus("स्थिति: Voice output उपलब्ध नहीं", "Default Android TTS engine भी शुरू नहीं हुआ। Android Text-to-speech settings में engine चुनें।")
+            }
+        }
     }
 
     private fun createNotificationChannel() {
@@ -258,6 +284,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             startForeground(NOTIFICATION_ID, notification)
         }
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, true).apply()
+        serviceAliveInProcess = true
         sendStatus("स्थिति: JARVIS शुरू हो रहा है…", "Microphone foreground service शुरू हो गई है।")
     }
 
@@ -3466,6 +3493,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tts = null
         try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}
         wakeLock = null
+        serviceAliveInProcess = false
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
         sendStatus("स्थिति: JARVIS बंद है", "Listening बंद है। दोबारा शुरू करने के लिए app खोलें।")
         super.onDestroy()
@@ -3474,6 +3502,11 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        @Volatile private var serviceAliveInProcess: Boolean = false
+
+        /** True only after this process has successfully promoted the microphone service to foreground. */
+        fun isRunningInCurrentProcess(): Boolean = serviceAliveInProcess
+
         private const val TAG = "JarvisService"
         private const val CHANNEL_ID = "jarvis_mic_foreground_v2"
         private const val NOTIFICATION_ID = 7001
