@@ -1,5 +1,9 @@
 name: Publish JARVIS APK release
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-jarvis-apk.yml"
   workflow_dispatch:
     inputs:
       build_run_id:
@@ -16,9 +20,9 @@ jobs:
       - name: Download APK build artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.build_run_id }}
+          RUN_ID: ${{ inputs.build_run_id || '51372419332' }}
         run: |
-          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "JARVIS-2.35.4-APK-artifact" --dir release-files
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "JARVIS-2.35.4-APK" --dir release-files
           test -s release-files/JARVIS-2.35.4.apk
       - name: Publish public APK release
         env:
