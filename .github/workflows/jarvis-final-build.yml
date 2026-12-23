@@ -111,8 +111,11 @@ jobs:
           mkdir -p release/package release/source-staging
           cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.34.0.apk
           git archive HEAD | tar -x -C release/source-staging
-          mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/src/main/res/drawable
+          mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
+          cp app/libs/pocketsphinx-android-5prealpha-release.aar release/source-staging/app/libs/
+          cp app/src/main/assets/sync/cmudict-en-us.dict release/source-staging/app/src/main/assets/sync/
+          cp app/src/main/assets/sync/en-us-ptm/* release/source-staging/app/src/main/assets/sync/en-us-ptm/
           (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.34.0-source.zip .)
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
