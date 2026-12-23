@@ -2,6 +2,7 @@ import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { handlePluginRequest } from "./plugin-sync.mjs";
 import { handleSubscriptionRequest } from "./subscription.mjs";
+import { handleAuthRequest } from "./auth.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -102,6 +103,7 @@ const server = http.createServer(async (req, res) => {
       provider: "google-gemini"
     });
   }
+  if (await handleAuthRequest(req, res)) return;
   if (await handleSubscriptionRequest(req, res)) return;
   // A cheap authentication probe for the Android Settings screen. It deliberately
   // does not call Gemini and never returns or logs the configured secret.
