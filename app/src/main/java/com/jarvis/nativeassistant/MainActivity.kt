@@ -195,19 +195,14 @@ class MainActivity : Activity() {
         subScreenOpen = false
         bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
-        val page: View = if (activePage in 0..3 && !JarvisSubscriptionManager.isPremium(this)) {
-            if (hadPreviousPage) playPremiumLockedPrompt()
-            premiumGatePage()
-        } else {
-            pageViews.getOrPut(activePage) {
-                when (activePage) {
-                    0 -> homePage()
-                    1 -> toolsHubPage()
-                    2 -> assistantHubPage()
-                    3 -> memoryPage()
-                    4 -> appsNotificationPage()
-                    else -> settingsPage()
-                }
+        val page = pageViews.getOrPut(activePage) {
+            when (activePage) {
+                0 -> homePage()
+                1 -> toolsHubPage()
+                2 -> assistantHubPage()
+                3 -> memoryPage()
+                4 -> appsNotificationPage()
+                else -> settingsPage()
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -326,8 +321,7 @@ class MainActivity : Activity() {
     }
 
     private fun openSubScreen(title: String, subtitle: String, build: (LinearLayout) -> Unit) {
-        val freeScreen = title in setOf("NOTIFICATIONS & APP STORE", "PERMISSIONS & DIAGNOSTICS", "PRIVACY & ABOUT")
-        if (!freeScreen && !JarvisSubscriptionManager.isPremium(this)) { requirePremium(); return }
+        // Keep configuration screens reachable; Premium checks remain on protected actions.
         subScreenOpen = true
         bottomNav.visibility = View.GONE
         pageHost.removeAllViews()
