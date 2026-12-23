@@ -3,6 +3,40 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+
+val pocketsphinxAarFile = file("libs/pocketsphinx-android-5prealpha-release.aar")
+val preparePocketSphinxAar = tasks.register("preparePocketSphinxAar") {
+    outputs.file(pocketsphinxAarFile)
+    doLast {
+        if (!pocketsphinxAarFile.isFile) {
+            pocketsphinxAarFile.parentFile.mkdirs()
+            val temporaryFile = java.io.File(pocketsphinxAarFile.parentFile, pocketsphinxAarFile.name + ".part")
+            val source = java.net.URL(
+                "https://github.com/cmusphinx/pocketsphinx-android-demo/raw/refs/heads/master/aars/pocketsphinx-android-5prealpha-release.aar"
+            ).openConnection().apply {
+                connectTimeout = 15000
+                readTimeout = 30000
+                setRequestProperty("User-Agent", "JARVIS-Android-Builder")
+            }
+            source.getInputStream().use { input ->
+                temporaryFile.outputStream().use { output -> input.copyTo(output) }
+            }
+            if (temporaryFile.length() < 1_000_000L) {
+                temporaryFile.delete()
+                throw GradleException("PocketSphinx download was incomplete. Check the network and retry.")
+            }
+            if (!temporaryFile.renameTo(pocketsphinxAarFile)) {
+                temporaryFile.delete()
+                throw GradleException("PocketSphinx AAR could not be saved to app/libs.")
+            }
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preBuild") dependsOn(preparePocketSphinxAar)
+}
+
 android {
     namespace = "com.jarvis.nativeassistant"
     compileSdk = 35
