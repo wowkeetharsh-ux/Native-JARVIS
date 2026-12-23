@@ -46,7 +46,7 @@ The provider API key stays only in Render. Recognized speech text and recent con
 
 ## Direct Gemini API mode (recommended for simple voice chat setup)
 
-J.A.R.V.I.S 2.30.0 lets each user add their own Google Gemini API key inside the app. This avoids requiring a Render URL and JARVIS client token for normal voice-AI conversation.
+J.A.R.V.I.S 2.30.1 lets each user add their own Google Gemini API key inside the app. This avoids requiring a Render URL and JARVIS client token for normal voice-AI conversation.
 
 1. Open **Settings → AI Connection** in J.A.R.V.I.S.
 2. Tap **GOOGLE AI STUDIO खोलें**. The app opens the official key page: https://aistudio.google.com/app/apikey
@@ -62,7 +62,7 @@ Google's current API documentation: https://ai.google.dev/gemini-api/docs/get-st
 - The API key is encrypted with AES-GCM using a separate, non-exportable Android Keystore key.
 - Ciphertext is stored in private app preferences. Android app backup is disabled.
 - The AI Connection screen uses Android FLAG_SECURE so screenshots and screen recordings are blocked while that screen is open.
-- The password-style input is cleared after save. The app does not display or provide a share/export button for the saved key.
+- The password-style input is cleared after save. If the clipboard still holds the exact pasted key, the app clears that matching clipboard item. The app does not display or provide a share/export button for the saved key.
 - The key is not bundled in APK code, BuildConfig, GitHub, backend config, or application logs.
 - Direct Gemini requests use HTTPS and an x-goog-api-key header. The app does not append the key to a URL or query string.
 
