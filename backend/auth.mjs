@@ -17,7 +17,7 @@ function send(res, status, body) {
 
 function authorized(req) {
   const expected = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   if (!expected || !supplied) return false;
   const left = Buffer.from(supplied), right = Buffer.from(expected);
   return left.length === right.length && timingSafeEqual(left, right);
@@ -63,7 +63,7 @@ function signSession(account) {
 
 export function getSession(req) {
   try {
-    const token = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+    const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const [headerPart, payloadPart, signaturePart] = parts;
@@ -99,7 +99,7 @@ async function readJson(req) {
 }
 
 function databaseConfig() {
-  const url = String(process.env.SUPABASE_URL || "").trim().replace(/\\/+$/, "");
+  const url = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!url || !key) {
     const error = new Error("Supabase is not configured for JARVIS accounts.");
