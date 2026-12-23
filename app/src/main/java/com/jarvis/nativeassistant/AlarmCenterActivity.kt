@@ -58,6 +58,7 @@ class AlarmCenterActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisSubscriptionManager.isPremium(this)) { startActivity(Intent(this, JarvisSubscriptionActivity::class.java)); finish(); return }
         window.statusBarColor = Color.rgb(2, 7, 17)
         window.navigationBarColor = Color.rgb(2, 7, 17)
         window.decorView.systemUiVisibility = 0

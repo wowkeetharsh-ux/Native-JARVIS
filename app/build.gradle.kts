@@ -11,8 +11,8 @@ android {
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "2.31.0"
+        versionCode = 57
+        versionName = "2.32.0"
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
     buildFeatures { buildConfig = true }
@@ -24,5 +24,6 @@ android {
 }
 dependencies {
     implementation(files("libs/pocketsphinx-android-5prealpha-release.aar"))
+    implementation("com.razorpay:checkout:1.6.41")
     testImplementation("junit:junit:4.13.2")
 }

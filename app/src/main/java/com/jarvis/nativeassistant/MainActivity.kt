@@ -43,6 +43,7 @@ import android.text.InputType
 import android.text.SpannableString
 import android.text.SpannableStringBuilder
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -73,6 +74,8 @@ class MainActivity : Activity() {
     private var permissionCenterStatus: TextView? = null
     private var pendingNotificationAudioPackage: String? = null
     private var notificationAudioPreviewPlayer: MediaPlayer? = null
+    private var welcomePlayer: MediaPlayer? = null
+    private var lockedPromptPlayer: MediaPlayer? = null
     private var pendingQuickCommand: String? = null
 
     private fun inferOrbModeFromStatus(state: String): String {
@@ -142,6 +145,7 @@ class MainActivity : Activity() {
         setContentView(shell)
         setupBottomNavigation()
         showPage(0)
+        playWelcomeVoiceOnce()
         if (intent?.getBooleanExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, false) == true) {
             window.decorView.post { requestPermissionsAndStart() }
         }
@@ -186,18 +190,24 @@ class MainActivity : Activity() {
     }
 
     private fun showPage(index: Int) {
+        val hadPreviousPage = pageHost.childCount > 0
         activePage = index.coerceIn(0, 5)
         subScreenOpen = false
         bottomNav.visibility = View.VISIBLE
         pageHost.removeAllViews()
-        val page = pageViews.getOrPut(activePage) {
-            when (activePage) {
-                0 -> homePage()
-                1 -> toolsHubPage()
-                2 -> assistantHubPage()
-                3 -> memoryPage()
-                4 -> appsNotificationPage()
-                else -> settingsPage()
+        val page: View = if (activePage in 0..3 && !JarvisSubscriptionManager.isPremium(this)) {
+            if (hadPreviousPage) playPremiumLockedPrompt()
+            premiumGatePage()
+        } else {
+            pageViews.getOrPut(activePage) {
+                when (activePage) {
+                    0 -> homePage()
+                    1 -> toolsHubPage()
+                    2 -> assistantHubPage()
+                    3 -> memoryPage()
+                    4 -> appsNotificationPage()
+                    else -> settingsPage()
+                }
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
@@ -214,7 +224,110 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun premiumGatePage(): View = page(
+        "PREMIUM LOCKED",
+        "J.A.R.V.I.S की पूरी ताकत इस्तेमाल करने के लिए Premium चुनें।"
+    ) { body ->
+        body.addView(text(
+            "Voice Core, Torch, Tools, Assistant, Memory और बाकी advanced features Premium subscription के बाद खुलेंगे।",
+            13f, Color.rgb(177, 195, 216), false
+        ), marginParams(bottom = 14))
+        body.addView(actionButton("VIEW PREMIUM PLANS", true) {
+            startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+        }, marginParams(bottom = 9))
+        body.addView(actionButton("OPEN APPS NOTIFICATION SETUP", false) {
+            showPage(4)
+        })
+    }
+
+    private fun playWelcomeVoiceOnce() {
+        val prefs = getSharedPreferences("jarvis_first_run_audio", MODE_PRIVATE)
+        if (prefs.getBoolean("welcome_voice_played", false)) return
+        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_welcome) }.getOrNull() ?: return
+        welcomePlayer?.release()
+        welcomePlayer = player
+        prefs.edit().putBoolean("welcome_voice_played", true).apply()
+        player.setOnCompletionListener { completed ->
+            runCatching { completed.release() }
+            if (welcomePlayer === completed) welcomePlayer = null
+        }
+        player.setOnErrorListener { failed, _, _ ->
+            runCatching { failed.release() }
+            if (welcomePlayer === failed) welcomePlayer = null
+            true
+        }
+        player.start()
+    }
+
+    private fun playPremiumLockedPrompt() {
+        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_premium_locked) }.getOrNull() ?: return
+        lockedPromptPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
+        lockedPromptPlayer = player
+        player.setOnCompletionListener { completed ->
+            runCatching { completed.release() }
+            if (lockedPromptPlayer === completed) lockedPromptPlayer = null
+        }
+        player.setOnErrorListener { failed, _, _ ->
+            runCatching { failed.release() }
+            if (lockedPromptPlayer === failed) lockedPromptPlayer = null
+            true
+        }
+        player.start()
+    }
+
+    private fun requirePremium(): Boolean {
+        if (JarvisSubscriptionManager.isPremium(this)) return true
+        startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+        return false
+    }
+
+    private fun notificationAccessGuideCard(): View {
+        val card = column().apply {
+            background = rounded(Color.rgb(7, 18, 34), dp(16), Color.rgb(31, 126, 159), dp(1))
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+        }
+        card.addView(sectionTitle("HOW TO ENABLE NOTIFICATION ACCESS"))
+        card.addView(text(
+            "तीन steps follow करें: Restricted settings Allow करें, J.A.R.V.I.S चुनें और Notification access ON करें।",
+            11f, Color.rgb(158, 177, 200), false
+        ), marginParams(bottom = 8))
+        val guide = ImageView(this).apply {
+            setImageResource(R.drawable.notification_access_guide)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            contentDescription = "JARVIS notification access three-step setup guide"
+        }
+        val guideWidth = minOf(dp(350), resources.displayMetrics.widthPixels - dp(72)).coerceAtLeast(dp(180))
+        val guideHeight = (guideWidth * 744f / 420f).toInt()
+        card.addView(guide, LinearLayout.LayoutParams(guideWidth, guideHeight).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        })
+        return card
+    }
+
+    private fun refreshSubscriptionFromServer() {
+        val endpoint = JarvisAiSettings.endpoint(this)
+        val token = JarvisAiSettings.token(this)
+        if (endpoint.isBlank() || token.isBlank()) return
+        Thread {
+            val result = runCatching {
+                JarvisSubscriptionApi.status(endpoint, token, JarvisSubscriptionManager.deviceId(this))
+            }.getOrNull() ?: return@Thread
+            runOnUiThread {
+                val wasPremium = JarvisSubscriptionManager.isPremium(this)
+                JarvisSubscriptionManager.applyServerStatus(this, result)
+                val isPremium = JarvisSubscriptionManager.isPremium(this)
+                if (wasPremium != isPremium || isPremium) {
+                    pageViews.clear()
+                    if (activePage in 0..3) showPage(activePage)
+                }
+            }
+        }.start()
+    }
+
     private fun openSubScreen(title: String, subtitle: String, build: (LinearLayout) -> Unit) {
+        val freeScreen = title in setOf("NOTIFICATIONS & APP STORE", "PERMISSIONS & DIAGNOSTICS", "PRIVACY & ABOUT")
+        if (!freeScreen && !JarvisSubscriptionManager.isPremium(this)) { requirePremium(); return }
         subScreenOpen = true
         bottomNav.visibility = View.GONE
         pageHost.removeAllViews()
@@ -297,6 +410,7 @@ class MainActivity : Activity() {
     }
 
     private fun openFeatureSection(section: String) {
+        if (!requirePremium()) return
         startActivity(Intent(this, JarvisFeatureCenterActivity::class.java).putExtra("feature_section", section))
     }
 
@@ -456,10 +570,12 @@ class MainActivity : Activity() {
         ), marginParams(bottom = 7))
         body.addView(actionButton("CHECK FOR UPDATES NOW", false) {
             JarvisUpdateManager.checkForUpdates(this@MainActivity, force = true)
-        })
+        }, marginParams(bottom = 12))
+        body.addView(notificationAccessGuideCard())
     }
 
     private fun openVoiceCodes(focusAction: Int? = null, recordingsOnly: Boolean = false) {
+        if (!requirePremium()) return
         val launch = Intent(this, VoiceCodeRecordingActivity::class.java)
         if (focusAction != null) launch.putExtra("focus_action", focusAction)
         if (recordingsOnly) launch.putExtra("show_recordings", true)
@@ -872,6 +988,9 @@ class MainActivity : Activity() {
         "सेटिंग",
         "सेटअप और रोज़मर्रा के controls अलग-अलग समूहों में।"
     ) { body ->
+        body.addView(settingRowView("Premium Subscription", "₹21 monthly • ₹49 yearly • ₹99 lifetime") {
+            startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+        }, marginParams(bottom = 9))
         body.addView(settingRowView("Profile & Wake Words", "नाम, profile और wake phrase बदलें") {
             openSubScreen("PROFILE & WAKE WORDS", "JARVIS का नाम और wake-word विकल्प।") { content ->
                 content.addView(profileCard(), marginParams(bottom = 14))
@@ -902,7 +1021,8 @@ class MainActivity : Activity() {
                 ), marginParams(bottom = 7))
                 content.addView(actionButton("CHECK FOR UPDATES NOW", false) {
                     JarvisUpdateManager.checkForUpdates(this@MainActivity, force = true)
-                })
+                }, marginParams(bottom = 12))
+                content.addView(notificationAccessGuideCard())
             }
         }, marginParams(bottom = 9))
         body.addView(settingRowView("Permissions & Diagnostics", "Microphone, background, notifications और device access") {
@@ -1013,14 +1133,15 @@ class MainActivity : Activity() {
             "अपने installed apps के लिए अलग ElevenLabs notification audio चुनें। हर app की audio और उसके बाद JARVIS की voice अलग से control करें।",
             12f, Color.rgb(158, 177, 200), false
         ))
-        box.addView(actionButton("OPEN APP STORE  →", true) {
-            openAppStoreScreen()
+        box.addView(actionButton("OPEN APP AUDIO LIBRARY  →", true) {
+            if (requirePremium()) openAppStoreScreen()
         }, marginParams(top = 10))
         return box
     }
 
     private fun openAppStoreScreen() {
-        openSubScreen("APP STORE", "किस app पर कौन-सी notification audio बजेगी।") { content ->
+        if (!requirePremium()) return
+        openSubScreen("APP AUDIO LIBRARY", "किस app पर कौन-सी notification audio बजेगी।") { content ->
             content.addView(appNotificationAudioCard())
         }
     }
@@ -2624,6 +2745,7 @@ class MainActivity : Activity() {
     }
 
     private fun runQuickCommand(command: String) {
+        if (!requirePremium()) return
         val intent = Intent(this, JarvisService::class.java)
             .setAction(JarvisService.ACTION_QUICK_COMMAND)
             .putExtra(JarvisService.EXTRA_COMMAND, command)
@@ -2702,6 +2824,7 @@ class MainActivity : Activity() {
     }
 
     private fun startJarvisService() {
+        if (!requirePremium()) return
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             status.text = "Microphone permission नहीं मिली"
             return
@@ -2768,6 +2891,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        refreshSubscriptionFromServer()
         JarvisAlarmScheduler.scheduleAll(this)
         refreshAlarmList()
         refreshNotificationAccessStatus()
@@ -2867,6 +2991,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        runCatching { welcomePlayer?.release() }; welcomePlayer = null
+        runCatching { lockedPromptPlayer?.release() }; lockedPromptPlayer = null
         stopNotificationAudioPreview()
         testTts?.stop()
         testTts?.shutdown()

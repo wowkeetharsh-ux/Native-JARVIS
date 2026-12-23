@@ -35,6 +35,11 @@ class JarvisFeatureCenterActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisSubscriptionManager.isPremium(this)) {
+            startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+            finish()
+            return
+        }
         store = JarvisFeatureStore(this)
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {

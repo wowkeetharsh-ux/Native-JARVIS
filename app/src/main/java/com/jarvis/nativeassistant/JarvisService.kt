@@ -64,6 +64,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
     private val handlingWakeWord = AtomicBoolean(false)
     @Volatile private var stopped = false
+    @Volatile private var premiumBlocked = false
     @Volatile private var backendAuthWarningShown = false
     @Volatile private var initializing = false
     @Volatile private var pocketRecognizer: PocketSpeechRecognizer? = null
@@ -184,6 +185,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(PREF_RUNNING, false).apply()
+        if (!JarvisSubscriptionManager.isPremium(this)) {
+            premiumBlocked = true
+            sendStatus("स्थिति: Premium locked", "J.A.R.V.I.S Voice Core चलाने के लिए Premium subscription activate करें।")
+            stopSelf()
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             sendStatus("स्थिति: Microphone permission नहीं मिली", "Android Settings में Microphone permission Allow करें।")
             stopSelf()
@@ -3291,6 +3298,13 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (premiumBlocked || !JarvisSubscriptionManager.isPremium(this)) {
+            if (intent?.action != ACTION_STOP && intent?.action != ACTION_STOP_RECORDING) {
+                sendStatus("स्थिति: Premium locked", "इस feature के लिए Premium subscription चाहिए।")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+        }
         if (intent?.action == ACTION_WHATSAPP_SEND_RESULT) {
             val success = intent.getBooleanExtra(EXTRA_WHATSAPP_SEND_SUCCESS, false)
             val detail = intent.getStringExtra(EXTRA_WHATSAPP_SEND_DETAIL).orEmpty()

@@ -35,6 +35,7 @@ class VoiceCodeRecordingActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisSubscriptionManager.isPremium(this)) { startActivity(Intent(this, JarvisSubscriptionActivity::class.java)); finish(); return }
         val recordingsOnly = intent.getBooleanExtra("show_recordings", false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

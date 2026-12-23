@@ -128,6 +128,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
     }
 
     private fun requestScreenText(): Boolean {
+        if (!JarvisSubscriptionManager.isPremium(this)) return false
         if (isDeviceLocked()) {
             deliverScreenAnalysis("SCREEN_READ_ERROR: पहले phone unlock करें, फिर screen पढ़ें।")
             return true
@@ -286,6 +287,7 @@ class JarvisScreenAutomationService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (!JarvisSubscriptionManager.isPremium(this)) return
         if (event != null) {
             EmergencyWhatsAppFlow.onAccessibilityEvent(this, event)
             JarvisWhatsAppSendFlow.onAccessibilityEvent(this, event)
