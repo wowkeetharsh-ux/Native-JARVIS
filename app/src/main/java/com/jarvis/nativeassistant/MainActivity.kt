@@ -271,6 +271,10 @@ class MainActivity : Activity() {
     }
 
     private fun requirePremium(): Boolean {
+        if (!JarvisAccountManager.isSignedIn(this)) {
+            startActivity(Intent(this, JarvisGoogleLoginActivity::class.java))
+            return false
+        }
         if (JarvisSubscriptionManager.isPremium(this)) return true
         startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
         return false
@@ -302,11 +306,15 @@ class MainActivity : Activity() {
 
     private fun refreshSubscriptionFromServer() {
         val endpoint = JarvisAiSettings.endpoint(this)
-        val token = JarvisAiSettings.token(this)
-        if (endpoint.isBlank() || token.isBlank()) return
+        val sessionToken = JarvisAccountManager.sessionToken(this)
+        if (sessionToken.isBlank()) {
+            JarvisSubscriptionManager.clear(this)
+            return
+        }
+        if (endpoint.isBlank()) return
         Thread {
             val result = runCatching {
-                JarvisSubscriptionApi.status(endpoint, token, JarvisSubscriptionManager.deviceId(this))
+                JarvisSubscriptionApi.status(endpoint, sessionToken)
             }.getOrNull() ?: return@Thread
             runOnUiThread {
                 val wasPremium = JarvisSubscriptionManager.isPremium(this)
@@ -982,6 +990,13 @@ class MainActivity : Activity() {
         "सेटिंग",
         "सेटअप और रोज़मर्रा के controls अलग-अलग समूहों में।"
     ) { body ->
+        val signedInEmail = JarvisAccountManager.email(this)
+        body.addView(settingRowView(
+            "Google Account",
+            if (signedInEmail.isBlank()) "Continue with Google / Gmail login" else "Signed in • $signedInEmail"
+        ) {
+            startActivity(Intent(this, JarvisGoogleLoginActivity::class.java))
+        }, marginParams(bottom = 9))
         body.addView(settingRowView("Premium Subscription", "₹21 monthly • ₹49 yearly • ₹99 lifetime") {
             startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
         }, marginParams(bottom = 9))
