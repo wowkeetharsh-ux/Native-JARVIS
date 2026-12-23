@@ -1,3 +1,7 @@
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,10 +14,11 @@ val preparePocketSphinxAar = tasks.register("preparePocketSphinxAar") {
     doLast {
         if (!pocketsphinxAarFile.isFile) {
             pocketsphinxAarFile.parentFile.mkdirs()
-            val temporaryFile = java.io.File(pocketsphinxAarFile.parentFile, pocketsphinxAarFile.name + ".part")
-            val source = java.net.URL(
+            val temporaryFile = File(pocketsphinxAarFile.parentFile, pocketsphinxAarFile.name + ".part")
+            val source = URL(
                 "https://github.com/cmusphinx/pocketsphinx-android-demo/raw/refs/heads/master/aars/pocketsphinx-android-5prealpha-release.aar"
-            ).openConnection().apply {
+            ).openConnection() as HttpURLConnection
+            source.apply {
                 connectTimeout = 15000
                 readTimeout = 30000
                 setRequestProperty("User-Agent", "JARVIS-Android-Builder")
