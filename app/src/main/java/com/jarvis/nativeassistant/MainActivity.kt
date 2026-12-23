@@ -239,7 +239,9 @@ class MainActivity : Activity() {
     private fun playWelcomeVoiceOnce() {
         val prefs = getSharedPreferences("jarvis_first_run_audio", MODE_PRIVATE)
         if (prefs.getBoolean("welcome_voice_played", false)) return
-        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_welcome) }.getOrNull() ?: return
+        val audioResource = resources.getIdentifier("jarvis_welcome", "raw", packageName)
+        if (audioResource == 0) return
+        val player = runCatching { MediaPlayer.create(this, audioResource) }.getOrNull() ?: return
         welcomePlayer?.release()
         welcomePlayer = player
         prefs.edit().putBoolean("welcome_voice_played", true).apply()
@@ -256,7 +258,9 @@ class MainActivity : Activity() {
     }
 
     private fun playPremiumLockedPrompt() {
-        val player = runCatching { MediaPlayer.create(this, R.raw.jarvis_premium_locked) }.getOrNull() ?: return
+        val audioResource = resources.getIdentifier("jarvis_premium_locked", "raw", packageName)
+        if (audioResource == 0) return
+        val player = runCatching { MediaPlayer.create(this, audioResource) }.getOrNull() ?: return
         lockedPromptPlayer?.let { runCatching { it.stop() }; runCatching { it.release() } }
         lockedPromptPlayer = player
         player.setOnCompletionListener { completed ->
