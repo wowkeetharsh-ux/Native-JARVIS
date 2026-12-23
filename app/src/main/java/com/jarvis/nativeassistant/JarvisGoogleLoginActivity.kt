@@ -253,7 +253,6 @@ class JarvisGoogleLoginActivity : Activity() {
     }
 
     private fun persistFirebaseSession(user: FirebaseUser) {
-        if (signingIn) return
         val email = user.email.orEmpty()
         if (email.isBlank() || !user.isEmailVerified) {
             fail("Verified Google email account से sign in करें।")
