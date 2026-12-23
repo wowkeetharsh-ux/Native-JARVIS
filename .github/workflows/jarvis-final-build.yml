@@ -1,4 +1,4 @@
-name: JARVIS 2.35.3 Final APK and ZIP
+name: JARVIS 2.35.4 Final APK and ZIP
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jarvis-final-2-35-3
+  group: jarvis-final-2-35-4
   cancel-in-progress: false
 
 jobs:
@@ -134,24 +134,24 @@ jobs:
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.jarvis.nativeassistant.v20'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.35.3'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.35.4'"
 
       - name: Build source ZIP and combined final ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.35.3.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.35.4.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
           cp app/libs/pocketsphinx-android-5prealpha-release.aar release/source-staging/app/libs/
           cp app/src/main/assets/sync/cmudict-en-us.dict release/source-staging/app/src/main/assets/sync/
           cp app/src/main/assets/sync/en-us-ptm/* release/source-staging/app/src/main/assets/sync/en-us-ptm/
-          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.35.3-source.zip .)
+          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.35.4-source.zip .)
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.35.3 — FINAL LOGIN + PREMIUM PACKAGE
+          J.A.R.V.I.S 2.35.4 — FINAL LOGIN + PREMIUM PACKAGE
 
           1. JARVIS खोलते ही Welcome / Continue with Google स्क्रीन खुलेगी.
           2. Continue with Google दबाएँ और अपना verified Gmail account चुनें.
@@ -165,31 +165,38 @@ jobs:
           10. Render server पर नवीनतम backend/auth.mjs deploy करें और backend/SUPABASE_SCHEMA.sql Supabase में run करें. OAuth Web + Android clients में package com.jarvis.nativeassistant.v20 और matching signing SHA-1 configure करें.
           11. AI, notification integrations और अन्य client APIs के लिए Settings > AI Connection में अपना JARVIS_CLIENT_TOKEN भरें. Secrets केवल Render पर रखें; APK या GitHub source में न डालें.
           12. Premium checkout के लिए Render में Razorpay और Supabase environment variables भी आवश्यक हैं.
-          13. यह debug-signed test build है. फोन पर Google OAuth SHA-1 को इसी स्थिर debug signing certificate से match होना चाहिए.
+          13. यह direct-install debug-signed APK है; Razorpay backend केवल Live Mode keys स्वीकार करता है. Play Store release के लिए release signing key अलग होगी और उसका SHA-1 Firebase में जोड़ना होगा.
+          14. Razorpay Live setup की पूरी checklist backend/RAZORPAY_LIVE_SETUP.md में है.
+          15. Razorpay Dashboard में Live Mode से API Key बनाएं. Key ID rzp_live_ से शुरू होनी चाहिए. Key ID, Key Secret और webhook secret केवल Render Environment में रखें; चैट, APK या GitHub में नहीं.
+          16. Supabase SQL Editor में latest backend/SUPABASE_SCHEMA.sql पूरा चलाएं. इसमें jarvis_activate_payment RPC है, जो duplicate callback/webhook पर subscription duration को दोबारा नहीं बढ़ने देता.
+          17. Razorpay Live Dashboard → Account & Settings → Webhooks में https://jarvis-ai-backend-us.onrender.com/api/subscription/webhook जोड़ें. Strong secret दें, वही Render के RAZORPAY_WEBHOOK_SECRET में save करें, और order.paid event चुनें.
+          18. Render service jarvis-ai-backend-us में RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET, SUPABASE_URL और SUPABASE_SERVICE_ROLE_KEY set करें. Existing JARVIS_CLIENT_TOKEN को न बदलें.
+          19. https://jarvis-ai-backend-us.onrender.com/health खोलकर razorpayLiveConfigured, razorpayWebhookConfigured और subscriptionStoreConfigured तीनों true जाँचें.
+          20. ₹21 Month, ₹49 Year और ₹99 Lifetime one-time charges हैं; auto-renew नहीं. Premium केवल server द्वारा valid Checkout signature और captured payment confirm करने के बाद unlock होगा.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.35.3-Final.zip JARVIS-2.35.3.apk Native-JARVIS-2.35.3-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.35.4-Final.zip JARVIS-2.35.4.apk Native-JARVIS-2.35.4-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.3-APK
-          path: release/package/JARVIS-2.35.3.apk
+          name: JARVIS-2.35.4-APK
+          path: release/package/JARVIS-2.35.4.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.3-Source
-          path: release/package/Native-JARVIS-2.35.3-source.zip
+          name: JARVIS-2.35.4-Source
+          path: release/package/Native-JARVIS-2.35.4-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined final ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.3-Final-ZIP
-          path: release/JARVIS-2.35.3-Final.zip
+          name: JARVIS-2.35.4-Final-ZIP
+          path: release/JARVIS-2.35.4-Final.zip
           if-no-files-found: error
           retention-days: 90
