@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getSession } from "./auth.mjs";
 
 const PLANS = Object.freeze({
@@ -12,12 +12,34 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-function authorized(req) {
-  const expected = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
-  if (!expected || !supplied) return false;
-  const left = Buffer.from(supplied), right = Buffer.from(expected);
-  return left.length === right.length && timingSafeEqual(left, right);
+function constantTimeHexMatch(expectedHex, suppliedHex) {
+  const supplied = String(suppliedHex || "").trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(supplied)) return false;
+  const expected = Buffer.from(expectedHex, "hex");
+  const actual = Buffer.from(supplied, "hex");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+export function isLiveRazorpayKeyId(keyId) {
+  return typeof keyId === "string" && keyId.startsWith("rzp_live_") && keyId.length > 12;
+}
+
+export function verifyRazorpayPaymentSignature(orderId, paymentId, signature, keySecret) {
+  if (!/^order_[A-Za-z0-9]+$/.test(String(orderId || "")) ||
+      !/^pay_[A-Za-z0-9]+$/.test(String(paymentId || "")) ||
+      !keySecret) return false;
+  const expected = createHmac("sha256", keySecret)
+    .update(String(orderId) + "|" + String(paymentId), "utf8")
+    .digest("hex");
+  return constantTimeHexMatch(expected, signature);
+}
+
+export function verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret) {
+  if (!rawBody || !webhookSecret) return false;
+  const expected = createHmac("sha256", webhookSecret)
+    .update(rawBody)
+    .digest("hex");
+  return constantTimeHexMatch(expected, signature);
 }
 
 async function readJson(req) {
@@ -31,13 +53,29 @@ async function readJson(req) {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
+async function readRawBody(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 256 * 1024) throw new Error("Webhook body too large.");
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
 function config() {
   const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
   const keySecret = String(process.env.RAZORPAY_KEY_SECRET || "").trim();
   const supabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!keyId || !keySecret || !supabaseUrl || !serviceKey) {
-    const error = new Error("Premium payment backend अभी configure नहीं है। Render में Razorpay और Supabase variables भरें और subscription SQL चलाएँ।");
+  if (!isLiveRazorpayKeyId(keyId)) {
+    const error = new Error("Live Razorpay key required. Test-mode keys are disabled for JARVIS Premium.");
+    error.status = 503;
+    throw error;
+  }
+  if (!keySecret || !supabaseUrl || !serviceKey) {
+    const error = new Error("Premium backend अभी configure नहीं है। Render में Live Razorpay और Supabase variables भरें और Supabase SQL चलाएँ।");
     error.status = 503;
     throw error;
   }
@@ -66,6 +104,29 @@ async function supabaseRequest(cfg, table, method, query = "", body = null, pref
   return data;
 }
 
+async function supabaseRpc(cfg, functionName, body) {
+  const response = await fetch(cfg.supabaseUrl + "/rest/v1/rpc/" + functionName, {
+    method: "POST",
+    headers: {
+      apikey: cfg.serviceKey,
+      Authorization: "Bearer " + cfg.serviceKey,
+      Accept: "application/json",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000)
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = null; }
+  if (!response.ok) {
+    const error = new Error(data?.message || data?.hint || ("Supabase payment activation returned HTTP " + response.status));
+    error.status = 502;
+    throw error;
+  }
+  return data;
+}
+
 async function razorpayRequest(cfg, path, method, body = null) {
   const auth = Buffer.from(cfg.keyId + ":" + cfg.keySecret).toString("base64");
   const response = await fetch("https://api.razorpay.com/v1" + path, {
@@ -87,15 +148,17 @@ async function razorpayRequest(cfg, path, method, body = null) {
   return data;
 }
 
-function cleanDeviceId(value) {
-  const id = String(value || "").trim();
-  if (!/^[A-Za-z0-9._-]{8,100}$/.test(id)) throw new Error("Invalid installation ID.");
-  return id;
+async function readSubscription(cfg, accountId) {
+  const rows = await supabaseRequest(cfg, "jarvis_subscriptions", "GET",
+    "user_id=eq." + encodeURIComponent(accountId) + "&select=user_id,plan,status,expires_at,payment_id&limit=1");
+  return rows[0] || null;
 }
 
-async function readSubscription(cfg, deviceId) {
-  const rows = await supabaseRequest(cfg, "jarvis_subscriptions", "GET",
-    "user_id=eq." + encodeURIComponent(deviceId) + "&select=user_id,plan,status,expires_at,payment_id&limit=1");
+async function readPaymentOrder(cfg, orderId, accountId = "") {
+  const filters = ["order_id=eq." + encodeURIComponent(orderId)];
+  if (accountId) filters.push("user_id=eq." + encodeURIComponent(accountId));
+  const rows = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
+    filters.join("&") + "&select=*&limit=1");
   return rows[0] || null;
 }
 
@@ -103,9 +166,38 @@ function statusPayload(row) {
   const expires = row?.expires_at ? Date.parse(row.expires_at) : null;
   const active = Boolean(row && row.status === "active" && (expires === null || (Number.isFinite(expires) && expires > Date.now())));
   return {
-    active, plan: active ? row.plan : "", expiresAtEpochMs: active && expires !== null ? expires : null,
+    active,
+    plan: active ? row.plan : "",
+    expiresAtEpochMs: active && expires !== null ? expires : null,
     lifetime: active && expires === null
   };
+}
+
+async function activateCapturedPayment(cfg, order, payment) {
+  const orderId = String(order?.order_id || "");
+  const paymentId = String(payment?.id || "");
+  if (!order || !PLANS[order.plan]) throw new Error("Payment order or Premium plan was not found.");
+  if (payment.status !== "captured" && payment.captured !== true) {
+    const error = new Error("Payment has not been captured. Premium is still locked.");
+    error.status = 402;
+    throw error;
+  }
+  if (payment.order_id !== orderId ||
+      Number(payment.amount) !== Number(order.amount_paise) ||
+      payment.currency !== "INR" ||
+      Number(order.amount_paise) !== PLANS[order.plan].amount ||
+      order.currency !== "INR") {
+    const error = new Error("Captured payment does not match the stored JARVIS order.");
+    error.status = 409;
+    throw error;
+  }
+  const result = await supabaseRpc(cfg, "jarvis_activate_payment", {
+    p_order_id: orderId,
+    p_user_id: String(order.user_id),
+    p_payment_id: paymentId,
+    p_amount_paise: Number(order.amount_paise)
+  });
+  return result || { active: false, plan: "", expiresAtEpochMs: null, lifetime: false };
 }
 
 async function createOrder(req, res) {
@@ -135,7 +227,7 @@ async function createOrder(req, res) {
   }, "return=minimal");
   return send(res, 200, {
     orderId: order.id, keyId: cfg.keyId, amount: plan.amount,
-    currency: "INR", plan: planId, planName: plan.label
+    currency: "INR", plan: planId, planName: plan.label, mode: "live"
   });
 }
 
@@ -147,20 +239,15 @@ async function verifyPayment(req, res) {
   const body = await readJson(req);
   const orderId = String(body.orderId || "").trim();
   const paymentId = String(body.paymentId || "").trim();
+  const signature = String(body.signature || "").trim();
   if (!/^order_[A-Za-z0-9]+$/.test(orderId) || !/^pay_[A-Za-z0-9]+$/.test(paymentId)) {
     return send(res, 400, { error: "Invalid payment reference." });
   }
 
-  const rows = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
-    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(accountId) + "&select=*&limit=1");
-  const order = rows[0];
+  const order = await readPaymentOrder(cfg, orderId, accountId);
   if (!order) return send(res, 404, { error: "Payment order was not found for this Google account." });
-  if (order.status === "paid" && order.payment_id === paymentId) {
-    return send(res, 200, statusPayload(await readSubscription(cfg, accountId)));
-  }
-  if (order.status !== "created") return send(res, 409, { error: "This payment order is no longer pending." });
-  if (Number(order.amount_paise) !== PLANS[order.plan]?.amount || order.currency !== "INR") {
-    return send(res, 409, { error: "Stored order amount does not match this Premium plan." });
+  if (!verifyRazorpayPaymentSignature(order.order_id, paymentId, signature, cfg.keySecret)) {
+    return send(res, 401, { error: "Razorpay payment signature is invalid. Premium नहीं खोला गया।" });
   }
 
   const used = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
@@ -176,32 +263,8 @@ async function verifyPayment(req, res) {
       amount: Number(order.amount_paise), currency: "INR"
     });
   }
-  if (payment.status !== "captured") {
-    return send(res, 402, { error: "Payment has not been captured yet. Premium is still locked." });
-  }
-
-  const plan = PLANS[order.plan];
-  const current = await readSubscription(cfg, accountId);
-  const now = Date.now();
-  if (current?.status === "active" && current.plan === "lifetime" && !current.expires_at) {
-    return send(res, 409, { error: "Lifetime Premium पहले से active है।" });
-  }
-  let expiry = null;
-  if (plan.days !== null) {
-    const existingExpiry = current?.expires_at ? Date.parse(current.expires_at) : 0;
-    const start = Math.max(now, Number.isFinite(existingExpiry) ? existingExpiry : 0);
-    expiry = new Date(start + plan.days * 24 * 60 * 60 * 1000).toISOString();
-  }
-
-  await supabaseRequest(cfg, "jarvis_subscriptions", "POST", "on_conflict=user_id", {
-    user_id: accountId, plan: order.plan, status: "active", expires_at: expiry,
-    payment_id: paymentId, updated_at: new Date().toISOString()
-  }, "resolution=merge-duplicates,return=minimal");
-  await supabaseRequest(cfg, "jarvis_payment_orders", "PATCH",
-    "order_id=eq." + encodeURIComponent(orderId) + "&user_id=eq." + encodeURIComponent(accountId), {
-      status: "paid", payment_id: paymentId, updated_at: new Date().toISOString()
-    }, "return=minimal");
-  return send(res, 200, statusPayload(await readSubscription(cfg, accountId)));
+  const activated = await activateCapturedPayment(cfg, order, payment);
+  return send(res, 200, activated);
 }
 
 async function subscriptionStatus(req, res) {
@@ -211,9 +274,46 @@ async function subscriptionStatus(req, res) {
   return send(res, 200, statusPayload(await readSubscription(cfg, String(account.sub))));
 }
 
+async function razorpayWebhook(req, res) {
+  const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
+  if (!webhookSecret) return send(res, 503, { error: "RAZORPAY_WEBHOOK_SECRET is not configured." });
+  const rawBody = await readRawBody(req);
+  const signature = String(req.headers["x-razorpay-signature"] || "");
+  if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+    return send(res, 401, { error: "Invalid Razorpay webhook signature." });
+  }
+
+  let payload;
+  try { payload = JSON.parse(rawBody.toString("utf8")); }
+  catch { return send(res, 400, { error: "Invalid Razorpay webhook JSON." }); }
+
+  const event = String(payload.event || "");
+  if (event !== "order.paid" && event !== "payment.captured") {
+    return send(res, 200, { ok: true, ignored: true });
+  }
+  const payment = payload.payload?.payment?.entity;
+  const orderId = String(payload.payload?.order?.entity?.id || payment?.order_id || "");
+  if (!orderId || !payment?.id) return send(res, 400, { error: "Razorpay webhook payment/order data is incomplete." });
+  if (event === "order.paid" && payload.payload?.order?.entity?.status !== "paid") {
+    return send(res, 409, { error: "Razorpay order event is not marked paid." });
+  }
+
+  const cfg = config();
+  const order = await readPaymentOrder(cfg, orderId);
+  if (!order) return send(res, 404, { error: "JARVIS payment order not found." });
+  const activated = await activateCapturedPayment(cfg, order, payment);
+  return send(res, 200, { ok: true, active: Boolean(activated?.active), eventId: String(req.headers["x-razorpay-event-id"] || "") });
+}
+
 export async function handleSubscriptionRequest(req, res) {
   const url = new URL(req.url, "http://localhost");
   const route = url.pathname;
+  if (req.method === "POST" && route === "/api/subscription/webhook") {
+    try { await razorpayWebhook(req, res); }
+    catch (error) { send(res, Number(error.status) || 500, { error: error.message || "Razorpay webhook failed." }); }
+    return true;
+  }
+
   const recognized = (req.method === "POST" && (route === "/api/subscription/create-order" || route === "/api/subscription/verify"))
     || (req.method === "GET" && route === "/api/subscription/status");
   if (!recognized) return false;
