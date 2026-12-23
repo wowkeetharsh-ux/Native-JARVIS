@@ -11,8 +11,8 @@ android {
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 58
-        versionName = "2.32.1"
+        versionCode = 59
+        versionName = "2.33.0"
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
     buildFeatures { buildConfig = true }
