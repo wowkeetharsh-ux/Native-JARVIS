@@ -1620,10 +1620,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         alarmContextOverride: String = "",
         allowActions: Boolean = true
     ): Boolean {
+        val directGeminiKey = JarvisAiSettings.geminiApiKey(this)
         val endpoint = JarvisAiSettings.endpoint(this)
-        if (endpoint.isBlank()) return false
+        if (directGeminiKey.isBlank() && endpoint.isBlank()) return false
+        val useDirectGemini = directGeminiKey.isNotBlank()
         speakThen("जी बॉस, समझ गया।")
-        val token = JarvisAiSettings.token(this)
+        val token = if (useDirectGemini) "" else JarvisAiSettings.token(this)
         val history = conversationHistorySnapshot()
         sendStatus("स्थिति: JARVIS AI समझ रहा है…", "आपकी बात का अर्थ और पिछला संदर्भ समझ रहा हूँ।")
         updateNotification("AI assistant is thinking")
@@ -1662,21 +1664,38 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 val alarmContext = alarmContextOverride.ifBlank {
                     if (alarmConversationPending) alarmSessionContext else ""
                 }
-                val response = AssistantBackendClient.ask(
-                    endpoint, token, groundedRequest, history,
-                    memoryParts.joinToString("\n").take(2500),
-                    alarmContext,
-                    if (featurePrefs.getBoolean("personality_enabled", true)) {
-                        if (JarvisPersonalityManager.shouldStaySerious(this@JarvisService, userText))
-                            "Serious, calm, respectful, no humour or sarcasm."
-                        else JarvisPersonalityManager.systemStyle(this@JarvisService)
-                    } else ""
-                )
+                val memoryContext = memoryParts.joinToString("\n").take(2500)
+                val personalityStyle = if (featurePrefs.getBoolean("personality_enabled", true)) {
+                    if (JarvisPersonalityManager.shouldStaySerious(this@JarvisService, userText))
+                        "Serious, calm, respectful, no humour or sarcasm."
+                    else JarvisPersonalityManager.systemStyle(this@JarvisService)
+                } else ""
+                val response = if (useDirectGemini) {
+                    GeminiDirectClient.ask(
+                        directGeminiKey,
+                        JarvisAiSettings.geminiModel(this@JarvisService),
+                        groundedRequest,
+                        history,
+                        memoryContext,
+                        alarmContext,
+                        personalityStyle
+                    )
+                } else {
+                    AssistantBackendClient.ask(
+                        endpoint, token, groundedRequest, history,
+                        memoryContext, alarmContext, personalityStyle
+                    )
+                }
                 handler.post {
                     if (!stopped) handleAssistantBackendResponse(userText, response, allowActions)
                 }
             } catch (e: Exception) {
-                Log.e(TAG, "AI backend request failed", e)
+                if (useDirectGemini) {
+                    // Never print credential-bearing request context or provider response to logcat.
+                    Log.w(TAG, "Direct Gemini request failed; provider details withheld.")
+                } else {
+                    Log.e(TAG, "AI backend request failed", e)
+                }
                 handler.post {
                     if (!stopped) {
                         val errorText = e.message.orEmpty()
