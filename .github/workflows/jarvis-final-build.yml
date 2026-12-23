@@ -27,7 +27,6 @@ jobs:
           unzip -oq /tmp/jarvis-assets.zip -d /tmp/jarvis-assets
           cp /tmp/jarvis-assets/jarvis_welcome.ogg app/src/main/res/raw/jarvis_welcome.ogg
           cp /tmp/jarvis-assets/jarvis_premium_locked.ogg app/src/main/res/raw/jarvis_premium_locked.ogg
-          cp /tmp/jarvis-assets/notification_access_guide.webp app/src/main/res/drawable/notification_access_guide.webp
 
       - uses: actions/setup-java@v4
         with:
@@ -75,7 +74,6 @@ jobs:
           set -euo pipefail
           test -s app/src/main/res/raw/jarvis_welcome.ogg
           test -s app/src/main/res/raw/jarvis_premium_locked.ogg
-          test -s app/src/main/res/drawable/notification_access_guide.webp
           test -s app/src/main/assets/sync/cmudict-en-us.dict
           for file in feat.params mdef means noisedict sendump transition_matrices variances; do
             test -s "app/src/main/assets/sync/en-us-ptm/$file"
@@ -115,7 +113,6 @@ jobs:
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/src/main/res/drawable
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
-          cp app/src/main/res/drawable/notification_access_guide.webp release/source-staging/app/src/main/res/drawable/
           (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.34.0-source.zip .)
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
