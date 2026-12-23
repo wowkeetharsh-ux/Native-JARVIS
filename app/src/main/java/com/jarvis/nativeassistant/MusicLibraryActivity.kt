@@ -36,6 +36,7 @@ class MusicLibraryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!JarvisSubscriptionManager.isPremium(this)) { startActivity(Intent(this, JarvisSubscriptionActivity::class.java)); finish(); return }
         JarvisMusicLibraryStore.ensureStarterCollections(this)
         selectedPlaylist = savedInstanceState?.getString(STATE_SELECTED).orEmpty()
         screen = runCatching {
