@@ -34,7 +34,12 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        tts = TextToSpeech(this, this)
+        try {
+            tts = TextToSpeech(this, this)
+        } catch (error: Exception) {
+            Log.e(TAG, "Text-to-Speech could not be created; timer will continue without spoken countdown", error)
+            ttsInitFailed = true
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -44,7 +49,15 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        startForeground(NOTIFICATION_ID, notification("Task timer alert ready"))
+        try {
+            startForeground(NOTIFICATION_ID, notification("Task timer alert ready"))
+        } catch (error: Exception) {
+            Log.e(TAG, "Task timer foreground service could not start", error)
+            showFallbackTaskNotification(taskIntent.getStringExtra(EXTRA_TASK_TITLE).orEmpty())
+            JarvisTaskScheduler.markCompleted(this, id)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         queue.addLast(
             Run(
                 id,
@@ -64,14 +77,14 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
             if (queue.isNotEmpty()) processNextWithoutVoice()
             return
         }
-        ttsReady = true
-        tts?.setLanguage(Locale.US)
-        tts?.setSpeechRate(1.0f)
-        tts?.setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
-        )
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+        try {
+            tts?.setLanguage(Locale.US)
+            tts?.setSpeechRate(1.0f)
+            tts?.setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()
+            )
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
                 handler.post {
@@ -102,8 +115,25 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
                     } else finishCurrent()
                 }
             }
-        })
-        if (queue.isNotEmpty()) processNext()
+            })
+            ttsReady = true
+            if (queue.isNotEmpty()) processNext()
+        } catch (error: Exception) {
+            Log.e(TAG, "Text-to-Speech configuration failed; continuing without voice", error)
+            ttsInitFailed = true
+            ttsReady = false
+            if (queue.isNotEmpty()) processNextWithoutVoice()
+        }
+    }
+
+    private fun showFallbackTaskNotification(title: String) {
+        runCatching {
+            createChannel()
+            getSystemService(NotificationManager::class.java).notify(
+                NOTIFICATION_ID,
+                notification((title.ifBlank { "Task" }) + ": timer completed")
+            )
+        }.onFailure { Log.e(TAG, "Could not publish task fallback notification", it) }
     }
 
     private fun processNextWithoutVoice() {
