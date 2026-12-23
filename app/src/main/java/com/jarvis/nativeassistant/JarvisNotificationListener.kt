@@ -80,6 +80,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (!JarvisSubscriptionManager.isPremium(this)) return
         if (!listenerConnected || sbn.packageName == packageName) return
         try {
             if (!getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getBoolean(PREF_ENABLED, true)) return
@@ -275,6 +276,7 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
     }
 
     private fun deliverNext() {
+        if (!JarvisSubscriptionManager.isPremium(this)) { queue.clear(); return }
         if (queue.isEmpty()) return
         if (coreBusy()) {
             if (!retryPosted) {
