@@ -1728,11 +1728,12 @@ class MainActivity : Activity() {
                 Toast.makeText(this@MainActivity, "Gemini API Key दर्ज करें।", Toast.LENGTH_LONG).show()
                 return@actionButton
             }
+            val shouldSaveNewKey = apiKeyField.text?.isNotBlank() == true
             directStatus.text = "Google Gemini से secure connection जाँचा जा रहा है…"
             Thread({
                 try {
                     val model = GeminiDirectClient.verifyApiKey(candidateKey)
-                    val saved = if (apiKeyField.text?.isNotBlank() == true) {
+                    val saved = if (shouldSaveNewKey) {
                         JarvisAiSettings.saveGeminiApiKey(this@MainActivity, candidateKey, model)
                     } else {
                         true
