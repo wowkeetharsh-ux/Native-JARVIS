@@ -303,8 +303,9 @@ class JarvisAlarmPlaybackService : Service() {
             .putBoolean(PREF_ACTIVE, false).apply()
         // Tell an already-running voice core to drop the temporary alarm-stop keywords.
         // If the user interrupted the alarm, it keeps the live AI conversation active.
-        val voiceIsRunning = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
-            .getBoolean(JarvisService.PREF_RUNNING, false)
+        // Never trust a persisted "running" flag after a process death. Starting a new
+        // microphone FGS from this background service is restricted on Android 14+.
+        val voiceIsRunning = JarvisService.isRunningInCurrentProcess()
         if (voiceIsRunning) {
             try {
                 startService(Intent(this, JarvisService::class.java)
