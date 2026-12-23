@@ -3140,6 +3140,23 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         handler.post {
+            if (status != TextToSpeech.SUCCESS && !defaultTtsFallbackAttempted) {
+                val profile = getSharedPreferences(PROFILE_PREFS, MODE_PRIVATE)
+                val customPackage = profile.getString(PREF_TTS_ENGINE_PACKAGE, "").orEmpty().isNotBlank()
+                if (customPackage) {
+                    defaultTtsFallbackAttempted = true
+                    Log.w(TAG, "Saved TTS engine failed to initialize; retrying with Android default")
+                    profile.edit().remove(PREF_TTS_ENGINE_PACKAGE).apply()
+                    try {
+                        tts?.shutdown()
+                        tts = TextToSpeech(this@JarvisService, this@JarvisService)
+                        return@post
+                    } catch (error: Exception) {
+                        Log.e(TAG, "Default TTS engine fallback could not start", error)
+                        tts = null
+                    }
+                }
+            }
             if (status == TextToSpeech.SUCCESS) {
                 val engine = tts
                 val hindiResult = engine?.setLanguage(Locale("hi", "IN")) ?: TextToSpeech.LANG_NOT_SUPPORTED
