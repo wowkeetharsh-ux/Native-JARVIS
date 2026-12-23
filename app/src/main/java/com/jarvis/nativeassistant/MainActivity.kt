@@ -102,7 +102,7 @@ class MainActivity : Activity() {
             val state = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
             status.text = state
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
-            serviceActive = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false) || state.contains("बोल रहा")
+            serviceActive = JarvisService.isRunningInCurrentProcess()
             orb.setVisualState(inferOrbModeFromStatus(state), 0f)
             micButton.text = if (serviceActive) "■" else "🎙"
         }
@@ -110,6 +110,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Clear stale service status left behind if Android killed the previous process.
+        if (!JarvisService.isRunningInCurrentProcess()) {
+            getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(JarvisService.PREF_RUNNING, false).apply()
+        }
         window.statusBarColor = Color.rgb(2, 7, 17)
         window.navigationBarColor = Color.rgb(2, 7, 17)
         window.decorView.systemUiVisibility = 0
@@ -1356,7 +1361,15 @@ class MainActivity : Activity() {
             if (group.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(46), 1f))
             box.addView(row, marginParams(top = 6))
         }
-        box.addView(text("Xiaomi/MIUI में Autostart और Battery Saver की setting अलग-अलग जगह हो सकती है। बदलाव करने के बाद Voice Core को एक बार बंद करके फिर चालू करें।", 10f, Color.rgb(205, 172, 122), false), marginParams(top = 9))
+        box.addView(text(
+            "ALARM + BACKGROUND RELIABILITY CHECKLIST\n" +
+                "1. Android Settings → Apps → Special app access → Alarms & reminders → J.A.R.V.I.S Allow करें।\n" +
+                "2. Xiaomi Settings → Apps → Permissions → Background autostart → J.A.R.V.I.S ON करें।\n" +
+                "3. Settings → Apps → Manage apps → J.A.R.V.I.S → Battery saver → No restrictions चुनें।\n" +
+                "4. Recent apps में JARVIS को lock रखें और app को Force stop न करें।\n" +
+                "5. Android 14+ में alarm बजते समय background से microphone चालू नहीं किया जा सकता। Alarm अपने आप बजेगा; voice reply के लिए alarm notification में VOICE REPLY दबाएँ।",
+            11f, Color.rgb(235, 219, 193), false
+        ), marginParams(top = 12))
         return box
     }
 

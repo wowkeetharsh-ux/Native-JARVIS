@@ -33,12 +33,14 @@ internal object JarvisAlarmScheduler {
     }
 
     fun add(context: Context, atMillis: Long, message: String, daily: Boolean, audioPath: String = ""): Int {
-        val id = (System.currentTimeMillis() and 0x7fffffff).toInt()
         val items = load(context).toMutableList()
+        var id = (System.nanoTime() and 0x7fffffff).toInt()
+        while (id < 0 || items.any { it.id == id }) id = (id + 1) and 0x7fffffff
         val item = AlarmItem(id, atMillis, message.trim(), daily, audioPath)
         items.add(item)
         save(context, items)
-        if (canScheduleExact(context)) scheduleOne(context, item)
+        // Even without exact-alarm access, keep a best-effort inexact alarm scheduled.
+        scheduleOne(context, item)
         return id
     }
 
@@ -54,10 +56,10 @@ internal object JarvisAlarmScheduler {
     }
 
     fun scheduleAll(context: Context): Boolean {
-        if (!canScheduleExact(context)) return false
+        val exactAllowed = canScheduleExact(context)
         load(context).filter { it.atMillis > System.currentTimeMillis() }
             .forEach { scheduleOne(context, it) }
-        return true
+        return exactAllowed
     }
 
     fun clearAll(context: Context): List<AlarmItem> {
@@ -81,7 +83,7 @@ internal object JarvisAlarmScheduler {
             val updated = item.copy(atMillis = next.timeInMillis)
             items[index] = updated
             save(context, items)
-            if (canScheduleExact(context)) scheduleOne(context, updated)
+            scheduleOne(context, updated)
         } else {
             items.removeAt(index)
             save(context, items)
@@ -91,15 +93,25 @@ internal object JarvisAlarmScheduler {
 
     private fun scheduleOne(context: Context, item: AlarmItem) {
         val manager = getManager(context) ?: return
-        if (!canScheduleExact(context)) return
         val showIntent = PendingIntent.getActivity(
             context, item.id xor 0x13579, Intent(context, AlarmCenterActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        manager.setAlarmClock(
-            AlarmManager.AlarmClockInfo(item.atMillis, showIntent),
-            operation(context, item.id)
-        )
+        val pending = operation(context, item.id)
+        try {
+            if (canScheduleExact(context)) {
+                manager.setAlarmClock(AlarmManager.AlarmClockInfo(item.atMillis, showIntent), pending)
+            } else {
+                // Best-effort fallback: Android may delay this without Alarms & reminders access.
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.atMillis, pending)
+            }
+        } catch (error: SecurityException) {
+            android.util.Log.w("JarvisAlarmScheduler", "Exact alarm access changed while scheduling; using inexact fallback", error)
+            runCatching { manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.atMillis, pending) }
+                .onFailure { android.util.Log.e("JarvisAlarmScheduler", "Inexact alarm fallback also failed", it) }
+        } catch (error: Exception) {
+            android.util.Log.e("JarvisAlarmScheduler", "Alarm could not be scheduled", error)
+        }
     }
 
     private fun operation(context: Context, id: Int): PendingIntent =
@@ -140,8 +152,9 @@ internal object JarvisAlarmScheduler {
                 .put("daily", item.daily)
                 .put("audioPath", item.audioPath))
         }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString(KEY_ITEMS, array.toString()).apply()
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_ITEMS, array.toString()).commit()
+        if (!saved) android.util.Log.e("JarvisAlarmScheduler", "Alarm list could not be committed to disk")
     }
 }
 
@@ -151,26 +164,27 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
         val id = intent.getIntExtra(JarvisAlarmScheduler.EXTRA_ID, -1)
         if (id < 0) return
         val item = JarvisAlarmScheduler.fire(context, id) ?: return
-        // Publish the active alarm context before either foreground service is started,
-        // so a newly-created JARVIS voice core can load its stop-keyword list immediately.
+        // Publish alarm context for the playback notification and a later user-initiated voice reply.
         context.getSharedPreferences(JarvisAlarmPlaybackService.ALARM_PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(JarvisAlarmPlaybackService.PREF_ACTIVE, true)
             .putString(JarvisAlarmPlaybackService.PREF_MESSAGE, item.message)
             .apply()
 
-        val voice = Intent(context, JarvisService::class.java)
-            .setAction(JarvisService.ACTION_ALARM_SESSION)
-            .putExtra(JarvisService.EXTRA_ALARM_CONTEXT, item.message)
-        try {
-            val running = context.getSharedPreferences(JarvisService.PREFS, Context.MODE_PRIVATE)
-                .getBoolean(JarvisService.PREF_RUNNING, false)
-            if (running) context.startService(voice)
-            else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(voice)
-            else context.startService(voice)
-        } catch (error: Exception) {
-            // Android 14+ may refuse a background microphone FGS due to while-in-use rules.
-            // The alarm still plays; its persistent notification offers a one-tap voice start.
-            android.util.Log.w("JarvisAlarmReceiver", "Alarm voice listener could not auto-start", error)
+        // Android 14+ forbids creating a microphone foreground service from this background
+        // alarm receiver. The exact-alarm exemption permits the alarm playback service, but
+        // it does NOT grant while-in-use microphone access. Only message a voice service that
+        // is already foreground in this same process; never launch a new microphone FGS here.
+        if (JarvisService.isRunningInCurrentProcess()) {
+            val voice = Intent(context, JarvisService::class.java)
+                .setAction(JarvisService.ACTION_ALARM_SESSION)
+                .putExtra(JarvisService.EXTRA_ALARM_CONTEXT, item.message)
+            try {
+                context.startService(voice)
+            } catch (error: Exception) {
+                android.util.Log.w("JarvisAlarmReceiver", "Could not notify the already-running voice core about the alarm", error)
+            }
+        } else {
+            android.util.Log.i("JarvisAlarmReceiver", "Voice core is not active; keeping alarm playback independent. Tap VOICE REPLY to start listening.")
         }
 
         val play = Intent(context, JarvisAlarmPlaybackService::class.java)
@@ -181,14 +195,50 @@ class JarvisAlarmReceiver : BroadcastReceiver() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(play)
             else context.startService(play)
-        } catch (_: Exception) {
-            val notification = android.app.Notification.Builder(context, JarvisAlarmPlaybackService.CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("JARVIS Alarm")
-                .setContentText(item.message.ifBlank { "आपका audio alarm बजने का समय हो गया है।" })
-                .setAutoCancel(true)
-                .build()
-            context.getSystemService(android.app.NotificationManager::class.java)?.notify(id, notification)
+        } catch (error: Exception) {
+            android.util.Log.e("JarvisAlarmReceiver", "Alarm playback service could not start", error)
+            runCatching {
+                val manager = context.getSystemService(android.app.NotificationManager::class.java)
+                val fallbackChannel = "jarvis_custom_alarm_fallback_v2"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val alarmUri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                        ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                    val attributes = android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    manager?.createNotificationChannel(
+                        android.app.NotificationChannel(
+                            fallbackChannel,
+                            "JARVIS alarm fallback",
+                            android.app.NotificationManager.IMPORTANCE_HIGH
+                        ).apply {
+                            setSound(alarmUri, attributes)
+                            enableVibration(true)
+                        }
+                    )
+                }
+                val reply = PendingIntent.getActivity(
+                    context, id xor 0x2468,
+                    Intent(context, MainActivity::class.java)
+                        .putExtra(MainActivity.EXTRA_AUTO_START_VOICE_FROM_ALARM, true)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    android.app.Notification.Builder(context, fallbackChannel)
+                else @Suppress("DEPRECATION") android.app.Notification.Builder(context)
+                val notification = builder
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("JARVIS Alarm")
+                    .setContentText(item.message.ifBlank { "आपका audio alarm बजने का समय हो गया है।" })
+                    .setContentIntent(reply)
+                    .setAutoCancel(true)
+                    .addAction(android.R.drawable.ic_btn_speak_now, "VOICE REPLY", reply)
+                    .setCategory(android.app.Notification.CATEGORY_ALARM)
+                    .build()
+                manager?.notify(id, notification)
+            }.onFailure { android.util.Log.e("JarvisAlarmReceiver", "Fallback alarm notification failed", it) }
         }
     }
 }

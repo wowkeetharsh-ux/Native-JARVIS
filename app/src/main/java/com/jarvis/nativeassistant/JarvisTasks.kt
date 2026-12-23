@@ -184,7 +184,36 @@ class JarvisTaskReceiver : BroadcastReceiver() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(play)
             else context.startService(play)
         } catch (error: Exception) {
-            android.util.Log.e("JarvisTaskReceiver", "Could not start task completion service", error)
+            android.util.Log.e("JarvisTaskReceiver", "Could not start task completion service; posting fallback notification", error)
+            runCatching {
+                val manager = context.getSystemService(android.app.NotificationManager::class.java)
+                val channelId = "jarvis_task_timer_fallback_v1"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    manager?.createNotificationChannel(
+                        android.app.NotificationChannel(
+                            channelId, "JARVIS task timer fallback alerts",
+                            android.app.NotificationManager.IMPORTANCE_HIGH
+                        ).apply { enableVibration(true) }
+                    )
+                }
+                val open = PendingIntent.getActivity(
+                    context, task.id xor 0x55AA,
+                    Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+                val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                    android.app.Notification.Builder(context, channelId)
+                else @Suppress("DEPRECATION") android.app.Notification.Builder(context)
+                manager?.notify(task.id, builder
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("JARVIS • Task complete")
+                    .setContentText(task.title + " • Timer finished")
+                    .setContentIntent(open)
+                    .setAutoCancel(true)
+                    .setDefaults(android.app.Notification.DEFAULT_ALL)
+                    .setCategory(android.app.Notification.CATEGORY_ALARM)
+                    .build())
+            }.onFailure { android.util.Log.e("JarvisTaskReceiver", "Fallback task notification failed", it) }
             JarvisTaskScheduler.markCompleted(context, task.id)
         }
     }
