@@ -102,7 +102,7 @@ class MainActivity : Activity() {
             val state = intent.getStringExtra(JarvisService.EXTRA_STATUS) ?: "स्थिति उपलब्ध नहीं"
             status.text = state
             detail.text = intent.getStringExtra(JarvisService.EXTRA_DETAIL) ?: ""
-            serviceActive = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).getBoolean(JarvisService.PREF_RUNNING, false) || state.contains("बोल रहा")
+            serviceActive = JarvisService.isRunningInCurrentProcess()
             orb.setVisualState(inferOrbModeFromStatus(state), 0f)
             micButton.text = if (serviceActive) "■" else "🎙"
         }
@@ -110,6 +110,11 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Clear stale service status left behind if Android killed the previous process.
+        if (!JarvisService.isRunningInCurrentProcess()) {
+            getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE).edit()
+                .putBoolean(JarvisService.PREF_RUNNING, false).apply()
+        }
         window.statusBarColor = Color.rgb(2, 7, 17)
         window.navigationBarColor = Color.rgb(2, 7, 17)
         window.decorView.systemUiVisibility = 0
