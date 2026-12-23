@@ -263,7 +263,10 @@ class JarvisAlarmPlaybackService : Service() {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) { stopSelf() }
             @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { stopSelf() }
+            override fun onError(utteranceId: String?) {
+                Log.w(TAG, "TTS utterance failed; switching to Android alarm ringtone")
+                playFallbackAlarmTone()
+            }
         })
         val result = tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "jarvis-custom-alarm")
         if (result == TextToSpeech.ERROR) {
