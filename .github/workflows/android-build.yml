@@ -33,8 +33,37 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore stable Firebase debug signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: jarvis-stable-debug-keystore-v1
+          restore-keys: |
+            jarvis-stable-debug-keystore-
+
+      - name: Ensure Firebase debug signing key exists
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkeypair -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:'
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
+
+      - name: Verify APK signing SHA-1 matches Firebase
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          EXPECTED_SHA1="4bf31aa76767bc25bb0a7ca3f8b95f939df681bd"
+          ACTUAL_SHA1="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest:/{print tolower($2); exit}')"
+          echo "Expected Firebase SHA-1: $EXPECTED_SHA1"
+          echo "Actual APK SHA-1:        $ACTUAL_SHA1"
+          test "$ACTUAL_SHA1" = "$EXPECTED_SHA1"
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
