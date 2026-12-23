@@ -297,7 +297,11 @@ class MainActivity : Activity() {
             adjustViewBounds = true
             contentDescription = "JARVIS notification access three-step setup guide"
         }
-        card.addView(guide, LinearLayout.LayoutParams(-1, dp(540)))
+        val guideWidth = minOf(dp(350), resources.displayMetrics.widthPixels - dp(72)).coerceAtLeast(dp(180))
+        val guideHeight = (guideWidth * 744f / 420f).toInt()
+        card.addView(guide, LinearLayout.LayoutParams(guideWidth, guideHeight).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        })
         return card
     }
 
