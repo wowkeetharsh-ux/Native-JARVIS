@@ -1,6 +1,7 @@
 import http from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { handlePluginRequest } from "./plugin-sync.mjs";
+import { handleSubscriptionRequest } from "./subscription.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
@@ -121,6 +122,7 @@ const server = http.createServer(async (req, res) => {
       service: "jarvis-ai-backend"
     });
   }
+  if (await handleSubscriptionRequest(req, res)) return;
   if (await handlePluginRequest(req, res)) return;
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });

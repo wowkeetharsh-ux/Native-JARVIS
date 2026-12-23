@@ -52,6 +52,7 @@
         android:label="J.A.R.V.I.S"
         android:allowBackup="false"
         android:supportsRtl="true">
+        <activity android:name=".JarvisSubscriptionActivity" android:exported="false" />
         <activity android:name=".JarvisApkInstallActivity" android:exported="false" />
         <activity android:name=".VoiceCodeRecordingActivity" android:exported="false" />
         <activity android:name=".MusicLibraryActivity" android:exported="false" />
