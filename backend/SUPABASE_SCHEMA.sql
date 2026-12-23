@@ -1,4 +1,17 @@
 -- Run this once in the Supabase SQL editor for JARVIS OAuth and cross-device sync.
+
+-- Verified Google accounts. user_id is Google's stable `sub`, not an email address.
+create table if not exists public.jarvis_users (
+  user_id text primary key,
+  email text not null unique,
+  display_name text not null default '',
+  picture_url text not null default '',
+  last_login_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.jarvis_users enable row level security;
+-- No public policies. Only the Render service-role backend may read or write account records.
 create table if not exists public.jarvis_plugin_tokens (
   user_id text not null,
   provider text not null,
