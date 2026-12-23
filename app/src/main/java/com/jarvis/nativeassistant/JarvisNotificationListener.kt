@@ -363,8 +363,9 @@ class JarvisNotificationListener : NotificationListenerService(), TextToSpeech.O
     }
 
     private fun speakAnnouncement(announcement: QueuedAnnouncement) {
-        val running = getSharedPreferences(JarvisService.PREFS, MODE_PRIVATE)
-            .getBoolean(JarvisService.PREF_RUNNING, false)
+        // A preference may survive process death. Only hand off speech when the microphone
+        // foreground service is confirmed alive in this process; otherwise use local TTS.
+        val running = JarvisService.isRunningInCurrentProcess()
         if (running) {
             try {
                 startService(Intent(this, JarvisService::class.java)
