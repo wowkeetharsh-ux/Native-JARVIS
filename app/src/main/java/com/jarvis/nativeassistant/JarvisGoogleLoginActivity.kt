@@ -11,7 +11,6 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.util.Base64
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -25,10 +24,12 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
-import java.security.SecureRandom
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
 import java.util.concurrent.Executor
 
 class JarvisGoogleLoginActivity : Activity() {
@@ -36,7 +37,7 @@ class JarvisGoogleLoginActivity : Activity() {
     private lateinit var signInButton: TextView
     private lateinit var signInContainer: LinearLayout
     private lateinit var accountManager: CredentialManager
-    private var pendingNonce = ""
+    private lateinit var firebaseAuth: FirebaseAuth
     private var signingIn = false
     private var forceLogin = false
 
@@ -47,12 +48,18 @@ class JarvisGoogleLoginActivity : Activity() {
         window.decorView.systemUiVisibility = 0
         forceLogin = intent.getBooleanExtra(EXTRA_FORCE_LOGIN, false)
         accountManager = CredentialManager.create(this)
+        firebaseAuth = FirebaseAuth.getInstance()
         if (forceLogin && JarvisAccountManager.isSignedIn(this)) {
             openMainAfterLogin()
             return
         }
         render()
         renderAccountState()
+        if (forceLogin) {
+            firebaseAuth.currentUser?.let { existingUser ->
+                persistFirebaseSession(existingUser)
+            }
+        }
     }
 
     private fun render() {
@@ -145,10 +152,14 @@ class JarvisGoogleLoginActivity : Activity() {
     }
 
     private fun renderAccountState() {
+        val firebaseUser = firebaseAuth.currentUser
         if (JarvisAccountManager.isSignedIn(this)) {
             val display = JarvisAccountManager.name(this).ifBlank { JarvisAccountManager.email(this) }
             statusText.text = "SIGNED IN\n" + display + "\n" + JarvisAccountManager.email(this)
             signInButton.text = "CHANGE GOOGLE ACCOUNT"
+        } else if (firebaseUser != null) {
+            statusText.text = "Google account connected. Restoring your secure session…"
+            signInButton.text = "Continue with Google"
         } else {
             statusText.text = "Continue securely with your Google account"
             signInButton.text = "Continue with Google"
@@ -157,33 +168,36 @@ class JarvisGoogleLoginActivity : Activity() {
 
     private fun beginSignIn() {
         if (signingIn) return
-        val endpoint = JarvisAiSettings.endpoint(this)
-        val backendToken = JarvisAiSettings.token(this)
-        if (endpoint.isBlank()) {
-            statusText.text = "JARVIS sign-in server उपलब्ध नहीं है। Internet connection जाँचें।"
+        firebaseAuth.currentUser?.let { existingUser ->
+            persistFirebaseSession(existingUser)
+            return
+        }
+        val resourceId = resources.getIdentifier("default_web_client_id", "string", packageName)
+        if (resourceId == 0) {
+            statusText.text =
+                "Firebase Google Sign-in अभी पूरी तरह configure नहीं है। Firebase Console में Google provider Enable करें, Android SHA-1 जोड़ें और नया google-services.json डाउनलोड करें।"
+            return
+        }
+        val serverClientId = getString(resourceId).trim()
+        if (!serverClientId.endsWith(".apps.googleusercontent.com")) {
+            statusText.text = "Firebase में Web OAuth client ID नहीं मिला। Google provider और SHA-1 configuration जाँचें।"
             return
         }
         setBusy(true)
-        statusText.text = "Google Login सुरक्षित रूप से तैयार हो रहा है…"
-        Thread {
-            val result = runCatching { JarvisAccountApi.googleWebClientId(endpoint, backendToken) }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                result.onSuccess { clientId -> launchGooglePicker(clientId) }
-                    .onFailure { error -> fail(error.message ?: "Google Login setup नहीं मिला।") }
-            }
-        }.start()
+        statusText.text = "Google account selector खुल रहा है…"
+        launchGooglePicker(serverClientId)
     }
 
-    private fun launchGooglePicker(clientId: String) {
-        pendingNonce = secureNonce()
-        val option = GetSignInWithGoogleOption.Builder(clientId)
-            .setNonce(pendingNonce)
+    private fun launchGooglePicker(serverClientId: String) {
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setServerClientId(serverClientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
             .build()
         val request = GetCredentialRequest.Builder()
-            .addCredentialOption(option)
+            .addCredentialOption(googleIdOption)
             .build()
-        statusText.text = "अपने Gmail account को चुनें…"
+        statusText.text = "अपना Google account चुनें…"
         val callbackExecutor = Executor { command -> runOnUiThread(command) }
         accountManager.getCredentialAsync(
             this,
@@ -209,52 +223,83 @@ class JarvisGoogleLoginActivity : Activity() {
             fail("Google से valid ID token नहीं मिला। फिर कोशिश करें।")
             return
         }
-        val idToken = try {
+        val googleIdToken = try {
             GoogleIdTokenCredential.createFrom(credential.data).idToken
         } catch (error: GoogleIdTokenParsingException) {
             fail("Google Login response पढ़ा नहीं जा सका।")
             return
         }
-        val nonce = pendingNonce
-        if (idToken.isBlank() || nonce.isBlank()) {
+        if (googleIdToken.isBlank()) {
             fail("Google Login response अधूरा है।")
             return
         }
-        statusText.text = "Gmail account server पर verify हो रहा है…"
-        val endpoint = JarvisAiSettings.endpoint(this)
-        val backendToken = JarvisAiSettings.token(this)
-        val oldUserId = JarvisAccountManager.userId(this)
-        val deviceId = JarvisSubscriptionManager.deviceId(this)
-        signingIn = true
-        Thread {
-            val resultFromServer = runCatching {
-                JarvisAccountApi.signIn(endpoint, backendToken, idToken, nonce, deviceId)
-            }
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                signingIn = false
-                setBusy(false)
-                resultFromServer.onSuccess { response ->
-                    if (!JarvisAccountManager.saveSession(this, response)) {
-                        fail("Login session सुरक्षित रूप से save नहीं हो पाया।")
-                        return@onSuccess
-                    }
-                    val newUserId = JarvisAccountManager.userId(this)
-                    if (oldUserId.isNotBlank() && oldUserId != newUserId) {
-                        JarvisSubscriptionManager.clear(this)
-                    }
-                    Toast.makeText(this, "Gmail Login successful", Toast.LENGTH_LONG).show()
-                    setResult(Activity.RESULT_OK)
-                    if (forceLogin) openMainAfterLogin() else finish()
-                }.onFailure { error ->
-                    statusText.text = error.message ?: "Gmail account verify नहीं हुआ।"
-                    renderAccountState()
+        setBusy(true)
+        statusText.text = "Firebase Authentication से account verify हो रहा है…"
+        val credentialForFirebase = GoogleAuthProvider.getCredential(googleIdToken, null)
+        firebaseAuth.signInWithCredential(credentialForFirebase)
+            .addOnCompleteListener(this) { task ->
+                if (isFinishing || isDestroyed) return@addOnCompleteListener
+                if (!task.isSuccessful) {
+                    fail(task.exception?.localizedMessage ?: "Firebase Google Login असफल हुआ।")
+                    return@addOnCompleteListener
                 }
+                val firebaseUser = task.result?.user ?: firebaseAuth.currentUser
+                if (firebaseUser == null) {
+                    fail("Firebase ने account return नहीं किया। फिर कोशिश करें।")
+                    return@addOnCompleteListener
+                }
+                persistFirebaseSession(firebaseUser)
             }
-        }.start()
+    }
+
+    private fun persistFirebaseSession(user: FirebaseUser) {
+        if (signingIn) return
+        val email = user.email.orEmpty()
+        if (email.isBlank() || !user.isEmailVerified) {
+            fail("Verified Google email account से sign in करें।")
+            return
+        }
+        if (user.providerData.none { it.providerId == "google.com" }) {
+            fail("इस JARVIS account में Google sign-in provider नहीं मिला।")
+            return
+        }
+        signingIn = true
+        setBusy(true)
+        statusText.text = "Firebase secure session save हो रहा है…"
+        user.getIdToken(true).addOnCompleteListener(this) { task ->
+            if (isFinishing || isDestroyed) return@addOnCompleteListener
+            if (!task.isSuccessful) {
+                fail(task.exception?.localizedMessage ?: "Firebase ID token प्राप्त नहीं हुआ।")
+                return@addOnCompleteListener
+            }
+            val tokenResult = task.result
+            val idToken = tokenResult.token.orEmpty()
+            if (idToken.isBlank() || tokenResult.expirationTimestamp <= 0L) {
+                fail("Firebase ने valid ID token नहीं दिया।")
+                return@addOnCompleteListener
+            }
+            val accountResponse = JSONObject()
+                .put("sessionToken", idToken)
+                .put("expiresAtEpochMs", tokenResult.expirationTimestamp * 1000L)
+                .put("user", JSONObject()
+                    .put("id", user.uid)
+                    .put("email", email)
+                    .put("name", user.displayName.orEmpty())
+                    .put("picture", user.photoUrl?.toString().orEmpty()))
+            if (!JarvisAccountManager.saveSession(this, accountResponse)) {
+                fail("Firebase login session सुरक्षित रूप से save नहीं हो पाया।")
+                return@addOnCompleteListener
+            }
+            signingIn = false
+            setBusy(false)
+            Toast.makeText(this, "Firebase Google Login successful", Toast.LENGTH_LONG).show()
+            setResult(Activity.RESULT_OK)
+            if (forceLogin) openMainAfterLogin() else finish()
+        }
     }
 
     private fun signOut() {
+        firebaseAuth.signOut()
         JarvisAccountManager.clear(this)
         Toast.makeText(this, "JARVIS account से sign out हो गए।", Toast.LENGTH_SHORT).show()
         setResult(Activity.RESULT_OK)
@@ -273,15 +318,6 @@ class JarvisGoogleLoginActivity : Activity() {
         signInButton.alpha = if (busy) 0.55f else 1f
         signInContainer.isEnabled = !busy
         signInContainer.alpha = if (busy) 0.65f else 1f
-    }
-
-    private fun secureNonce(): String {
-        val bytes = ByteArray(32)
-        SecureRandom().nextBytes(bytes)
-        return Base64.encodeToString(
-            bytes,
-            Base64.NO_WRAP or Base64.URL_SAFE or Base64.NO_PADDING
-        )
     }
 
     private fun openMainAfterLogin() {

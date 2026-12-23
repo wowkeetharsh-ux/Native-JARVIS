@@ -42,8 +42,7 @@ internal object JarvisAccountManager {
         val user = response.optJSONObject("user") ?: JSONObject()
         val id = user.optString("id")
         val email = user.optString("email")
-        if (token.isBlank() || expires <= System.currentTimeMillis() || id.isBlank() ||
-            !email.lowercase().endsWith("@gmail.com")) return false
+        if (token.isBlank() || expires <= System.currentTimeMillis() || id.isBlank() || email.isBlank()) return false
         val encrypted = runCatching { encrypt(token) }.getOrNull() ?: return false
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousId = prefs.getString(USER_ID, "").orEmpty()

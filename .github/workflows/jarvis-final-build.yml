@@ -1,4 +1,4 @@
-name: JARVIS 2.34.0 Final APK and ZIP
+name: JARVIS 2.35.0 Final APK and ZIP
 
 on:
   workflow_dispatch:
@@ -17,6 +17,21 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify Firebase Android configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/google-services.json
+          python3 - <<'PY'
+          import json
+          with open("app/google-services.json", encoding="utf-8") as f:
+              config = json.load(f)
+          assert config["project_info"]["project_id"] == "jarvis-243f6"
+          clients = config.get("client", [])
+          assert any(c.get("client_info", {}).get("android_client_info", {}).get("package_name") == "com.jarvis.nativeassistant.v20" for c in clients)
+          print("Firebase project and Android package match.")
+          PY
 
       - name: Restore bundled JARVIS audio and guide assets
         shell: bash
@@ -102,24 +117,24 @@ jobs:
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.jarvis.nativeassistant.v20'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.34.0'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.35.0'"
 
       - name: Build source ZIP and combined final ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.34.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.35.0.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
           cp app/libs/pocketsphinx-android-5prealpha-release.aar release/source-staging/app/libs/
           cp app/src/main/assets/sync/cmudict-en-us.dict release/source-staging/app/src/main/assets/sync/
           cp app/src/main/assets/sync/en-us-ptm/* release/source-staging/app/src/main/assets/sync/en-us-ptm/
-          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.34.0-source.zip .)
+          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.35.0-source.zip .)
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.34.0 — FINAL LOGIN + PREMIUM PACKAGE
+          J.A.R.V.I.S 2.35.0 — FINAL LOGIN + PREMIUM PACKAGE
 
           1. JARVIS खोलते ही Welcome / Continue with Google स्क्रीन खुलेगी.
           2. Continue with Google दबाएँ और अपना verified Gmail account चुनें.
@@ -136,28 +151,28 @@ jobs:
           13. यह debug-signed test build है. फोन पर Google OAuth SHA-1 को इसी स्थिर debug signing certificate से match होना चाहिए.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.34.0-Final.zip JARVIS-2.34.0.apk Native-JARVIS-2.34.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.35.0-Final.zip JARVIS-2.35.0.apk Native-JARVIS-2.35.0-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.34.0-APK
-          path: release/package/JARVIS-2.34.0.apk
+          name: JARVIS-2.35.0-APK
+          path: release/package/JARVIS-2.35.0.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.34.0-Source
-          path: release/package/Native-JARVIS-2.34.0-source.zip
+          name: JARVIS-2.35.0-Source
+          path: release/package/Native-JARVIS-2.35.0-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined final ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.34.0-Final-ZIP
-          path: release/JARVIS-2.34.0-Final.zip
+          name: JARVIS-2.35.0-Final-ZIP
+          path: release/JARVIS-2.35.0-Final.zip
           if-no-files-found: error
           retention-days: 90

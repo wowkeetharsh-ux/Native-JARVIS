@@ -109,7 +109,7 @@ function statusPayload(row) {
 }
 
 async function createOrder(req, res) {
-  const account = getSession(req);
+  const account = await getSession(req);
   if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const accountId = String(account.sub);
   const cfg = config();
@@ -140,7 +140,7 @@ async function createOrder(req, res) {
 }
 
 async function verifyPayment(req, res) {
-  const account = getSession(req);
+  const account = await getSession(req);
   if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const accountId = String(account.sub);
   const cfg = config();
@@ -205,7 +205,7 @@ async function verifyPayment(req, res) {
 }
 
 async function subscriptionStatus(req, res) {
-  const account = getSession(req);
+  const account = await getSession(req);
   if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const cfg = config();
   return send(res, 200, statusPayload(await readSubscription(cfg, String(account.sub))));

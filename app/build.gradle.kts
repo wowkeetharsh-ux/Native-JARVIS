@@ -5,6 +5,7 @@ import java.net.URL
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 
@@ -50,8 +51,8 @@ android {
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "2.34.0"
+        versionCode = 61
+        versionName = "2.35.0"
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
     buildFeatures { buildConfig = true }
@@ -64,6 +65,8 @@ android {
 dependencies {
     implementation(files("libs/pocketsphinx-android-5prealpha-release.aar"))
     implementation("com.razorpay:checkout:1.6.41")
+    implementation(platform("com.google.firebase:firebase-bom:35.3.0"))
+    implementation("com.google.firebase:firebase-auth")
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

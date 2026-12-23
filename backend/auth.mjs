@@ -1,10 +1,13 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, X509Certificate, timingSafeEqual, verify as verifySignature } from "node:crypto";
 import { OAuth2Client } from "google-auth-library";
 
 const googleClient = new OAuth2Client();
 const ISSUER = "jarvis-auth";
 const AUDIENCE = "jarvis-android";
 const SESSION_DAYS = 30;
+const FIREBASE_PROJECT_ID = String(process.env.FIREBASE_PROJECT_ID || "jarvis-243f6").trim();
+const FIREBASE_CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com";
+let firebaseCertificateCache = { values: null, expiresAt: 0 };
 const AUTH_RATE_WINDOW_MS = 5 * 60 * 1000;
 const AUTH_RATE_LIMIT = 25;
 const authRateBuckets = new Map();
@@ -94,23 +97,109 @@ function signSession(account) {
   return { token: unsigned + "." + signature, expiresAtEpochMs: (now + SESSION_DAYS * 24 * 60 * 60) * 1000 };
 }
 
-export function getSession(req) {
+async function loadFirebaseCertificates(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && firebaseCertificateCache.values && firebaseCertificateCache.expiresAt > now) {
+    return firebaseCertificateCache.values;
+  }
+  const response = await fetch(FIREBASE_CERT_URL, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) {
+    const error = new Error("Firebase signing certificates are temporarily unavailable.");
+    error.status = 503;
+    throw error;
+  }
+  const values = await response.json();
+  if (!values || typeof values !== "object" || Array.isArray(values)) {
+    throw new Error("Firebase signing certificate response is invalid.");
+  }
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number(cacheControl.match(/max-age=(\d+)/i)?.[1] || 3600);
+  firebaseCertificateCache = {
+    values,
+    expiresAt: Date.now() + Math.max(30, Math.min(maxAge, 86400)) * 1000
+  };
+  return values;
+}
+
+async function verifyFirebaseIdToken(token) {
+  if (typeof token !== "string" || token.length < 100 || token.length > 12000) {
+    throw new Error("Firebase ID token is missing or malformed.");
+  }
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Firebase ID token format is invalid.");
+  const [headerPart, payloadPart, signaturePart] = parts;
+  let header, payload;
   try {
-    const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+    header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8"));
+    payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
+  } catch {
+    throw new Error("Firebase ID token could not be decoded.");
+  }
+  if (header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) {
+    throw new Error("Firebase ID token signing algorithm is invalid.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const expectedIssuer = "https://securetoken.google.com/" + FIREBASE_PROJECT_ID;
+  if (payload.aud !== FIREBASE_PROJECT_ID || payload.iss !== expectedIssuer ||
+      typeof payload.sub !== "string" || !payload.sub || payload.sub.length > 128 ||
+      !Number.isFinite(payload.exp) || payload.exp <= now ||
+      !Number.isFinite(payload.iat) || payload.iat > now + 60 ||
+      !Number.isFinite(payload.auth_time) || payload.auth_time > now + 60) {
+    throw new Error("Firebase ID token issuer, audience, user or expiry is invalid.");
+  }
+  if (!payload.email || payload.email_verified !== true ||
+      payload.firebase?.sign_in_provider !== "google.com") {
+    throw new Error("Verified Google sign-in is required for J.A.R.V.I.S.");
+  }
+
+  let certificates = await loadFirebaseCertificates(false);
+  if (!certificates[header.kid]) certificates = await loadFirebaseCertificates(true);
+  const certificate = certificates[header.kid];
+  if (typeof certificate !== "string") throw new Error("Firebase signing key was not recognized.");
+  const publicKey = new X509Certificate(certificate).publicKey;
+  const valid = verifySignature(
+    "sha256",
+    Buffer.from(headerPart + "." + payloadPart, "utf8"),
+    publicKey,
+    Buffer.from(signaturePart, "base64url")
+  );
+  if (!valid) throw new Error("Firebase ID token signature is invalid.");
+  return payload;
+}
+
+function verifyLegacySession(token) {
+  try {
     const parts = token.split(".");
     if (parts.length !== 3) return null;
     const [headerPart, payloadPart, signaturePart] = parts;
     const header = JSON.parse(Buffer.from(headerPart, "base64url").toString("utf8"));
     const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString("utf8"));
-    if (header.alg !== "HS256" || header.typ !== "JWT") return null;
+    if (header.alg !== "HS256" || header.typ !== "JWT" || payload.iss !== ISSUER) return null;
     const expected = createHmac("sha256", secret()).update(headerPart + "." + payloadPart).digest();
     const supplied = Buffer.from(signaturePart, "base64url");
     if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) return null;
     const now = Math.floor(Date.now() / 1000);
-    if (payload.iss !== ISSUER || payload.aud !== AUDIENCE || !payload.sub ||
+    if (payload.aud !== AUDIENCE || !payload.sub ||
         !Number.isFinite(payload.exp) || payload.exp <= now ||
         !Number.isFinite(payload.iat) || payload.iat > now + 60) return null;
     return payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function getSession(req) {
+  const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+  if (!token) return null;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    if (payload.iss === ISSUER) return verifyLegacySession(token);
+    return await verifyFirebaseIdToken(token);
   } catch {
     return null;
   }
@@ -256,8 +345,8 @@ export async function handleAuthRequest(req, res) {
     }
   }
   if (req.method === "GET" && url.pathname === "/api/auth/me") {
-    const account = getSession(req);
-    if (!account) return send(res, 401, { error: "JARVIS session expired. Gmail से फिर sign in करें।" });
+    const account = await getSession(req);
+    if (!account) return send(res, 401, { error: "JARVIS session expired. Google से फिर sign in करें।" });
     return send(res, 200, {
       user: { id: account.sub, email: account.email, name: account.name || "", picture: account.picture || "" },
       expiresAtEpochMs: account.exp * 1000

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "134013400049",
+    "project_id": "jarvis-243f6",
+    "storage_bucket": "jarvis-243f6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:134013400049:android:ad7d360a8f4f4d1fcd0a50",
+        "android_client_info": {
+          "package_name": "com.jarvis.nativeassistant.v20"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCynmgj3Ga3mj5i_DuJOS0hBsgCFwJqgNA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
