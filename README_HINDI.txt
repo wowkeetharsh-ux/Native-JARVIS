@@ -65,5 +65,5 @@ J.A.R.V.I.S 2.30.0 — Direct Gemini API और key security:
 - Main voice AI सीधे Gemini API इस्तेमाल करेगा; सामान्य voice chat के लिए Render URL/token जरूरी नहीं.
 - API key Android Keystore AES-GCM से encrypt होकर private app storage में रहती है. Key APK, GitHub, BuildConfig, logs या Android backup में नहीं रखी जाती और URL में नहीं भेजी जाती; केवल secure HTTPS header में जाती है.
 - API key screen पर screenshot और screen recording रोकी जाती है. Save होते ही input field खाली हो जाती है; app में saved key दिखाने या share करने का option नहीं है.
-- PDF, Screen Understanding, Plugins/OAuth और cloud sync जैसी backend features के लिए नीचे Optional Backend Connection अलग से सेट कर सकते हैं.
+- PDF/Document import, Plugins/OAuth और cloud sync जैसी backend features के लिए नीचे Optional Backend Connection अलग से सेट कर सकते हैं. Screen Understanding direct Gemini Key से चलेगा.
 - कोई भी on-device secret 100% hack-proof नहीं होता, खासकर rooted/tampered device पर. Google Cloud में Generative Language API restriction और usage limits लगाएँ; key leak हो तो Google AI Studio से revoke करें.
