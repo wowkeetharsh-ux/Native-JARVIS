@@ -128,11 +128,34 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
 
     private fun showFallbackTaskNotification(title: String) {
         runCatching {
-            createChannel()
-            getSystemService(NotificationManager::class.java).notify(
-                NOTIFICATION_ID,
-                notification((title.ifBlank { "Task" }) + ": timer completed")
-            )
+            val manager = getSystemService(NotificationManager::class.java)
+            val fallbackChannel = "jarvis_task_timer_fallback_v1"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val alarmUri = android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM)
+                    ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                val audioAttributes = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ALARM)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                manager.createNotificationChannel(
+                    NotificationChannel(fallbackChannel, "JARVIS task timer fallback alerts", NotificationManager.IMPORTANCE_HIGH)
+                        .apply {
+                            setSound(alarmUri, audioAttributes)
+                            enableVibration(true)
+                        }
+                )
+            }
+            val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                Notification.Builder(this, fallbackChannel)
+            else @Suppress("DEPRECATION") Notification.Builder(this)
+            manager.notify(NOTIFICATION_ID, builder
+                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                .setContentTitle("J.A.R.V.I.S • TASK COMPLETE")
+                .setContentText((title.ifBlank { "Task" }) + ": timer completed")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setAutoCancel(true)
+                .setDefaults(Notification.DEFAULT_ALL)
+                .build())
         }.onFailure { Log.e(TAG, "Could not publish task fallback notification", it) }
     }
 
