@@ -3,27 +3,25 @@ package com.jarvis.nativeassistant
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
 
 internal object JarvisSubscriptionApi {
-    fun createOrder(endpoint: String, token: String, plan: String, deviceId: String): JSONObject =
-        request(endpoint, token, "/api/subscription/create-order", "POST",
-            JSONObject().put("plan", plan).put("deviceId", deviceId))
+    fun createOrder(endpoint: String, sessionToken: String, plan: String): JSONObject =
+        request(endpoint, sessionToken, "/api/subscription/create-order", "POST",
+            JSONObject().put("plan", plan))
 
-    fun verifyPayment(endpoint: String, token: String, orderId: String, paymentId: String, deviceId: String): JSONObject =
-        request(endpoint, token, "/api/subscription/verify", "POST",
-            JSONObject().put("orderId", orderId).put("paymentId", paymentId).put("deviceId", deviceId))
+    fun verifyPayment(endpoint: String, sessionToken: String, orderId: String, paymentId: String): JSONObject =
+        request(endpoint, sessionToken, "/api/subscription/verify", "POST",
+            JSONObject().put("orderId", orderId).put("paymentId", paymentId))
 
-    fun status(endpoint: String, token: String, deviceId: String): JSONObject {
-        val id = URLEncoder.encode(deviceId, "UTF-8")
-        return request(endpoint, token, "/api/subscription/status?deviceId=$id", "GET", null)
-    }
+    fun status(endpoint: String, sessionToken: String): JSONObject =
+        request(endpoint, sessionToken, "/api/subscription/status", "GET", null)
 
     private fun request(endpoint: String, token: String, path: String, method: String, payload: JSONObject?): JSONObject {
         val base = endpoint.trim().trimEnd('/')
         require(base.startsWith("https://", ignoreCase = true)) {
             "Settings → AI Connection में Render का HTTPS Backend URL दर्ज करें।"
         }
+        require(token.isNotBlank()) { "पहले Gmail से JARVIS में login करें।" }
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 12000
