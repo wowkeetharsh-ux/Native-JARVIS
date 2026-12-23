@@ -82,4 +82,4 @@ The app uses Direct Gemini mode when a verified direct API key is saved. If no d
 
 ## Privacy
 
-Recognized speech text and selected recent conversation context are sent to Gemini for answering. Raw microphone audio is not uploaded by the direct text-chat path. Screen captures and PDFs are sent only when the user explicitly starts those features. Never paste a provider API key into chat, screenshots, issues, or public repositories.
+Recognized speech text and selected recent conversation context are sent to Gemini for answering. Raw microphone audio is not uploaded by the direct text-chat path. Screen captures are sent through the direct Gemini key only after the user explicitly starts Screen Understanding. PDF/document import may use the optional backend. Never paste a provider API key into chat, screenshots, issues, or public repositories.
