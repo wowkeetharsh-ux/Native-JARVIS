@@ -221,13 +221,22 @@ class JarvisTaskTimerService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun speakCompletionLine(task: Run) {
-        if (!ttsReady) { finishCurrent(); return }
+        if (!ttsReady) {
+            showFallbackTaskNotification(task.title)
+            finishCurrent()
+            return
+        }
         updateNotification("${task.title}: mission complete")
-        val result = tts?.speak(
-            "Boss, timer finished. Mission task complete. ${task.title}.",
-            TextToSpeech.QUEUE_FLUSH, null, "task-complete"
-        ) ?: TextToSpeech.ERROR
-        if (result == TextToSpeech.ERROR) finishCurrent()
+        val result = runCatching {
+            tts?.speak(
+                "Boss, timer finished. Mission task complete. ${task.title}.",
+                TextToSpeech.QUEUE_FLUSH, null, "task-complete"
+            ) ?: TextToSpeech.ERROR
+        }.getOrDefault(TextToSpeech.ERROR)
+        if (result == TextToSpeech.ERROR) {
+            showFallbackTaskNotification(task.title)
+            finishCurrent()
+        }
     }
 
     private fun finishCurrent() {
