@@ -102,6 +102,7 @@ const server = http.createServer(async (req, res) => {
       provider: "google-gemini"
     });
   }
+  if (await handleSubscriptionRequest(req, res)) return;
   // A cheap authentication probe for the Android Settings screen. It deliberately
   // does not call Gemini and never returns or logs the configured secret.
   if (req.method === "GET" && req.url === "/api/client-check") {
