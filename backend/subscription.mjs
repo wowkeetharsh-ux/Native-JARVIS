@@ -13,7 +13,7 @@ function send(res, status, body) {
 
 function authorized(req) {
   const expected = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "").trim();
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
   if (!expected || !supplied) return false;
   const left = Buffer.from(supplied), right = Buffer.from(expected);
   return left.length === right.length && timingSafeEqual(left, right);
@@ -33,7 +33,7 @@ async function readJson(req) {
 function config() {
   const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
   const keySecret = String(process.env.RAZORPAY_KEY_SECRET || "").trim();
-  const supabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\\/$/, "");
+  const supabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!keyId || !keySecret || !supabaseUrl || !serviceKey) {
     const error = new Error("Premium payment backend अभी configure नहीं है। Render में Razorpay और Supabase variables भरें और subscription SQL चलाएँ।");
