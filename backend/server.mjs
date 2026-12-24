@@ -1,4 +1,6 @@
 import http from "node:http";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { handlePluginRequest } from "./plugin-sync.mjs";
 import { handleSubscriptionRequest } from "./subscription.mjs";
@@ -93,6 +95,35 @@ async function geminiRequest(requestBody) {
 }
 
 const server = http.createServer(async (req, res) => {
+  if (req.method === "GET" && (req.url === "/store" || req.url === "/store/")) {
+    try {
+      const html = await readFile(resolve(process.cwd(), "store", "index.html"));
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+      });
+      return res.end(html);
+    } catch (error) {
+      console.error("JARVIS Store page could not be loaded:", error.message);
+      return send(res, 503, { error: "JARVIS Store page is temporarily unavailable." });
+    }
+  }
+  if (req.method === "GET" && req.url === "/store/jarvis-logo.svg") {
+    try {
+      const logo = await readFile(resolve(process.cwd(), "store", "jarvis-logo.svg"));
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+      });
+      return res.end(logo);
+    } catch (error) {
+      return send(res, 404, { error: "Logo not found." });
+    }
+  }
   if (req.method === "GET" && req.url === "/health") {
     return send(res, 200, {
       ok: true,
