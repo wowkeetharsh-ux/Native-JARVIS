@@ -289,8 +289,6 @@ class JarvisScreenAutomationService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (!JarvisSubscriptionManager.isPremium(this)) return
         if (event != null) {
-            EmergencyWhatsAppFlow.onAccessibilityEvent(this, event)
-            JarvisWhatsAppSendFlow.onAccessibilityEvent(this, event)
         }
     }
 
