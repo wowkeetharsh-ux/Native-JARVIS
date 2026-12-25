@@ -59,7 +59,7 @@ jobs:
           ! grep -q 'JarvisApkInstallActivity' app/src/main/AndroidManifest.xml
           ! grep -q 'ACTION_CLICK\|performAction' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
           ! grep -q 'ACTION_CLICK\|performAction' app/src/main/java/com/jarvis/nativeassistant/EmergencyWhatsAppFlow.kt
-          grep -q 'Send आप खुद दबाएँ' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
+          grep -q 'presses Send' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
 
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
