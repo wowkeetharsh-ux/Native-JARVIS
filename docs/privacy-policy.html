@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#071321">
+<title>J.A.R.V.I.S Privacy Policy</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071321;color:#e8f0fa;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:34px 20px 60px}a{color:#6ddcff}h1{font-size:clamp(30px,6vw,44px);line-height:1.1;margin:0 0 8px}h2{font-size:21px;margin:28px 0 8px;color:#7edfff}p,li{color:#c3d0e0}section{border:1px solid #1c3854;background:#0d1e32;border-radius:16px;padding:18px 20px;margin:14px 0}.meta{color:#94a8bf;font-size:14px}.notice{border-left:3px solid #e4b76f;padding:10px 14px;background:#1b2634;color:#f6dfb8}ul{padding-left:22px}footer{margin-top:30px;color:#93a7bf;font-size:13px}
+</style>
+</head>
+<body><main>
+<p><a href="./">← JARVIS Store</a></p>
+<h1>J.A.R.V.I.S Privacy Policy</h1>
+<p class="meta">Last updated: 25 December 2026 · Applies to J.A.R.V.I.S Android app version 2.35.6 and later</p>
+<p>This policy explains what information J.A.R.V.I.S processes, why Android permissions are requested, and when information may leave your device. Optional capabilities work only after you enable or use the relevant feature.</p>
+
+<section><h2>1. Information processed on your device</h2>
+<ul>
+<li><b>Voice and microphone:</b> Wake-word detection is processed locally. When you use voice commands, the recognized text and the context needed to answer may be sent to the Gemini API or the backend endpoint you configure. Optional voice recording creates visible audio files in Music/JARVIS Recordings, split into five-minute segments. Android's microphone indicator and JARVIS's ongoing notification remain visible while recording.</li>
+<li><b>Memory, notes, expenses and settings:</b> Information you enter is stored in the app's private local storage unless you use an optional sync or server feature. Sensitive memory entries are excluded from cross-device sync.</li>
+<li><b>Documents and screen understanding:</b> A document is processed only after you select it. Screen reading requires you to invoke the Screen Control button or an explicit command. Accessible text may be read; if insufficient, a temporary screenshot may be processed in memory. Password and editable fields are excluded from text extraction and redacted in screenshots. Screenshots are not saved as files on the device, but screen content selected for analysis may be sent to your configured AI endpoint.</li>
+<li><b>Notifications:</b> If you enable Notification Access, J.A.R.V.I.S can read notification app/sender details. Sender and app only is the default; reading message text is an optional setting.</li>
+</ul></section>
+
+<section><h2>2. Permissions and when they are used</h2>
+<ul>
+<li><b>Microphone:</b> Voice Core, wake-word recognition, voice commands and optional recording.</li>
+<li><b>Camera:</b> Flashlight/torch control. Camera permission is not required to start Voice Core.</li>
+<li><b>Location:</b> A user-triggered Emergency Voice Code can request a one-time current location or use an available last-known location to prepare a WhatsApp alert. Background location may be needed when the voice service is running while the app screen is not visible. J.A.R.V.I.S does not provide continuous live location tracking.</li>
+<li><b>Contacts and phone:</b> Optional contact lookup and hands-free calling. Incoming-call answering is a separate optional permission.</li>
+<li><b>Accessibility / Screen Control:</b> Optional. After you enable it in Android Settings, J.A.R.V.I.S can read visible screen content and perform a requested click, scroll or text entry. It listens only for window-state changes, not continuous screen-content-change events. Do not invoke it on screens containing information you do not want analyzed.</li>
+<li><b>Notification Access:</b> Optional spoken notification feature. You can keep message-text reading disabled.</li>
+<li><b>Usage Access:</b> Optional Focus Mode app-usage limits.</li>
+<li><b>Alarms, boot and battery settings:</b> Used for alarms, reminders, background wake-word reliability and rescheduling saved reminders.</li>
+</ul></section>
+
+<section><h2>3. WhatsApp emergency messages</h2>
+<p>An Emergency Voice Code prepares a message containing your selected recipient and, when available, a location link. J.A.R.V.I.S opens the installed WhatsApp or WhatsApp Business app with the message pre-filled. <b>J.A.R.V.I.S does not press Send or send the message automatically.</b> You must review the recipient and content and press Send yourself. This message-draft flow does not require Accessibility permission.</p></section>
+
+<section><h2>4. Online services and third parties</h2>
+<p>Depending on features you choose and the credentials/endpoints you configure, information may be processed by Google Gemini, Google Sign-In/Firebase, your configured J.A.R.V.I.S backend (which may use Render and Supabase), Razorpay for payment processing, and the locally installed WhatsApp application. Each provider processes information under its own terms and privacy policy. Provider API keys and server secrets should not be placed in public source code or shared in chat.</p>
+<p>J.A.R.V.I.S does not require the optional backend for every local feature. AI, sync, payment, document and screen-analysis requests are sent only when you use the relevant feature and configure the corresponding service.</p></section>
+
+<section><h2>5. Storage, security and your choices</h2>
+<ul>
+<li>Local app data is stored in Android app-private storage; Android backup is disabled for this app.</li>
+<li>Gemini keys and account session tokens are protected using Android Keystore-backed encryption where implemented. No device can be guaranteed secure if it is rooted, compromised or instrumented.</li>
+<li>Voice recordings in Music/JARVIS Recordings can be reviewed and deleted using a file manager.</li>
+<li>You can revoke Android permissions in Settings → Apps → J.A.R.V.I.S → Permissions, and disable optional Accessibility or Notification Access features from Android Settings.</li>
+<li>Uninstalling the app removes its private local app data. Files deliberately saved to shared Music storage may remain and must be deleted separately. Data already sent to a configured third-party service is subject to that provider's retention and deletion controls.</li>
+</ul></section>
+
+<section><h2>6. Children and contact</h2>
+<p>J.A.R.V.I.S is a general-purpose utility and is not designed specifically for children. For questions about this policy or a privacy request, contact the project through <a href="https://github.com/wowkeetharsh-ux/Native-JARVIS/issues">GitHub Issues</a>. Do not include passwords, API keys, OTPs or other secrets in a support request.</p></section>
+<footer>J.A.R.V.I.S · <a href="./">Back to download page</a> · <a href="https://github.com/wowkeetharsh-ux/Native-JARVIS">Source code</a></footer>
+</main></body></html>

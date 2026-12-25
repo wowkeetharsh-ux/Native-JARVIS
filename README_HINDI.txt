@@ -56,7 +56,7 @@ J.A.R.V.I.S 2.29.0 — UI और hands-free updates:
 - Tasks & Timers में Timer, Task और Countdown modes हैं.
 - AI Connection का backend URL APK में hard-coded या prefilled नहीं है; खुद HTTPS URL दर्ज करें.
 - Hands-free contact call एक बार permissions और direct-call toggle देने पर unique contact match के लिए दोबारा confirmation नहीं माँगता.
-- WhatsApp direct send अलग opt-in है; JARVIS Screen Control Accessibility, unlocked phone और स्पष्ट message-send voice command चाहिए. OTP/PIN/password/CVV auto-send नहीं होंगे.
+- WhatsApp Emergency Code अब केवल pre-filled draft खोलता है। Recipient और message जाँचकर Send आप खुद दबाएँगे; JARVIS auto-send नहीं करता। इसके लिए Accessibility जरूरी नहीं है।
 - Screen read और safe click/scroll/type काम कर सकते हैं; payment/send/submit/delete/permission जैसे sensitive actions पर confirmation बनी रहेगी.
 J.A.R.V.I.S 2.30.1 — Direct Gemini API और key security:
 - Settings > AI Connection में अब सीधे Google Gemini API Key डालें.
@@ -78,3 +78,12 @@ J.A.R.V.I.S 2.31.0 — Alarm crash और native background fixes:
 - Task Timer में TTS या foreground startup failure पर fallback notification आता है.
 - Xiaomi setup: Settings > Apps > Permissions > Background autostart में JARVIS ON करें; Settings > Apps > Manage apps > JARVIS > Battery saver > No restrictions चुनें; Alarms & reminders permission Allow करें; Recent apps में JARVIS lock रखें और Force stop न करें.
 - Android/Xiaomi force-stop और background restrictions को कोई app bypass नहीं कर सकता. Alarm अपने आप बज सकता है; Voice Core बंद हो तो voice interaction के लिए VOICE REPLY notification tap करना जरूरी है.
+
+
+J.A.R.V.I.S 2.35.6 — सुरक्षित Direct Download Build:
+- Voice Core शुरू करते समय केवल Microphone और Android notifications की permission माँगी जाती है। Camera/Torch की permission अलग से तभी माँगी जाती है जब flashlight feature enable करना हो।
+- Accessibility service केवल window-state changes सुनती है। Screen read, temporary screenshot और screen actions केवल user के स्पष्ट tap या voice command पर चलते हैं।
+- WhatsApp Emergency Code recipient और location के साथ message draft खोलता है। Send button आप खुद दबाएँगे; JARVIS auto-send नहीं करता। इस draft flow के लिए Accessibility जरूरी नहीं है।
+- APK non-debuggable Release build है और पुराने 2.35.5 app का data बचाने के लिए मौजूदा signing certificate रखा गया है। यह अभी dedicated production release key नहीं है।
+- GitHub से direct APK install होने पर Google Play Protect जाँच या block कर सकता है, खासकर optional sensitive permissions के कारण। Play Protect बंद न करें; exact warning देखकर Google से review/appeal करें।
+- Privacy Policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html

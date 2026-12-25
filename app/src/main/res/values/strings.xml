@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="jarvis_accessibility_description">Allows JARVIS to read visible screen labels and perform voice-requested clicks, scrolling, and text entry only after the user enables this Android Accessibility service.</string>
+    <string name="jarvis_accessibility_description">Optional screen control: JARVIS reads visible screen content or performs a requested click, scroll, or text entry only after you explicitly invoke the feature. It does not collect screen-content-change events continuously. Password and editable fields are excluded from text reads and redacted in temporary screenshots. Screenshots are not stored on this device and may be sent to your configured AI endpoint for analysis.</string>
 </resources>

@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.29.0 — Native Voice Assistant**
+**J.A.R.V.I.S 2.35.6 — Native Voice Assistant**
 
 ## Seven optional modules
 
@@ -30,16 +30,13 @@
 - PocketSphinx releases the microphone while MediaRecorder owns it; a voice stop-code cannot be heard until recording stops.
 
 
-## Local WhatsApp emergency voice code
+## Emergency WhatsApp voice code
 
-- In Settings > Voice Code & Recording, choose **Emergency WhatsApp + current location**, select 1–5 trusted contacts, and grant foreground/background location access.
-- Enable **Android Settings > Accessibility > JARVIS Screen Control**. Android requires the device owner to turn this permission on; JARVIS cannot silently grant it.
-- JARVIS detects the installed WhatsApp or WhatsApp Business app. When both are installed, it prefers the one most recently used on the device.
-- Say the saved voice code while the phone is unlocked. JARVIS opens the chosen recipient chat with the emergency message and current/last-known location prefilled, then uses the enabled Accessibility service to press Send.
-- JARVIS reports success only after it can see the outgoing message in WhatsApp and the message composer is cleared. UI changes, a locked screen, a confirmation page, or an unavailable Accessibility tree can cause the send to fail.
-- The emergency message is sent through the locally installed WhatsApp app. No WhatsApp Cloud API, Meta business credentials, approved template, or WhatsApp server endpoint is used.
-- This is a one-time location pin, not continuous live tracking. Emergency contacts should have agreed to receive these alerts.
-
+- In Settings > Voice Code & Recording, save an emergency voice code and 1–5 trusted phone numbers. Grant location permission if you want a current/last-known location in the alert; background location may be needed when the JARVIS voice service is running while the app is not visible.
+- Say the saved voice code while the phone is unlocked. JARVIS requests one location fix (or uses an available last-known location) and opens the chosen WhatsApp/WhatsApp Business chat with a pre-filled emergency message.
+- **JARVIS does not send the WhatsApp message automatically.** Review the recipient and text, then press Send yourself. The emergency draft flow does not need Accessibility permission.
+- Screen Control is a separate, optional Accessibility feature. It reads visible screen content or performs a clearly requested click/scroll/text entry only after an explicit user tap or voice command. It does not collect screen-content-change events continuously. Password/editable areas are excluded from text reads and redacted in temporary screenshots; screenshots are not saved locally and may be sent to the configured AI endpoint for analysis.
+- This is a one-time location pin for a user-triggered alert, not continuous live tracking. Emergency contacts should agree to receive these alerts.
 
 ## J.A.R.V.I.S 2.25.0 — Navigation map
 
@@ -80,7 +77,7 @@ Alarm Center presents only one selected alarm form at a time: System Alarm, Voic
 - Tasks & Timers offers Timer, Task and Countdown modes. Per-task completion audio, default completion audio, active timers and completed history remain supported.
 - No backend URL is bundled in the APK or prefilled in the AI Connection form. Enter and save an HTTPS URL yourself; the app keeps the saved endpoint on-device.
 - Hands-free contact calling stays opt-in. With Contacts and Phone permissions enabled, one unique saved contact match can be called without a second confirmation; ambiguous matches and emergency numbers are refused.
-- WhatsApp direct-send is a separate opt-in. It requires user-enabled JARVIS Screen Control Accessibility, an unlocked phone, an explicit spoken send command containing the destination number and message, and verification of the visible sent message. OTP/password/PIN/CVV text is not auto-sent. Without the opt-in, the WhatsApp review flow remains.
+- WhatsApp emergency actions now open a pre-filled draft only. JARVIS never sends the message automatically; the user reviews the recipient/message and presses Send.
 - Live Screen Control can read visible screen content and perform safe named clicks, scrolling and focused non-secret text entry after the user enables Android Accessibility. Payment, send, submit, delete, transfer and permission actions still require an explicit confirmation.
 ## J.A.R.V.I.S 2.30.1 — Direct Gemini API connection and key protection
 
@@ -120,3 +117,12 @@ J.A.R.V.I.S uses Google Credential Manager for in-app Gmail sign-in. The backend
 - Razorpay order creation and verification require the signed JARVIS account session. Premium is unlocked only after the backend confirms that the matching Razorpay payment is captured.
 - A payment made on the previous installation can be linked to the Gmail account when the user first signs in on that same installation. After that, the same Gmail account restores it on other devices. Existing subscriptions that were never linked from their original device cannot be safely claimed from a different device.
 - JARVIS stores the session token encrypted with Android Keystore on the device. Sessions expire after 30 days; sign in again with Google when prompted.
+
+
+## J.A.R.V.I.S 2.35.6 — Safer direct-download build
+
+- Voice Core startup asks for Microphone and (on supported Android versions) notification permission. Camera permission is no longer requested at startup; it is requested separately for the flashlight feature.
+- The Accessibility service listens only for window-state changes. Screen reading, temporary screenshot capture, and screen actions require an explicit user tap or command.
+- The APK uses a non-debuggable Release build variant and keeps the existing signing certificate so it can update the 2.35.5 installation without deleting app data. The certificate is still the project's existing CI debug key, not a dedicated production release key.
+- Direct APK downloads can still be scanned or blocked by Google Play Protect because the app offers optional sensitive capabilities. Do not disable Play Protect. Review the exact warning reason, keep permissions limited to the features you use, and use Google's developer appeal process for a false positive.
+- Privacy policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html

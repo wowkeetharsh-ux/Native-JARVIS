@@ -46,10 +46,17 @@ tasks.configureEach {
 android {
     namespace = "com.jarvis.nativeassistant"
     compileSdk = 35
-    // Explicitly sign every CI debug APK with the same key whose SHA-1 is
-    // registered in Firebase and the Android OAuth client.
+    // Keep the existing signing identity so v2.35.6 installs as an in-place
+    // update over v2.35.5. This is a non-debuggable direct-install build,
+    // not a Play Store production signing key.
     signingConfigs {
         getByName("debug") {
+            storeFile = File(System.getProperty("user.home"), ".android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        create("directRelease") {
             storeFile = File(System.getProperty("user.home"), ".android/debug.keystore")
             storePassword = "android"
             keyAlias = "androiddebugkey"
@@ -60,14 +67,20 @@ android {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
         }
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("directRelease")
+            isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
     }
     defaultConfig {
         // New install ID avoids signature conflicts with earlier CI debug APKs.
         applicationId = "com.jarvis.nativeassistant.v20"
         minSdk = 26
         targetSdk = 35
-        versionCode = 66
-        versionName = "2.35.5"
+        versionCode = 67
+        versionName = "2.35.6"
         buildConfigField("String", "JARVIS_BACKEND_TOKEN", "\"\"")
     }
     buildFeatures { buildConfig = true }

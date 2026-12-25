@@ -1307,9 +1307,12 @@ class MainActivity : Activity() {
         body.addView(settingRowView("Privacy & About", "डेटा, permissions और Android app settings") {
             openSubScreen("PRIVACY & ABOUT", "JARVIS privacy और device information।") { content ->
                 content.addView(text(
-                    "Wake-word detection फोन पर local चलता है। AI backend configured होने पर voice transcripts, saved memory notes और recent conversation turns server को भेजे जाते हैं। Xiaomi battery restrictions या force-stop listening रोक सकते हैं। Emergency WhatsApp setup केवल enabled Android Accessibility और user-granted permissions के साथ काम करता है।",
+                    "Wake-word detection फोन पर local चलता है। AI features इस्तेमाल करने पर voice transcript और चुना हुआ conversation context configured Gemini/backend service को भेजा जा सकता है। Optional voice recording Music/JARVIS Recordings में 5-minute files के रूप में save होती है और Android mic indicator व ongoing notification दिखते हैं। Emergency voice code पर JARVIS एक बार current/last-known location लेकर WhatsApp में pre-filled draft खोलता है; message आप खुद review करके Send करते हैं। Screen Control अलग optional Accessibility feature है: screen read/screenshot केवल explicit tap या command पर होता है; screenshot phone में save नहीं होता और configured AI endpoint को भेजा जा सकता है। Camera केवल flashlight feature के लिए है; Contacts/Phone, Notification Access और Usage Access अपने संबंधित optional features के लिए हैं।",
                     12f, Color.rgb(158, 177, 200), false
                 ), marginParams(bottom = 12))
+                content.addView(actionButton("READ PRIVACY POLICY", false) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html")))
+                }, marginParams(bottom = 8))
                 content.addView(actionButton("OPEN ANDROID APP SETTINGS", false) {
                     startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                 })
@@ -1681,7 +1684,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
-        box.addView(text("पहली बार सेटअप: Microphone, Torch और notification alerts की Android अनुमति एक साथ माँगें। Special permissions के लिए नीचे Permission Center खोलें।", 12f, Color.rgb(158, 177, 200), false))
+        box.addView(text("पहली बार setup: Voice Core के लिए Microphone और Android notifications की अनुमति दें। Camera/Torch, Contacts, Calls, Location, Notification Access और Screen Control केवल संबंधित optional feature के लिए अलग से enable करें।", 12f, Color.rgb(158, 177, 200), false))
         box.addView(actionButton("ONE-TAP CORE PERMISSIONS", true) { requestCorePermissions() }, marginParams(top = 10))
         box.addView(actionButton("OPEN FULL PERMISSION CENTER  →", false) { showPage(4) }, marginParams(top = 7))
         return box
@@ -1699,9 +1702,11 @@ class MainActivity : Activity() {
         }
         box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 8))
         box.addView(text(
-            "SCREEN READER: Accessibility ON करके floating JARVIS “J” button double-tap करें। पहले accessible text पढ़ेगा; text कम हो तो Android screenshot से visual analysis होगा। Editable/password fields black out होंगे; screenshot phone में save नहीं होगा, configured AI backend को भेजा जाएगा।",
+            "SCREEN CONTROL (OPTIONAL): Android Accessibility केवल तभी enable करें जब screen read/control इस्तेमाल करना हो। JARVIS “J” button double-tap या explicit voice command पर ही visible screen content पढ़ता है; password/editable fields text extraction से exclude और screenshot में redact होते हैं। Screenshot phone में save नहीं होता; visual analysis के लिए configured AI endpoint को भेजा जा सकता है। Accessibility service background में screen-content-change events collect नहीं करती।",
             11f, Color.rgb(205, 172, 122), false
-        ), marginParams(bottom = 10))
+        ), marginParams(bottom = 6))
+        box.addView(actionButton("ALLOW CAMERA FOR FLASHLIGHT", false) { requestCameraPermission() },
+            marginParams(bottom = 10))
         refreshPermissionCenterStatus()
 
         val actions = listOf(
@@ -1790,8 +1795,7 @@ class MainActivity : Activity() {
 
     private fun requestCorePermissions() {
         val requested = mutableListOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA
+            Manifest.permission.RECORD_AUDIO
         )
         if (Build.VERSION.SDK_INT >= 33) requested.add(Manifest.permission.POST_NOTIFICATIONS)
         val missing = requested.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -1801,6 +1805,15 @@ class MainActivity : Activity() {
         } else {
             requestPermissions(missing.toTypedArray(), REQUEST_SETUP_PERMISSIONS)
         }
+    }
+
+    private fun requestCameraPermission() {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Flashlight camera permission पहले से Allow है।", Toast.LENGTH_LONG).show()
+            refreshPermissionCenterStatus()
+            return
+        }
+        requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_SETUP_PERMISSIONS)
     }
 
     private fun openAppInfoSettings() {
@@ -3059,9 +3072,6 @@ class MainActivity : Activity() {
         val missing = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             missing.add(Manifest.permission.RECORD_AUDIO)
-        }
-        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            missing.add(Manifest.permission.CAMERA)
         }
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             missing.add(Manifest.permission.POST_NOTIFICATIONS)
