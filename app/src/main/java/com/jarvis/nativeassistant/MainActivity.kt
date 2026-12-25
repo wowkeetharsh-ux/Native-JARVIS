@@ -1961,28 +1961,18 @@ class MainActivity : Activity() {
         ), marginParams(top = 6, bottom = 10))
 
         val directWhatsApp = CheckBox(this).apply {
-            text = "स्पष्ट command पर WhatsApp message सीधे भेजें"
+            text = "WhatsApp message draft तैयार करें (Send आप दबाएँ)"
             textSize = 13f
             setTextColor(Color.WHITE)
             buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
             isChecked = prefs.getBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false)
-            setOnCheckedChangeListener { buttonView, checked ->
-                if (!checked) {
-                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false).apply()
-                } else if (!JarvisScreenAutomationService.isAccessibilityEnabled(this@MainActivity)) {
-                    buttonView.isChecked = false
-                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, false).apply()
-                    Toast.makeText(this@MainActivity,
-                        "पहले Android Settings में JARVIS Screen Control ON करें।", Toast.LENGTH_LONG).show()
-                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                } else {
-                    prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, true).apply()
-                }
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean(JarvisService.PREF_DIRECT_WHATSAPP_ENABLED, checked).apply()
             }
         }
         box.addView(directWhatsApp, marginParams(top = 7))
         box.addView(text(
-            "ON करने के बाद स्पष्ट ‘WhatsApp message भेजो’ command, बोला हुआ पूरा number और message मिलने पर ही unlocked phone में auto-send होगा। OTP, PIN, password और CVV auto-send नहीं होंगे।",
+            "ON करने के बाद स्पष्ट ‘WhatsApp message भेजो’ command, बोला हुआ पूरा number और message लेकर chat में draft खोलेगा। नंबर और message जाँचकर Send आप खुद दबाएँगे; JARVIS कभी auto-send नहीं करेगा।",
             11f, Color.rgb(158, 177, 200), false
         ), marginParams(top = 4, bottom = 8))
         box.addView(actionButton("OPEN SCREEN CONTROL ACCESSIBILITY", false) {
