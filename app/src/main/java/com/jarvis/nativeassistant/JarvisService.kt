@@ -1335,9 +1335,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         return false
     }
 
-    private fun startVoiceRecording()        return false
-    }
-
     private fun startVoiceRecording() {
         if (voiceRecorder?.isRecording == true) {
             sendStatus("स्थिति: Recording पहले से चालू है", "इसे रोकने के लिए JARVIS notification में Stop recording दबाएँ।")
