@@ -67,7 +67,7 @@ class VoiceCodeRecordingActivity : Activity() {
         target = field("Phone number (+91...) or app package (com.whatsapp)", false)
         root.addView(target)
         chooseContactsButton = Button(this).apply {
-            text = "CHOOSE WHATSAPP CONTACTS"
+            text = "CHOOSE PRIMARY WHATSAPP CONTACT"
             visibility = android.view.View.GONE
             setOnClickListener { chooseEmergencyContacts() }
         }
@@ -79,7 +79,7 @@ class VoiceCodeRecordingActivity : Activity() {
         }
         root.addView(grantSosButton)
         sosNotice = TextView(this).apply {
-            text = "JARVIS पहले चुने गए WhatsApp contact की chat में emergency message और current Google Maps location का draft खोलेगा। Recipient और message जाँचकर Send आप खुद दबाएँ। JARVIS कोई message अपने-आप नहीं भेजेगा। फोन unlocked रहना चाहिए।"
+            text = "JARVIS चुने गए primary WhatsApp contact की chat में emergency message और current Google Maps location का draft खोलेगा। Recipient और message जाँचकर Send आप खुद दबाएँ। JARVIS कोई message अपने-आप नहीं भेजेगा। फोन unlocked रहना चाहिए।"
             textSize = 11f
             setTextColor(0xffffcc80.toInt())
             visibility = android.view.View.GONE
@@ -236,9 +236,9 @@ class VoiceCodeRecordingActivity : Activity() {
         val dialog = AlertDialog.Builder(this).setTitle("Emergency contacts (maximum 5)")
             .setMultiChoiceItems(names.toTypedArray(), BooleanArray(names.size)) { listDialog, index, checked ->
                 val list = (listDialog as AlertDialog).listView
-                if (checked && selected.size >= 5) {
+                if (checked && selected.size >= 1) {
                     list.setItemChecked(index, false)
-                    Toast.makeText(this, "अधिकतम 5 contacts चुनें।", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "एक primary contact चुनें।", Toast.LENGTH_SHORT).show()
                 } else if (checked) selected.add(index) else selected.remove(index)
             }
             .setNegativeButton("CANCEL", null)
