@@ -1158,9 +1158,12 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
             }
         } else {
             sendStatus(
-                "स्थिति: WhatsApp emergency message भेजा जा रहा है",
-                "फोन में मौजूद WhatsApp या WhatsApp Business खोला गया है। JARVIS Accessibility Send action और sent message verify करेगा।"
+                "स्थिति: WhatsApp emergency draft तैयार है",
+                "पहले saved contact की WhatsApp chat खुल गई है। नंबर और location जाँचकर Send आप खुद दबाएँ। बाकी contacts के लिए voice code दोबारा चलाएँ।"
             )
+            speakThen("Boss, emergency WhatsApp draft तैयार है। नंबर और location जाँचकर Send आप खुद दबाएँ।") {
+                restartWakeWordEngine(700)
+            }
         }
     }
 
@@ -2981,7 +2984,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                         if (explicitSend && directSendEnabled) {
                             val flowError = JarvisWhatsAppSendFlow.start(this, phone, message)
                             if (flowError == null) {
-                                "WhatsApp chat खोलकर आपका message भेज रहा हूँ। भेजे जाने की पुष्टि मिलने पर बताऊँगा।"
+                                "WhatsApp chat में message draft खुल गया है। नंबर और message जाँचकर Send आप खुद दबाएँ। JARVIS अपने-आप message नहीं भेजेगा।"
                             } else {
                                 "WhatsApp auto-send शुरू नहीं हुआ: $flowError"
                             }
@@ -2989,7 +2992,7 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                             val link = Uri.parse("https://wa.me/$digits?text=${Uri.encode(message)}")
                             try {
                                 launchOrNotify("JARVIS • WhatsApp message", "Tap to review the recipient and message", Intent(Intent.ACTION_VIEW, link))
-                                "WhatsApp chat तैयार है। नंबर और message जाँचकर Send दबाएँ। Auto-send के लिए Assistant settings में direct-send ON करें और command में ‘send’ बोलें।"
+                                "WhatsApp chat तैयार है। नंबर और message जाँचकर Send आप खुद दबाएँ। JARVIS अपने-आप message नहीं भेजेगा।"
                             } catch (e: Exception) { "WhatsApp message screen नहीं खुल सकी।" }
                         }
                     }
