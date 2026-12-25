@@ -27,7 +27,7 @@ internal object JarvisWhatsAppSendFlow {
         if (message.isBlank() || message.length > MAX_MESSAGE_LENGTH) {
             return "Message खाली है या 1000 characters से बड़ा है।"
         }
-        if (Regex("""\\b(otp|one time password|password|passcode|pin|cvv|security code)\\b|ओटीपी|पासवर्ड|पिन|सीवीवी""", RegexOption.IGNORE_CASE)
+        if (Regex("""\b(otp|one time password|password|passcode|pin|cvv|security code)\b|ओटीपी|पासवर्ड|पिन|सीवीवी""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(message)
         ) {
             return "OTP, password, PIN या CVV जैसे secret message में शामिल नहीं करूँगा।"
