@@ -51,6 +51,16 @@ jobs:
           fi
           keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep 'SHA1:'
 
+      - name: Verify safer APK install and message behavior
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! grep -q 'REQUEST_INSTALL_PACKAGES' app/src/main/AndroidManifest.xml
+          ! grep -q 'JarvisApkInstallActivity' app/src/main/AndroidManifest.xml
+          ! grep -q 'ACTION_CLICK\|performAction' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
+          ! grep -q 'ACTION_CLICK\|performAction' app/src/main/java/com/jarvis/nativeassistant/EmergencyWhatsAppFlow.kt
+          grep -q 'Send आप खुद दबाएँ' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
+
       - name: Build debug APK
         run: gradle :app:assembleDebug --no-daemon
 
