@@ -12,15 +12,15 @@ main{max-width:860px;margin:0 auto;padding:34px 20px 60px}a{color:#6ddcff}h1{fon
 <body><main>
 <p><a href="./">← JARVIS Store</a></p>
 <h1>J.A.R.V.I.S Privacy Policy</h1>
-<p class="meta">Last updated: 25 December 2026 · Applies to J.A.R.V.I.S Android app version 2.35.6 and later</p>
+<p class="meta">Last updated: 25 December 2026 · Applies to J.A.R.V.I.S Android app version 2.35.7 and later</p>
 <p>This policy explains what information J.A.R.V.I.S processes, why Android permissions are requested, and when information may leave your device. Optional capabilities work only after you enable or use the relevant feature.</p>
 
 <section><h2>1. Information processed on your device</h2>
 <ul>
 <li><b>Voice and microphone:</b> Wake-word detection is processed locally. When you use voice commands, the recognized text and the context needed to answer may be sent to the Gemini API or the backend endpoint you configure. Optional voice recording creates visible audio files in Music/JARVIS Recordings, split into five-minute segments. Android's microphone indicator and JARVIS's ongoing notification remain visible while recording.</li>
 <li><b>Memory, notes, expenses and settings:</b> Information you enter is stored in the app's private local storage unless you use an optional sync or server feature. Sensitive memory entries are excluded from cross-device sync.</li>
-<li><b>Documents and screen understanding:</b> A document is processed only after you select it. Screen reading requires you to invoke the Screen Control button or an explicit command. Accessible text may be read; if insufficient, a temporary screenshot may be processed in memory. Password and editable fields are excluded from text extraction and redacted in screenshots. Screenshots are not saved as files on the device, but screen content selected for analysis may be sent to your configured AI endpoint.</li>
-<li><b>Notifications:</b> If you enable Notification Access, J.A.R.V.I.S can read notification app/sender details. Sender and app only is the default; reading message text is an optional setting.</li>
+<li><b>Documents and one-shot screen understanding:</b> A document is processed only after you select it. Screen understanding requires you to open the feature, tap CAPTURE &amp; UNDERSTAND, and approve Android's screen-capture consent dialog. One temporary frame is processed in memory and is not saved as a file on the device. The image may be sent to your configured Gemini/backend endpoint for analysis.</li>
+<li><b>Notifications:</b> This direct-download edition does not declare or implement Android Notification Listener access and does not read notifications from other apps. Android notifications created by J.A.R.V.I.S itself (for example, alarms, timers and recording status) continue to work.</li>
 </ul></section>
 
 <section><h2>2. Permissions and when they are used</h2>
@@ -29,8 +29,8 @@ main{max-width:860px;margin:0 auto;padding:34px 20px 60px}a{color:#6ddcff}h1{fon
 <li><b>Camera:</b> Flashlight/torch control. Camera permission is not required to start Voice Core.</li>
 <li><b>Location:</b> A user-triggered Emergency Voice Code can request a one-time current location or use an available last-known location to prepare a WhatsApp alert. Background location may be needed when the voice service is running while the app screen is not visible. J.A.R.V.I.S does not provide continuous live location tracking.</li>
 <li><b>Contacts and phone:</b> Optional contact lookup and hands-free calling. Incoming-call answering is a separate optional permission.</li>
-<li><b>Accessibility / Screen Control:</b> Optional. After you enable it in Android Settings, J.A.R.V.I.S can read visible screen content and perform a requested click, scroll or text entry. It listens only for window-state changes, not continuous screen-content-change events. Do not invoke it on screens containing information you do not want analyzed.</li>
-<li><b>Notification Access:</b> Optional spoken notification feature. You can keep message-text reading disabled.</li>
+<li><b>Accessibility / Screen Control:</b> Not included in the direct-download edition. The APK does not declare an Accessibility service and cannot click, type into or read other apps' screens.</li>
+<li><b>Notification Listener:</b> Not included in the direct-download edition. The APK does not declare a Notification Listener service and cannot read other apps' notifications.</li>
 <li><b>Usage Access:</b> Optional Focus Mode app-usage limits.</li>
 <li><b>Alarms, boot and battery settings:</b> Used for alarms, reminders, background wake-word reliability and rescheduling saved reminders.</li>
 </ul></section>
@@ -47,7 +47,7 @@ main{max-width:860px;margin:0 auto;padding:34px 20px 60px}a{color:#6ddcff}h1{fon
 <li>Local app data is stored in Android app-private storage; Android backup is disabled for this app.</li>
 <li>Gemini keys and account session tokens are protected using Android Keystore-backed encryption where implemented. No device can be guaranteed secure if it is rooted, compromised or instrumented.</li>
 <li>Voice recordings in Music/JARVIS Recordings can be reviewed and deleted using a file manager.</li>
-<li>You can revoke Android permissions in Settings → Apps → J.A.R.V.I.S → Permissions, and disable optional Accessibility or Notification Access features from Android Settings.</li>
+<li>You can revoke Android permissions in Settings → Apps → J.A.R.V.I.S → Permissions. This edition does not request Accessibility or Notification Listener access.</li>
 <li>Uninstalling the app removes its private local app data. Files deliberately saved to shared Music storage may remain and must be deleted separately. Data already sent to a configured third-party service is subject to that provider's retention and deletion controls.</li>
 </ul></section>
 

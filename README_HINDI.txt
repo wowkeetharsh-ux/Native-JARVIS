@@ -57,7 +57,7 @@ J.A.R.V.I.S 2.29.0 — UI और hands-free updates:
 - AI Connection का backend URL APK में hard-coded या prefilled नहीं है; खुद HTTPS URL दर्ज करें.
 - Hands-free contact call एक बार permissions और direct-call toggle देने पर unique contact match के लिए दोबारा confirmation नहीं माँगता.
 - WhatsApp Emergency Code अब केवल pre-filled draft खोलता है। Recipient और message जाँचकर Send आप खुद दबाएँगे; JARVIS auto-send नहीं करता। इसके लिए Accessibility जरूरी नहीं है।
-- Screen read और safe click/scroll/type काम कर सकते हैं; payment/send/submit/delete/permission जैसे sensitive actions पर confirmation बनी रहेगी.
+- Accessibility-based screen click/scroll/type और दूसरे apps के spoken notifications इस direct-download build में शामिल नहीं हैं। One-shot Screen Understanding Android के हर बार दिए गए screen-capture consent से चलता है.
 J.A.R.V.I.S 2.30.1 — Direct Gemini API और key security:
 - Settings > AI Connection में अब सीधे Google Gemini API Key डालें.
 - GOOGLE AI STUDIO खोलें दबाएँ; Get API key / Create API key से key बनाएँ और Copy करें.
@@ -86,4 +86,15 @@ J.A.R.V.I.S 2.35.6 — सुरक्षित Direct Download Build:
 - WhatsApp Emergency Code recipient और location के साथ message draft खोलता है। Send button आप खुद दबाएँगे; JARVIS auto-send नहीं करता। इस draft flow के लिए Accessibility जरूरी नहीं है।
 - APK non-debuggable Release build है और पुराने 2.35.5 app का data बचाने के लिए मौजूदा signing certificate रखा गया है। यह अभी dedicated production release key नहीं है।
 - GitHub से direct APK install होने पर Google Play Protect जाँच या block कर सकता है, खासकर optional sensitive permissions के कारण। Play Protect बंद न करें; exact warning देखकर Google से review/appeal करें।
+- Privacy Policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html
+
+
+J.A.R.V.I.S 2.35.7 — Safe Direct Download Edition:
+- APK के Android Manifest और code से Accessibility Service और Notification Listener Service दोनों हटाए गए हैं। यह version इन दोनों sensitive system accesses को माँगता नहीं है।
+- Screen Control के click/scroll/type और दूसरे apps के notifications पढ़ना इस edition में उपलब्ध नहीं है। Per-app notification audio भी उपलब्ध नहीं है।
+- One-shot Screen Understanding उपलब्ध है: Tools में CAPTURE & UNDERSTAND दबाएँ, Android का screen-capture consent दें; frame file के रूप में save नहीं होगा और configured Gemini/backend analysis को भेजा जाएगा।
+- Voice Core, offline wake word, alarms, timers, voice recording, music library, memory, expenses, Google login, AI chat, emergency WhatsApp draft और JARVIS की अपनी alarm/timer notifications काम करते रहेंगे।
+- Version 2.35.7 non-debuggable Release APK है और पुराने app का data बचाने के लिए मौजूदा signing certificate ही रखा गया है। यह dedicated production release key नहीं है।
+- Play Protect बंद न करें। दो sensitive services हटाने से Google की documented sideload auto-block conditions address होती हैं, लेकिन अंतिम safety status Google ही तय करेगा।
+- Version 2.35.6 को safe direct-download version न मानें; उसमें दोनों services घोषित थीं। 2.35.7 इस्तेमाल करें।
 - Privacy Policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html

@@ -316,24 +316,13 @@ class MainActivity : Activity() {
     private fun notificationAccessGuideCard(): View {
         val card = column().apply {
             background = rounded(Color.rgb(7, 18, 34), dp(16), Color.rgb(31, 126, 159), dp(1))
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(12), dp(12), dp(12), dp(12))
         }
-        card.addView(sectionTitle("HOW TO ENABLE NOTIFICATION ACCESS"))
+        card.addView(sectionTitle("SAFE DIRECT-DOWNLOAD EDITION"))
         card.addView(text(
-            "तीन steps follow करें: Restricted settings Allow करें, J.A.R.V.I.S चुनें और Notification access ON करें।",
-            11f, Color.rgb(158, 177, 200), false
-        ), marginParams(bottom = 8))
-        val guide = ImageView(this).apply {
-            setImageResource(R.drawable.notification_access_guide)
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            adjustViewBounds = true
-            contentDescription = "JARVIS notification access three-step setup guide"
-        }
-        val guideWidth = minOf(dp(350), resources.displayMetrics.widthPixels - dp(72)).coerceAtLeast(dp(180))
-        val guideHeight = (guideWidth * 744f / 420f).toInt()
-        card.addView(guide, LinearLayout.LayoutParams(guideWidth, guideHeight).apply {
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-        })
+            "इस संस्करण में Android Accessibility Screen Control और spoken app-notification reading शामिल नहीं हैं। इन features के लिए संवेदनशील system access चाहिए, इसलिए इन्हें इस direct-download build से हटाया गया है। JARVIS के अपने alarms, timers और recording notifications सामान्य रूप से काम करते हैं।",
+            12f, Color.rgb(158, 177, 200), false
+        ))
         return card
     }
 
@@ -455,7 +444,6 @@ class MainActivity : Activity() {
         val missing = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) missing.add("Microphone")
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) missing.add("Notifications")
-        if (!hasNotificationAccess()) missing.add("Notification access")
         val badge = text(
             if (missing.isEmpty()) "✓ SETUP READY" else "${missing.size} SETUP ITEMS NEED ATTENTION  →",
             11f, Color.rgb(74, 199, 224), true
@@ -595,8 +583,8 @@ class MainActivity : Activity() {
     }
 
     private fun appsNotificationPage(): View = page(
-        "Apps Notification",
-        "Notification announcements और हर app के लिए custom audio।"
+        "Apps & Updates",
+        "इस direct-download edition की feature availability और app updates।"
     ) { body ->
         body.addView(notificationAnnouncementsCard(), marginParams(bottom = 12))
         body.addView(appStoreEntryCard(), marginParams(bottom = 12))
@@ -608,7 +596,6 @@ class MainActivity : Activity() {
         body.addView(actionButton("CHECK FOR UPDATES NOW", false) {
             JarvisUpdateManager.checkForUpdates(this@MainActivity, force = true)
         }, marginParams(bottom = 12))
-        body.addView(notificationAccessGuideCard())
     }
 
     private fun openVoiceCodes(focusAction: Int? = null, recordingsOnly: Boolean = false) {
@@ -1267,8 +1254,8 @@ class MainActivity : Activity() {
                 content.addView(aiSettingsCard())
             }
         }, marginParams(bottom = 9))
-        body.addView(settingRowView("Notifications & App Store", "Spoken notifications और per-app audio") {
-            openSubScreen("NOTIFICATIONS & APP STORE", "Notification बोलने और custom audio की सेटिंग।") { content ->
+        body.addView(settingRowView("App Updates & Feature Availability", "Safe direct-download edition और app updates") {
+            openSubScreen("APP UPDATES & FEATURE AVAILABILITY", "इस build में कौन-से optional system-access features शामिल हैं।") { content ->
                 content.addView(notificationAnnouncementsCard(), marginParams(bottom = 14))
                 content.addView(appStoreEntryCard(), marginParams(bottom = 12))
                 content.addView(sectionTitle("APP UPDATES"), marginParams(bottom = 5))
@@ -1390,12 +1377,9 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "अपने installed apps के लिए अलग ElevenLabs notification audio चुनें। हर app की audio और उसके बाद JARVIS की voice अलग से control करें।",
+            "Per-app notification audio is not included in this direct-download edition because it requires Android Notification Listener access. Local music playback and JARVIS alarm/recording sounds remain available.",
             12f, Color.rgb(158, 177, 200), false
         ))
-        box.addView(actionButton("OPEN APP AUDIO LIBRARY  →", true) {
-            if (requirePremium()) openAppStoreScreen()
-        }, marginParams(top = 10))
         return box
     }
 
@@ -1412,56 +1396,11 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(12), dp(14), dp(14))
         }
         box.addView(text(
-            "हर नए notification पर JARVIS भेजने वाले का नाम और app बताएगा। पहले से मौजूद/पुराने notifications दोबारा नहीं पढ़ेगा। एक ही notification update या duplicate callback दूसरी बार नहीं बोला जाएगा।",
+            "Spoken app-notification reading is not included in this direct-download edition. JARVIS does not request Notification Listener access or read other apps' notifications.",
             12f, Color.rgb(158, 177, 200), false
         ))
-        val preferences = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
-        val enabled = CheckBox(this).apply {
-            text = "बोलकर notifications बताना चालू रखें"
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            buttonTintList = android.content.res.ColorStateList.valueOf(Color.rgb(73, 224, 243))
-            isChecked = preferences.getBoolean(JarvisNotificationListener.PREF_ENABLED, true)
-            setOnCheckedChangeListener { _, checked ->
-                preferences.edit().putBoolean(JarvisNotificationListener.PREF_ENABLED, checked).apply()
-                if (checked && !hasNotificationAccess()) {
-                    Toast.makeText(this@MainActivity, "Android में JARVIS के लिए Notification access Allow करें।", Toast.LENGTH_LONG).show()
-                    openNotificationAccessSettings()
-                }
-            }
-        }
-        box.addView(enabled, marginParams(top = 8))
-
-        box.addView(text("NOTIFICATION ANNOUNCEMENT MODE", 10f, Color.rgb(74, 199, 224), true),
-            marginParams(top = 12, bottom = 5))
-        val modes = listOf(
-            "सिर्फ भेजने वाले का नाम + App बताओ (Default)",
-            "भेजने वाले का नाम + पूरा Message पढ़ो"
-        )
-        val modeSpinner = Spinner(this)
-        modeSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, modes)
-        modeSpinner.setSelection(if (preferences.getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) 1 else 0)
-        modeSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) {}
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                preferences.edit()
-                    .putBoolean(JarvisNotificationListener.PREF_READ_CONTENT, position == 1)
-                    .apply()
-            }
-        }
-        box.addView(modeSpinner, LinearLayout.LayoutParams(-1, dp(48)))
-        box.addView(text(
-            "Default mode में उदाहरण: “बॉस, विकास कुमार के नाम से WhatsApp पर नया मैसेज आया है।” दूसरा mode चुनने पर message का text भी पढ़ेगा।",
-            11f, Color.rgb(158, 177, 200), false
-        ), marginParams(top = 7))
-
-        notificationAccessStatus = text("", 11f, Color.rgb(125, 190, 174), false)
-        box.addView(notificationAccessStatus, marginParams(top = 8, bottom = 8))
-        refreshNotificationAccessStatus()
-        box.addView(actionButton("ENABLE / OPEN NOTIFICATION ACCESS", true) { openNotificationAccessSettings() })
         return box
     }
-
 
     private data class NotificationAudioApp(val packageName: String, val label: String)
 
@@ -1702,7 +1641,7 @@ class MainActivity : Activity() {
         }
         box.addView(permissionCenterStatus, marginParams(top = 9, bottom = 8))
         box.addView(text(
-            "SCREEN CONTROL (OPTIONAL): Android Accessibility केवल तभी enable करें जब screen read/control इस्तेमाल करना हो। JARVIS “J” button double-tap या explicit voice command पर ही visible screen content पढ़ता है; password/editable fields text extraction से exclude और screenshot में redact होते हैं। Screenshot phone में save नहीं होता; visual analysis के लिए configured AI endpoint को भेजा जा सकता है। Accessibility service background में screen-content-change events collect नहीं करती।",
+            "SCREEN UNDERSTANDING: यह अलग optional feature है। Capture केवल CAPTURE & UNDERSTAND button और Android के one-time screen-capture consent के बाद होगा। Frame फोन में file के रूप में save नहीं होता; analysis के लिए configured AI endpoint को भेजा जाता है। Accessibility-based Screen Control इस direct-download edition में शामिल नहीं है।",
             11f, Color.rgb(205, 172, 122), false
         ), marginParams(bottom = 6))
         box.addView(actionButton("ALLOW CAMERA FOR FLASHLIGHT", false) { requestCameraPermission() },
@@ -1713,21 +1652,20 @@ class MainActivity : Activity() {
             "ALLOW CORE PERMISSIONS" to { requestCorePermissions() },
             "CONTACTS + DIRECT CALL" to { requestPhonePermissions() },
             "INCOMING CALL ANSWER" to { requestIncomingCallPermission() },
-            "NOTIFICATION ACCESS" to { openNotificationAccessSettings() },
+
             "BATTERY / BACKGROUND" to { requestBackgroundAllowance() },
             "EXACT ALARM ACCESS" to { requestExactAlarmAccess() },
             "XIAOMI AUTOSTART" to { openXiaomiAutostartSettings() },
             "APP NOTIFICATION SETTINGS" to { openAppNotificationSettings() },
-            "SCREEN CONTROL / FLOATING BUTTON" to { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+
             "APP INFO / PERMISSIONS" to { openAppInfoSettings() }
         )
         actions.chunked(2).forEachIndexed { groupIndex, group ->
             val sectionTitle = when (groupIndex) {
                 0 -> "CORE PERMISSIONS & CONTACTS"
-                1 -> "CALLS & NOTIFICATION ACCESS"
+                1 -> "CALLS & OPTIONAL PHONE ACCESS"
                 2 -> "BACKGROUND & ALARM ACCESS"
                 3 -> "DEVICE SETTINGS"
-                4 -> "SCREEN ACCESS & APP PERMISSIONS"
                 else -> null
             }
             if (sectionTitle != null) {
@@ -1775,11 +1713,10 @@ class MainActivity : Activity() {
             "4. Contacts access — " + mark(contacts) + " (optional)",
             "5. Direct phone calls — " + mark(calls) + " (optional)",
             "6. Incoming call answer — " + mark(answerCalls) + " (optional)",
-            "7. Notification listener — " + mark(hasNotificationAccess()),
-            "8. Notification readout mode — " + if (getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).getBoolean(JarvisNotificationListener.PREF_READ_CONTENT, false)) "SENDER + MESSAGE TEXT" else "SENDER + APP ONLY (DEFAULT)",
+            "7. Spoken app-notification reader — NOT INCLUDED IN DIRECT-DOWNLOAD EDITION",
             "9. Battery optimisation exemption — " + mark(batteryFree),
             "10. Exact alarm scheduling — " + mark(exact),
-            "11. Screen Control Accessibility — " + mark(JarvisScreenAutomationService.isAccessibilityEnabled(this)),
+            "10. Accessibility-based Screen Control — NOT INCLUDED IN DIRECT-DOWNLOAD EDITION",
             "12. Boot receiver for saved alarms/tasks — DECLARED",
             "13. Foreground microphone service — DECLARED",
             "14. Foreground media playback service — DECLARED",
@@ -1892,24 +1829,14 @@ class MainActivity : Activity() {
         return box
     }
 
-    private fun hasNotificationAccess(): Boolean {
-        val enabledListeners = Settings.Secure.getString(contentResolver, "enabled_notification_listeners").orEmpty()
-        return enabledListeners.split(':').any { component ->
-            android.content.ComponentName.unflattenFromString(component)?.packageName == packageName
-        }
-    }
+    private fun hasNotificationAccess(): Boolean = false
 
     private fun refreshNotificationAccessStatus() {
-        notificationAccessStatus?.text = if (hasNotificationAccess()) "ACCESS ENABLED ✓  JARVIS notification access चालू है।"
-        else "ACCESS NOT ENABLED • Android settings में JARVIS को Allow करें।"
+        notificationAccessStatus?.text = "NOT INCLUDED • Spoken app-notification reading is not part of this direct-download edition."
     }
 
     private fun openNotificationAccessSettings() {
-        try { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
-        catch (problem: Exception) {
-            Toast.makeText(this, "Notification access settings नहीं खुलीं। App settings खोलें।", Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-        }
+        Toast.makeText(this, "Spoken app-notification reading is not included in this direct-download edition.", Toast.LENGTH_LONG).show()
     }
 
     private fun aiMemoryCard(): View {
@@ -1988,9 +1915,6 @@ class MainActivity : Activity() {
             "ON करने के बाद स्पष्ट ‘WhatsApp message भेजो’ command, बोला हुआ पूरा number और message लेकर chat में draft खोलेगा। नंबर और message जाँचकर Send आप खुद दबाएँगे; JARVIS कभी auto-send नहीं करेगा।",
             11f, Color.rgb(158, 177, 200), false
         ), marginParams(top = 4, bottom = 8))
-        box.addView(actionButton("OPEN SCREEN CONTROL ACCESSIBILITY", false) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        }, marginParams(bottom = 8))
         box.addView(actionButton("GRANT CONTACTS + PHONE PERMISSION", false) {
             requestPhonePermissions()
         }, marginParams(bottom = 7))

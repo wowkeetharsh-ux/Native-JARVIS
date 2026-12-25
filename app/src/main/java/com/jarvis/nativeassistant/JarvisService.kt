@@ -1324,33 +1324,18 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 else "Boss, calendar खोलने के लिए JARVIS notification टैप करें।") { restartWakeWordEngine(500) }
             return true
         }
-        if (hasAny(listOf("read latest notification", "read notifications", "notification पढ़", "नोटिफिकेशन पढ़", "आखिरी नोटिफिकेशन"))) {
-            val phrase = getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE)
-                .getString("latest_notification_announcement", "").orEmpty()
-            val reply = phrase.ifBlank { "Boss, अभी कोई नया notification text सेव नहीं है। Notification Access ON करें।" }
-            speakThen(reply) { restartWakeWordEngine(600) }; return true
-        }
-        if (hasAny(listOf("announce app notifications", "announce notifications", "notifications announce", "ऐप नोटिफिकेशन सुनाओ", "नोटिफिकेशन एनाउंस"))) {
-            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(JarvisNotificationListener.PREF_ENABLED, true).apply()
-            val settings = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val opened = launchOrNotify("JARVIS • Notification Access", "Enable spoken app notifications", settings)
-            speakThen(if (opened) "Boss, app notifications announce करने के लिए JARVIS Notification Access ON करें।"
-                else "Boss, Notification Access settings खोलने के लिए notification टैप करें।") { restartWakeWordEngine(500) }
-            return true
-        }
-        if (hasAny(listOf("announce incoming caller", "caller announce", "incoming caller", "कॉल करने वाले का नाम बताओ", "इनकमिंग कॉलर"))) {
-            getSharedPreferences(JarvisNotificationListener.PREFS_NAME, MODE_PRIVATE).edit()
-                .putBoolean(JarvisNotificationListener.PREF_ENABLED, true).apply()
-            val settings = Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            val opened = launchOrNotify("JARVIS • Caller Announcement", "Enable Phone notification access", settings)
-            speakThen(if (opened) "Boss, incoming caller name announce करने के लिए Phone notifications सहित JARVIS Notification Access ON करें।"
-                else "Boss, Notification Access settings खोलने के लिए notification टैप करें।") { restartWakeWordEngine(500) }
+        if (hasAny(listOf("read latest notification", "read notifications", "notification पढ़", "नोटिफिकेशन पढ़", "आखिरी नोटिफिकेशन",
+                "announce app notifications", "announce notifications", "notifications announce", "ऐप नोटिफिकेशन सुनाओ", "नोटिफिकेशन एनाउंस",
+                "announce incoming caller", "caller announce", "incoming caller", "कॉल करने वाले का नाम बताओ", "इनकमिंग कॉलर"))) {
+            speakThen("Boss, spoken app-notification reading is not included in this direct-download edition.") {
+                restartWakeWordEngine(500)
+            }
             return true
         }
         return false
+    }
+
+    private fun startVoiceRecording()        return false
     }
 
     private fun startVoiceRecording() {
@@ -2164,124 +2149,21 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleScreenAutomationCommand(rawText: String, query: String): Boolean {
-        val flags = getSharedPreferences("jarvis_feature_flags", MODE_PRIVATE)
-        if (!flags.getBoolean("plugins_enabled", false) ||
-            !flags.getBoolean("screen_automation_enabled", false)
-        ) return false
-
-        val pending = getSharedPreferences("jarvis_pending_actions", MODE_PRIVATE)
-        val pendingTarget = pending.getString("screen_click_confirm", null)
-        val positive = query.trim() in setOf("yes", "confirm", "do it", "haan", "ha", "हाँ", "हां", "कर दो", "क्लिक करो")
-        val negative = query.trim() in setOf("no", "cancel", "नहीं", "ना", "रद्द करो", "मत करो")
-        if (pendingTarget != null) {
-            if (positive) {
-                pending.edit().remove("screen_click_confirm").apply()
-                val result = JarvisScreenAutomationService.click(this, pendingTarget)
-                speakThen(result) { restartWakeWordEngine(500) }
-            } else if (negative) {
-                pending.edit().remove("screen_click_confirm").apply()
-                speakThen("ठीक है, उस screen option पर क्लिक नहीं किया।") { restartWakeWordEngine(450) }
-            } else {
-                speakThen("यह sensitive action pending है। आगे बढ़ने के लिए हाँ या cancel बोलें।") {
-                    restartWakeWordEngine(450)
-                }
-            }
-            return true
+        val command = query.trim().lowercase(Locale.ROOT)
+        val requestsScreenControl = listOf(
+            "click ", "tap ", "press ", "select ", "scroll down", "scroll up",
+            "type ", "enter text ", "write ", "screen read", "read screen",
+            "read this screen", "screen padh", "screen padho", "screen samjho",
+            "read buttons", "screen options", "what can i click", "available buttons",
+            "visible options", "बटन पढ़ो", "स्क्रीन पढ़ो", "स्क्रीन रीड",
+            "स्क्रीन समझाओ", "स्क्रीन समझो", "स्क्रीन विकल्प", "कौन से बटन हैं",
+            "वापस जाओ", "पीछे जाओ", "home screen", "होम स्क्रीन खोलो", "होम पर जाओ"
+        ).any { command.contains(it) }
+        if (!requestsScreenControl) return false
+        speakThen("Boss, Accessibility-based Screen Control is not included in this Play Protect-safe direct-download edition. One-shot Screen Understanding is available from Tools with Android screen-capture consent.") {
+            restartWakeWordEngine(500)
         }
-
-        val command = query.trim()
-        val englishClick = Regex("""^(?:please\s+)?(?:click|tap|press|select)\s+(?:on\s+)?(?:the\s+)?(.+)$""")
-            .find(command)?.groupValues?.get(1)
-        val hindiClick = Regex("""^(.+?)\s*(?:पर\s*)?(?:क्लिक|टैप|दबाओ|दबा दो|चुनो)(?:\s*(?:करो|कर दो))?$""")
-            .find(command)?.groupValues?.get(1)
-        if (englishClick != null || hindiClick != null) {
-            val target = (englishClick ?: hindiClick.orEmpty())
-                .replace(Regex("""^(?:the|this|that|इस|उस|ये|यह)\s+""", RegexOption.IGNORE_CASE), "")
-                .replace(Regex("""\s+(?:button|option|tab|बटन|ऑप्शन|विकल्प|पर|को)$""", RegexOption.IGNORE_CASE), "")
-                .trim()
-            if (target.isBlank() || target in setOf(
-                    "this", "that", "button", "option", "ये", "यह", "इस बटन", "इस ऑप्शन", "बटन", "ऑप्शन", "विकल्प"
-                )
-            ) {
-                val visible = JarvisScreenAutomationService.readVisibleElements(this)
-                speakThen(visible + "। जिस option पर क्लिक करना है, उसका exact नाम बोलें।") {
-                    restartWakeWordEngine(600)
-                }
-                return true
-            }
-            if (Regex("""\b(pay|payment|buy|purchase|order|delete|remove|send|submit|transfer|bank|upi|otp|password|pin|subscribe|confirm|allow|permission)\b|भुगतान|पेमेंट|खरीद|ऑर्डर|आर्डर|हटाओ|डिलीट|भेजो|भेज दो|ट्रांसफर|बैंक|ओटीपी|पासवर्ड|पिन|अनुमति|सब्सक्राइब""")
-                    .containsMatchIn(target.lowercase(Locale.ROOT))
-            ) {
-                pending.edit().putString("screen_click_confirm", target).apply()
-                speakThen("'" + target + "' sensitive action हो सकता है। क्या आप इसे क्लिक करवाना चाहते हैं? हाँ या नहीं बोलें।") {
-                    restartWakeWordEngine(500)
-                }
-            } else {
-                val result = JarvisScreenAutomationService.click(this, target)
-                speakThen(result) { restartWakeWordEngine(500) }
-            }
-            return true
-        }
-
-        if (listOf("scroll down", "नीचे स्क्रॉल", "नीचे scroll", "आगे स्क्रॉल").any { command.contains(it) }) {
-            speakThen(JarvisScreenAutomationService.scroll(this, true)) { restartWakeWordEngine(450) }
-            return true
-        }
-        if (listOf("scroll up", "ऊपर स्क्रॉल", "ऊपर scroll", "पीछे स्क्रॉल").any { command.contains(it) }) {
-            speakThen(JarvisScreenAutomationService.scroll(this, false)) { restartWakeWordEngine(450) }
-            return true
-        }
-
-        val englishType = Regex("""^(?:type|enter text|write)\s+(.+)$""", RegexOption.IGNORE_CASE)
-            .find(rawText.trim())?.groupValues?.get(1)
-        val hindiType = Regex("""^(?:लिखो|लिख दो|टाइप करो|टाइप कर दो)\s+(.+)$""")
-            .find(rawText.trim())?.groupValues?.get(1)
-        val textToType = englishType ?: hindiType
-        if (textToType != null) {
-            if (Regex("""\b(otp|password|passcode|pin|cvv)\b|ओटीपी|पासवर्ड|पिन|सीवीवी""", RegexOption.IGNORE_CASE)
-                    .containsMatchIn(textToType)
-            ) {
-                speakThen("OTP, password और PIN जैसे secret text को JARVIS से type नहीं करूँगा। इसे खुद manually भरें।") {
-                    restartWakeWordEngine(500)
-                }
-            } else {
-                speakThen(JarvisScreenAutomationService.typeText(this, textToType)) {
-                    restartWakeWordEngine(500)
-                }
-            }
-            return true
-        }
-
-        if (listOf(
-                "screen read", "read screen", "read this screen", "screen padh", "screen padho",
-                "screen samjho", "स्क्रीन पढ़ो", "स्क्रीन रीड", "स्क्रीन समझाओ", "स्क्रीन समझो"
-            ).any { command.contains(it) }) {
-            if (!JarvisScreenAutomationService.requestScreenRead(this)) {
-                speakThen("Screen read के लिए JARVIS Screen Control Accessibility ON करें और screen पर दोबारा कोशिश करें।") {
-                    restartWakeWordEngine(500)
-                }
-            }
-            return true
-        }
-
-        if (listOf(
-                "read buttons", "screen options", "what can i click", "available buttons",
-                "visible options", "बटन पढ़ो", "स्क्रीन विकल्प", "कौन से बटन हैं", "दिख रहे ऑप्शन"
-            ).any { command.contains(it) }) {
-            speakThen(JarvisScreenAutomationService.readVisibleElements(this)) {
-                restartWakeWordEngine(600)
-            }
-            return true
-        }
-        if (command in setOf("go back", "back", "वापस जाओ", "पीछे जाओ")) {
-            speakThen(JarvisScreenAutomationService.goBack(this)) { restartWakeWordEngine(450) }
-            return true
-        }
-        if (command in setOf("go home", "home screen", "होम स्क्रीन खोलो", "होम पर जाओ")) {
-            speakThen(JarvisScreenAutomationService.goHome(this)) { restartWakeWordEngine(450) }
-            return true
-        }
-        return false
+        return true
     }
 
     private fun answerCommand(rawText: String) {

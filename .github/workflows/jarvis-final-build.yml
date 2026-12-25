@@ -1,4 +1,4 @@
-name: JARVIS 2.35.6 Final APK and ZIP
+name: JARVIS 2.35.7 Final APK and ZIP
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-final-2-35-6
+  group: jarvis-final-direct-safe
   cancel-in-progress: true
 
 jobs:
@@ -135,31 +135,40 @@ jobs:
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.jarvis.nativeassistant.v20'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionCode='67'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.35.6'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionCode='68'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.35.7'"
           APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | head -n 1)"
           test -n "$APKANALYZER"
           test "$("$APKANALYZER" manifest debuggable "$APK")" = "false"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
           ! grep -q 'REQUEST_INSTALL_PACKAGES' app/src/main/AndroidManifest.xml
-          ! grep -q 'typeWindowContentChanged' app/src/main/res/xml/jarvis_accessibility_service.xml
+          ! grep -q 'BIND_ACCESSIBILITY_SERVICE' app/src/main/AndroidManifest.xml
+          ! grep -q 'BIND_NOTIFICATION_LISTENER_SERVICE' app/src/main/AndroidManifest.xml
+          ! grep -q 'JarvisScreenAutomationService' app/src/main/AndroidManifest.xml
+          ! grep -q 'JarvisNotificationListener' app/src/main/AndroidManifest.xml
+          test ! -e app/src/main/res/xml/jarvis_accessibility_service.xml
+          "$APKANALYZER" manifest print "$APK" > /tmp/jarvis-release-manifest.xml
+          ! grep -q 'BIND_ACCESSIBILITY_SERVICE' /tmp/jarvis-release-manifest.xml
+          ! grep -q 'BIND_NOTIFICATION_LISTENER_SERVICE' /tmp/jarvis-release-manifest.xml
+          ! grep -q 'JarvisScreenAutomationService' /tmp/jarvis-release-manifest.xml
+          ! grep -q 'JarvisNotificationListener' /tmp/jarvis-release-manifest.xml
 
       - name: Build source ZIP and combined final ZIP
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp app/build/outputs/apk/release/app-release.apk release/package/JARVIS-2.35.6.apk
+          cp app/build/outputs/apk/release/app-release.apk release/package/JARVIS-2.35.7.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
           cp app/libs/pocketsphinx-android-5prealpha-release.aar release/source-staging/app/libs/
           cp app/src/main/assets/sync/cmudict-en-us.dict release/source-staging/app/src/main/assets/sync/
           cp app/src/main/assets/sync/en-us-ptm/* release/source-staging/app/src/main/assets/sync/en-us-ptm/
-          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.35.6-source.zip .)
+          (cd release/source-staging && zip -qr ../package/Native-JARVIS-2.35.7-source.zip .)
           cp THIRD_PARTY_NOTICES.txt release/package/
           cat > release/package/START-HERE-HI.txt <<'EOF'
-          J.A.R.V.I.S 2.35.6 — FINAL LOGIN + PREMIUM PACKAGE
+          J.A.R.V.I.S 2.35.7 — FINAL LOGIN + PREMIUM PACKAGE
 
           1. JARVIS खोलते ही Welcome / Continue with Google स्क्रीन खुलेगी.
           2. Continue with Google दबाएँ और अपना verified Gmail account चुनें.
@@ -183,29 +192,29 @@ jobs:
           20. ₹21 Month, ₹49 Year और ₹99 Lifetime one-time charges हैं; auto-renew नहीं. Premium केवल server द्वारा valid Checkout signature और captured payment confirm करने के बाद unlock होगा.
           EOF
           cd release/package
-          zip -qr ../JARVIS-2.35.6-Final.zip JARVIS-2.35.6.apk Native-JARVIS-2.35.6-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
+          zip -qr ../JARVIS-2.35.7-Final.zip JARVIS-2.35.7.apk Native-JARVIS-2.35.7-source.zip START-HERE-HI.txt THIRD_PARTY_NOTICES.txt
 
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.6-APK
-          path: release/package/JARVIS-2.35.6.apk
+          name: JARVIS-2.35.7-APK
+          path: release/package/JARVIS-2.35.7.apk
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload source ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.6-Source
-          path: release/package/Native-JARVIS-2.35.6-source.zip
+          name: JARVIS-2.35.7-Source
+          path: release/package/Native-JARVIS-2.35.7-source.zip
           if-no-files-found: error
           retention-days: 90
 
       - name: Upload combined final ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-2.35.6-Final-ZIP
-          path: release/JARVIS-2.35.6-Final.zip
+          name: JARVIS-2.35.7-Final-ZIP
+          path: release/JARVIS-2.35.7-Final.zip
           if-no-files-found: error
           retention-days: 90
 
@@ -213,4 +222,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v2.35.6 release/package/JARVIS-2.35.6.apk --repo "$GITHUB_REPOSITORY" --title "J.A.R.V.I.S 2.35.6" --notes "J.A.R.V.I.S Android APK. WhatsApp messages open as drafts and require the user to press Send. APK packages are no longer installed by the app itself."
+          gh release create v2.35.7 release/package/JARVIS-2.35.7.apk --repo "$GITHUB_REPOSITORY" --title "J.A.R.V.I.S 2.35.7" --notes "J.A.R.V.I.S Android APK. WhatsApp messages open as drafts and require the user to press Send. APK packages are no longer installed by the app itself."

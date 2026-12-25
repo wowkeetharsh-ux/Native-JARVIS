@@ -122,7 +122,18 @@ J.A.R.V.I.S uses Google Credential Manager for in-app Gmail sign-in. The backend
 ## J.A.R.V.I.S 2.35.6 — Safer direct-download build
 
 - Voice Core startup asks for Microphone and (on supported Android versions) notification permission. Camera permission is no longer requested at startup; it is requested separately for the flashlight feature.
-- The Accessibility service listens only for window-state changes. Screen reading, temporary screenshot capture, and screen actions require an explicit user tap or command.
+- Accessibility-based Screen Control and spoken app-notification reading are not included in the direct-download edition. One-shot Screen Understanding remains available only after the user taps CAPTURE & UNDERSTAND and grants Android's screen-capture consent.
 - The APK uses a non-debuggable Release build variant and keeps the existing signing certificate so it can update the 2.35.5 installation without deleting app data. The certificate is still the project's existing CI debug key, not a dedicated production release key.
-- Direct APK downloads can still be scanned or blocked by Google Play Protect because the app offers optional sensitive capabilities. Do not disable Play Protect. Review the exact warning reason, keep permissions limited to the features you use, and use Google's developer appeal process for a false positive.
+- Version 2.35.6 was an intermediate hardening build and still declared Accessibility and Notification Listener services. Do not treat that version as the Play Protect-safe direct-download build. Install 2.35.7 instead.
+- Privacy policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html
+
+
+## J.A.R.V.I.S 2.35.7 — Safe direct-download edition
+
+- The Android manifest and APK no longer declare or implement an Accessibility service or Notification Listener service. The app does not request either sensitive system access.
+- Accessibility-based Screen Control, screen clicking/typing and spoken reading of other apps' notifications are unavailable in this edition. Per-app notification audio is also unavailable because it depends on Notification Listener access.
+- One-shot Screen Understanding remains available: open the feature, tap **CAPTURE & UNDERSTAND**, approve Android's screen-capture dialog, and the temporary frame is sent to the configured Gemini/backend endpoint for analysis. It is not saved as a file.
+- Voice Core, offline wake word, alarms, timers, voice recordings, music library, memory, expenses, Google sign-in, AI chat, emergency WhatsApp draft, and normal JARVIS alarm/timer notifications remain available.
+- Version 2.35.7 uses a non-debuggable Release build with the existing CI signing certificate so it can update the prior installation without uninstalling or clearing local data. This certificate is not a dedicated production release key.
+- Play Protect must remain enabled. Removing the two sensitive services addresses the documented sideload block triggers, but Google may still scan the APK or show other warnings; only Google can confirm final safety status.
 - Privacy policy: https://wowkeetharsh-ux.github.io/Native-JARVIS/privacy-policy.html
