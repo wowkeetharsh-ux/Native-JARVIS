@@ -1,4 +1,5 @@
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -31,13 +32,13 @@ val preparePocketSphinxAar = tasks.register("preparePocketSphinxAar") {
                     }
                     val response = source.responseCode
                     if (response !in 200..299) {
-                        throw java.io.IOException("PocketSphinx server returned HTTP $response")
+                        throw IOException("PocketSphinx server returned HTTP $response")
                     }
                     source.inputStream.use { input ->
                         temporaryFile.outputStream().use { output -> input.copyTo(output) }
                     }
                     if (temporaryFile.length() < 1_000_000L) {
-                        throw java.io.IOException("PocketSphinx AAR download was incomplete")
+                        throw IOException("PocketSphinx AAR download was incomplete")
                     }
                     downloaded = true
                     break
