@@ -66,9 +66,6 @@ android {
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
-            // Direct-download APKs must not expose Android's debuggable flag.
-            // We keep the stable debug signing identity but publish a non-debuggable binary.
-            isDebuggable = false
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("directRelease")
