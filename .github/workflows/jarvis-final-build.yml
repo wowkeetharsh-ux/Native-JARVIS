@@ -112,36 +112,52 @@ jobs:
       - name: Run Android unit tests
         run: gradle testDebugUnitTest
 
-      - name: Build non-debuggable release APK
+      - name: Build non-debuggable direct-install APK
         shell: bash
-        timeout-minutes: 40
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          echo "Starting release build with bounded Gradle workers and plain console logging."
+          echo "Building the non-debuggable direct-install variant through the known-good assembleDebug packaging path."
           gradle --stop || true
-          timeout --signal=TERM --kill-after=90s 38m gradle --no-daemon --console=plain --stacktrace --info --max-workers=2 assembleRelease
+          timeout --signal=TERM --kill-after=30s 12m gradle --no-daemon --console=plain --stacktrace --info --max-workers=2 assembleDebug
 
-      - name: Capture build diagnostics if release build fails
+      - name: Capture build diagnostics if direct-install APK build fails
         if: failure()
         shell: bash
         run: |
+          set +e
+          mkdir -p gradle-diagnostics
           echo "=== Available memory ==="
-          free -h || true
+          free -h | tee gradle-diagnostics/memory.txt
           echo "=== Disk space ==="
-          df -h || true
+          df -h | tee gradle-diagnostics/disk.txt
           echo "=== Active Java/Gradle processes ==="
-          ps -eo pid,ppid,stat,etime,%cpu,%mem,args | grep -E '[g]radle|[k]otlin|[j]ava' || true
-          echo "=== Gradle daemon logs ==="
-          find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2- | while read -r f; do
-            echo "--- $f"
-            tail -n 160 "$f" || true
+          ps -eo pid,ppid,stat,etime,%cpu,%mem,args | grep -E '[g]radle|[k]otlin|[j]ava' | tee gradle-diagnostics/processes.txt
+          echo "=== JVM thread dumps ==="
+          for pid in $(pgrep -f 'org.gradle.launcher.daemon.bootstrap.GradleDaemon|org.jetbrains.kotlin.daemon.KotlinCompileDaemon' || true); do
+            "$JAVA_HOME/bin/jstack" "$pid" > "gradle-diagnostics/jstack-$pid.txt" 2>&1
           done
+          echo "=== Gradle daemon logs ==="
+          find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2- | while IFS= read -r logfile; do
+            echo "--- $logfile"
+            tail -n 200 "$logfile" || true
+          done
+          set -e
+
+      - name: Upload Gradle diagnostics on build failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-2.35.7-Build-Diagnostics
+          path: gradle-diagnostics/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Verify APK signing certificate matches Firebase OAuth SHA-1
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/app-release.apk
+          APK=app/build/outputs/apk/debug/app-debug.apk
           EXPECTED_SHA1="4bf31aa76767bc25bb0a7ca3f8b95f939df681bd"
           ACTUAL_SHA1="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest:/{print tolower($2); exit}')"
           echo "Expected Firebase SHA-1: $EXPECTED_SHA1"
@@ -153,7 +169,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/release/app-release.apk
+          APK=app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
@@ -181,7 +197,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp app/build/outputs/apk/release/app-release.apk release/package/JARVIS-2.35.7.apk
+          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.35.7.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
