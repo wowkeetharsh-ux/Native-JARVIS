@@ -15,6 +15,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -112,7 +113,29 @@ jobs:
         run: gradle testDebugUnitTest
 
       - name: Build non-debuggable release APK
-        run: gradle assembleRelease
+        shell: bash
+        timeout-minutes: 40
+        run: |
+          set -euo pipefail
+          echo "Starting release build with bounded Gradle workers and plain console logging."
+          gradle --stop || true
+          timeout --signal=TERM --kill-after=90s 38m gradle --no-daemon --console=plain --stacktrace --info --max-workers=2 assembleRelease
+
+      - name: Capture build diagnostics if release build fails
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== Available memory ==="
+          free -h || true
+          echo "=== Disk space ==="
+          df -h || true
+          echo "=== Active Java/Gradle processes ==="
+          ps -eo pid,ppid,stat,etime,%cpu,%mem,args | grep -E '[g]radle|[k]otlin|[j]ava' || true
+          echo "=== Gradle daemon logs ==="
+          find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2- | while read -r f; do
+            echo "--- $f"
+            tail -n 160 "$f" || true
+          done
 
       - name: Verify APK signing certificate matches Firebase OAuth SHA-1
         shell: bash
