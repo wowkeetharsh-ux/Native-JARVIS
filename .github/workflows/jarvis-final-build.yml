@@ -218,7 +218,6 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp release/package/JARVIS-2.35.7.apk release/package/JARVIS-2.35.7.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
