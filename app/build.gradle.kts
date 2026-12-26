@@ -46,12 +46,6 @@ tasks.configureEach {
 android {
     namespace = "com.jarvis.nativeassistant"
     compileSdk = 35
-    // PocketSphinx acoustic-model files are large and mostly pre-encoded binary data.
-    // Keep Android assets uncompressed so packageRelease does not spend excessive CPU
-    // recompressing the model files; AssetManager can read stored and compressed assets.
-    androidResources {
-        noCompress += ""
-    }
     // Keep the existing signing identity so v2.35.6 installs as an in-place
     // update over v2.35.5. This is a non-debuggable direct-install build,
     // not a Play Store production signing key.
@@ -72,6 +66,9 @@ android {
     buildTypes {
         getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
+            // Direct-download APKs must not expose Android's debuggable flag.
+            // We keep the stable debug signing identity but publish a non-debuggable binary.
+            isDebuggable = false
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("directRelease")
