@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: jarvis-final-direct-safe
+  group: jarvis-final-direct-safe-v2
   cancel-in-progress: true
 
 jobs:
