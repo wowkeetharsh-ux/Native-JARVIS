@@ -117,8 +117,30 @@ jobs:
         timeout-minutes: 15
         run: |
           set -euo pipefail
-          echo "Building the non-debuggable direct-install variant through the known-good assembleDebug packaging path."
+          echo "Building the direct-install APK through the known-good assembleDebug packaging path."
           timeout --signal=TERM --kill-after=30s 12m gradle --console=plain --stacktrace --info --max-workers=2 assembleDebug
+
+      - name: Patch APK manifest and re-sign non-debuggable package
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release/package
+          python3 scripts/patch-apk-debuggable.py --self-test
+          python3 scripts/patch-apk-debuggable.py \
+            --input app/build/outputs/apk/debug/app-debug.apk \
+            --output release/package/JARVIS-2.35.7-unsigned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -f -p 4 \
+            release/package/JARVIS-2.35.7-unsigned.apk \
+            release/package/JARVIS-2.35.7-aligned.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$HOME/.android/debug.keystore" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --out release/package/JARVIS-2.35.7.apk \
+            release/package/JARVIS-2.35.7-aligned.apk
+          rm -f release/package/JARVIS-2.35.7-unsigned.apk release/package/JARVIS-2.35.7-aligned.apk
+          test -s release/package/JARVIS-2.35.7.apk
 
       - name: Capture build diagnostics if direct-install APK build fails
         if: failure()
@@ -156,7 +178,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=release/package/JARVIS-2.35.7.apk
           EXPECTED_SHA1="4bf31aa76767bc25bb0a7ca3f8b95f939df681bd"
           ACTUAL_SHA1="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | awk -F': ' '/certificate SHA-1 digest:/{print tolower($2); exit}')"
           echo "Expected Firebase SHA-1: $EXPECTED_SHA1"
@@ -168,7 +190,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
+          APK=release/package/JARVIS-2.35.7.apk
           test -s "$APK"
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
@@ -196,7 +218,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release/package release/source-staging
-          cp app/build/outputs/apk/debug/app-debug.apk release/package/JARVIS-2.35.7.apk
+          cp release/package/JARVIS-2.35.7.apk release/package/JARVIS-2.35.7.apk
           git archive HEAD | tar -x -C release/source-staging
           mkdir -p release/source-staging/app/src/main/res/raw release/source-staging/app/libs release/source-staging/app/src/main/assets/sync/en-us-ptm
           cp app/src/main/res/raw/jarvis_welcome.ogg app/src/main/res/raw/jarvis_premium_locked.ogg release/source-staging/app/src/main/res/raw/
