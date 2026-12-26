@@ -118,8 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "Building the non-debuggable direct-install variant through the known-good assembleDebug packaging path."
-          gradle --stop || true
-          timeout --signal=TERM --kill-after=30s 12m gradle --no-daemon --console=plain --stacktrace --info --max-workers=2 assembleDebug
+          timeout --signal=TERM --kill-after=30s 12m gradle --console=plain --stacktrace --info --max-workers=2 assembleDebug
 
       - name: Capture build diagnostics if direct-install APK build fails
         if: failure()
@@ -138,7 +137,7 @@ jobs:
             "$JAVA_HOME/bin/jstack" "$pid" > "gradle-diagnostics/jstack-$pid.txt" 2>&1
           done
           echo "=== Gradle daemon logs ==="
-          find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -printf '%T@ %p\\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2- | while IFS= read -r logfile; do
+          find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -printf '%T@ %p\n' 2>/dev/null | sort -nr | head -3 | cut -d' ' -f2- | while IFS= read -r logfile; do
             echo "--- $logfile"
             tail -n 200 "$logfile" || true
           done
