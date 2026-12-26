@@ -16,20 +16,47 @@ val preparePocketSphinxAar = tasks.register("preparePocketSphinxAar") {
         if (!pocketsphinxAarFile.isFile) {
             pocketsphinxAarFile.parentFile.mkdirs()
             val temporaryFile = File(pocketsphinxAarFile.parentFile, pocketsphinxAarFile.name + ".part")
-            val source = URL(
-                "https://github.com/cmusphinx/pocketsphinx-android-demo/raw/refs/heads/master/aars/pocketsphinx-android-5prealpha-release.aar"
-            ).openConnection() as HttpURLConnection
-            source.apply {
-                connectTimeout = 15000
-                readTimeout = 30000
-                setRequestProperty("User-Agent", "JARVIS-Android-Builder")
+            val pinnedBase = "https://raw.githubusercontent.com/cmusphinx/pocketsphinx-android-demo/8f5ccb88eb24eb5155f52a7366911e5c615e254e"
+            var lastFailure: Exception? = null
+            var downloaded = false
+            for (attempt in 1..5) {
+                var source: HttpURLConnection? = null
+                try {
+                    source = (URL("$pinnedBase/aars/pocketsphinx-android-5prealpha-release.aar")
+                        .openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 20000
+                        readTimeout = 60000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "JARVIS-Android-Builder")
+                    }
+                    val response = source.responseCode
+                    if (response !in 200..299) {
+                        throw java.io.IOException("PocketSphinx server returned HTTP $response")
+                    }
+                    source.inputStream.use { input ->
+                        temporaryFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    if (temporaryFile.length() < 1_000_000L) {
+                        throw java.io.IOException("PocketSphinx AAR download was incomplete")
+                    }
+                    downloaded = true
+                    break
+                } catch (error: Exception) {
+                    lastFailure = error
+                    temporaryFile.delete()
+                    if (attempt < 5) {
+                        logger.warn("PocketSphinx AAR download attempt $attempt failed: ${error.message}; retrying.")
+                        Thread.sleep(2000L * attempt)
+                    }
+                } finally {
+                    source?.disconnect()
+                }
             }
-            source.getInputStream().use { input ->
-                temporaryFile.outputStream().use { output -> input.copyTo(output) }
-            }
-            if (temporaryFile.length() < 1_000_000L) {
-                temporaryFile.delete()
-                throw GradleException("PocketSphinx download was incomplete. Check the network and retry.")
+            if (!downloaded) {
+                throw GradleException(
+                    "PocketSphinx AAR could not be downloaded after five attempts.",
+                    lastFailure
+                )
             }
             if (!temporaryFile.renameTo(pocketsphinxAarFile)) {
                 temporaryFile.delete()
