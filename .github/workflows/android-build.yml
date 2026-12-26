@@ -62,7 +62,7 @@ jobs:
           grep -q 'presses Send' app/src/main/java/com/jarvis/nativeassistant/JarvisWhatsAppSendFlow.kt
 
       - name: Build debug APK
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug
 
       - name: Verify APK signing SHA-1 matches Firebase
         shell: bash
