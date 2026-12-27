@@ -24,6 +24,12 @@ export function isLiveRazorpayKeyId(keyId) {
   return typeof keyId === "string" && keyId.startsWith("rzp_live_") && keyId.length > 12;
 }
 
+export function isRazorpayKeyIdForMode(keyId, mode) {
+  if (mode === "live") return isLiveRazorpayKeyId(keyId);
+  return mode === "test" && typeof keyId === "string" &&
+    keyId.startsWith("rzp_test_") && keyId.length > 12;
+}
+
 export function verifyRazorpayPaymentSignature(orderId, paymentId, signature, keySecret) {
   if (!/^order_[A-Za-z0-9]+$/.test(String(orderId || "")) ||
       !/^pay_[A-Za-z0-9]+$/.test(String(paymentId || "")) ||
@@ -34,7 +40,7 @@ export function verifyRazorpayPaymentSignature(orderId, paymentId, signature, ke
   return constantTimeHexMatch(expected, signature);
 }
 
-export function verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret) {
+export function verifyRazorpayWebhookSignature(rawBody, signature, cfg.webhookSecret) {
   if (!rawBody || !webhookSecret) return false;
   const expected = createHmac("sha256", webhookSecret)
     .update(rawBody)
@@ -65,21 +71,44 @@ async function readRawBody(req) {
 }
 
 function config() {
-  const keyId = String(process.env.RAZORPAY_KEY_ID || "").trim();
-  const keySecret = String(process.env.RAZORPAY_KEY_SECRET || "").trim();
+  const mode = String(process.env.JARVIS_RAZORPAY_MODE || "live").trim().toLowerCase();
+  if (mode !== "live" && mode !== "test") {
+    const error = new Error("JARVIS_RAZORPAY_MODE must be either live or test.");
+    error.status = 503;
+    throw error;
+  }
+
+  const testMode = mode === "test";
+  const keyId = String(process.env[testMode ? "RAZORPAY_TEST_KEY_ID" : "RAZORPAY_KEY_ID"] || "").trim();
+  const keySecret = String(process.env[testMode ? "RAZORPAY_TEST_KEY_SECRET" : "RAZORPAY_KEY_SECRET"] || "").trim();
+  const webhookSecret = String(process.env[testMode ? "RAZORPAY_TEST_WEBHOOK_SECRET" : "RAZORPAY_WEBHOOK_SECRET"] || "").trim();
   const supabaseUrl = String(process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "");
   const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!isLiveRazorpayKeyId(keyId)) {
-    const error = new Error("Live Razorpay key required. Test-mode keys are disabled for JARVIS Premium.");
+
+  if (!isRazorpayKeyIdForMode(keyId, mode)) {
+    const prefix = testMode ? "rzp_test_" : "rzp_live_";
+    const error = new Error(`Razorpay ${mode} mode key required. Expected a key ID beginning with ${prefix}.`);
     error.status = 503;
     throw error;
   }
   if (!keySecret || !supabaseUrl || !serviceKey) {
-    const error = new Error("Premium backend अभी configure नहीं है। Render में Live Razorpay और Supabase variables भरें और Supabase SQL चलाएँ।");
+    const error = new Error(testMode
+      ? "Test Premium backend is not configured. Set RAZORPAY_TEST_KEY_ID, RAZORPAY_TEST_KEY_SECRET and Supabase test tables."
+      : "Premium backend अभी configure नहीं है। Render में Live Razorpay और Supabase variables भरें और Supabase SQL चलाएँ।");
     error.status = 503;
     throw error;
   }
-  return { keyId, keySecret, supabaseUrl, serviceKey };
+  return {
+    mode,
+    keyId,
+    keySecret,
+    webhookSecret,
+    supabaseUrl,
+    serviceKey,
+    paymentOrdersTable: testMode ? "jarvis_test_payment_orders" : "jarvis_payment_orders",
+    subscriptionsTable: testMode ? "jarvis_test_subscriptions" : "jarvis_subscriptions",
+    activateRpc: testMode ? "jarvis_activate_test_payment" : "jarvis_activate_payment"
+  };
 }
 
 async function supabaseRequest(cfg, table, method, query = "", body = null, prefer = "") {
@@ -149,7 +178,7 @@ async function razorpayRequest(cfg, path, method, body = null) {
 }
 
 async function readSubscription(cfg, accountId) {
-  const rows = await supabaseRequest(cfg, "jarvis_subscriptions", "GET",
+  const rows = await supabaseRequest(cfg, cfg.subscriptionsTable, "GET",
     "user_id=eq." + encodeURIComponent(accountId) + "&select=user_id,plan,status,expires_at,payment_id&limit=1");
   return rows[0] || null;
 }
@@ -157,7 +186,7 @@ async function readSubscription(cfg, accountId) {
 async function readPaymentOrder(cfg, orderId, accountId = "") {
   const filters = ["order_id=eq." + encodeURIComponent(orderId)];
   if (accountId) filters.push("user_id=eq." + encodeURIComponent(accountId));
-  const rows = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
+  const rows = await supabaseRequest(cfg, cfg.paymentOrdersTable, "GET",
     filters.join("&") + "&select=*&limit=1");
   return rows[0] || null;
 }
@@ -191,7 +220,7 @@ async function activateCapturedPayment(cfg, order, payment) {
     error.status = 409;
     throw error;
   }
-  const result = await supabaseRpc(cfg, "jarvis_activate_payment", {
+  const result = await supabaseRpc(cfg, cfg.activateRpc, {
     p_order_id: orderId,
     p_user_id: String(order.user_id),
     p_payment_id: paymentId,
@@ -221,7 +250,7 @@ async function createOrder(req, res) {
     receipt: ("jarvis_" + Date.now().toString(36)).slice(0, 40),
     notes: { product: "J.A.R.V.I.S Premium", plan: planId, user_id: accountId }
   });
-  await supabaseRequest(cfg, "jarvis_payment_orders", "POST", "", {
+  await supabaseRequest(cfg, cfg.paymentOrdersTable, "POST", "", {
     order_id: order.id, user_id: accountId, plan: planId,
     amount_paise: plan.amount, currency: "INR", status: "created"
   }, "return=minimal");
@@ -275,8 +304,11 @@ async function subscriptionStatus(req, res) {
 }
 
 async function razorpayWebhook(req, res) {
-  const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim();
-  if (!webhookSecret) return send(res, 503, { error: "RAZORPAY_WEBHOOK_SECRET is not configured." });
+  const cfg = config();
+  if (!cfg.webhookSecret) {
+    const variable = cfg.mode === "test" ? "RAZORPAY_TEST_WEBHOOK_SECRET" : "RAZORPAY_WEBHOOK_SECRET";
+    return send(res, 503, { error: variable + " is not configured." });
+  }
   const rawBody = await readRawBody(req);
   const signature = String(req.headers["x-razorpay-signature"] || "");
   if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
