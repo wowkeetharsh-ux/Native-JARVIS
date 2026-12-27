@@ -174,17 +174,28 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
                     pendingOrderId = order.optString("orderId")
                     val keyId = order.optString("keyId")
                     val amount = order.optInt("amount")
+                    val mode = order.optString("mode").lowercase()
+                    val expectedKeyPrefix = when (mode) {
+                        "test" -> "rzp_test_"
+                        "live" -> "rzp_live_"
+                        else -> ""
+                    }
                     if (pendingOrderId.isBlank() || keyId.isBlank() || amount <= 0 ||
-                        !keyId.startsWith("rzp_live_") || order.optString("mode") != "live") {
-                        statusText.text = "Live Razorpay order information नहीं मिली। Live API keys और backend configuration जाँचें।"
+                        expectedKeyPrefix.isBlank() || !keyId.startsWith(expectedKeyPrefix)) {
+                        statusText.text = "Razorpay mode और API key match नहीं हुए। Test/Live backend settings जाँचें।"
                         return@onSuccess
+                    }
+                    statusText.text = if (mode == "test") {
+                        "TEST MODE • कोई असली पैसा charge नहीं होगा। Checkout खोल रहे हैं…"
+                    } else {
+                        "LIVE MODE • असली payment checkout खोल रहे हैं…"
                     }
                     try {
                         val checkout = Checkout()
                         checkout.setKeyID(keyId)
                         val options = JSONObject()
                             .put("name", "J.A.R.V.I.S")
-                            .put("description", "J.A.R.V.I.S Premium • " + order.optString("planName"))
+                            .put("description", (if (mode == "test") "[TEST] " else "") + "J.A.R.V.I.S Premium • " + order.optString("planName"))
                             .put("currency", "INR")
                             .put("amount", amount)
                             .put("order_id", pendingOrderId)
