@@ -140,9 +140,16 @@ const server = http.createServer(async (req, res) => {
       clientTokenRequired: Boolean(CLIENT_TOKEN),
       model: GEMINI_MODEL,
       provider: "google-gemini",
+      razorpayMode: String(process.env.JARVIS_RAZORPAY_MODE || "live").trim().toLowerCase(),
+      razorpayTestConfigured: String(process.env.RAZORPAY_TEST_KEY_ID || "").trim().startsWith("rzp_test_") &&
+        Boolean(String(process.env.RAZORPAY_TEST_KEY_SECRET || "").trim()),
       razorpayLiveConfigured: String(process.env.RAZORPAY_KEY_ID || "").trim().startsWith("rzp_live_") &&
         Boolean(String(process.env.RAZORPAY_KEY_SECRET || "").trim()),
-      razorpayWebhookConfigured: Boolean(String(process.env.RAZORPAY_WEBHOOK_SECRET || "").trim()),
+      razorpayWebhookConfigured: Boolean(String(
+        String(process.env.JARVIS_RAZORPAY_MODE || "live").trim().toLowerCase() === "test"
+          ? process.env.RAZORPAY_TEST_WEBHOOK_SECRET
+          : process.env.RAZORPAY_WEBHOOK_SECRET || ""
+      ).trim()),
       subscriptionStoreConfigured: Boolean(
         String(process.env.SUPABASE_URL || "").trim() &&
         String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim()
