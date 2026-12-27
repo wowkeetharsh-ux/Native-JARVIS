@@ -311,7 +311,7 @@ async function razorpayWebhook(req, res) {
   }
   const rawBody = await readRawBody(req);
   const signature = String(req.headers["x-razorpay-signature"] || "");
-  if (!verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret)) {
+  if (!verifyRazorpayWebhookSignature(rawBody, signature, cfg.webhookSecret)) {
     return send(res, 401, { error: "Invalid Razorpay webhook signature." });
   }
 
