@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import {
   isLiveRazorpayKeyId,
+  isRazorpayKeyIdForMode,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature
 } from "../subscription.mjs";
@@ -12,6 +13,11 @@ test("only Live Mode Razorpay key IDs are accepted", () => {
   assert.equal(isLiveRazorpayKeyId("rzp_test_abc123"), false);
   assert.equal(isLiveRazorpayKeyId(""), false);
   assert.equal(isLiveRazorpayKeyId(null), false);
+  assert.equal(isRazorpayKeyIdForMode("rzp_live_abc123", "live"), true);
+  assert.equal(isRazorpayKeyIdForMode("rzp_test_abc123", "test"), true);
+  assert.equal(isRazorpayKeyIdForMode("rzp_test_abc123", "live"), false);
+  assert.equal(isRazorpayKeyIdForMode("rzp_live_abc123", "test"), false);
+  assert.equal(isRazorpayKeyIdForMode("rzp_live_abc123", "unknown"), false);
 });
 
 test("checkout payment signature uses server order ID and payment ID", () => {
