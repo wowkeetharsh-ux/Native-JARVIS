@@ -95,7 +95,15 @@ async function geminiRequest(requestBody) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (req.method === "GET" && (req.url === "/store" || req.url === "/store/")) {
+  const requestPath = new URL(req.url || "/", "http://localhost").pathname;
+  if (req.method === "GET" && requestPath === "/") {
+    res.writeHead(302, {
+      Location: "/store/",
+      "Cache-Control": "no-store"
+    });
+    return res.end();
+  }
+  if (req.method === "GET" && (requestPath === "/store" || requestPath === "/store/")) {
     try {
       const html = await readFile(resolve(process.cwd(), "store", "index.html"));
       res.writeHead(200, {
@@ -110,7 +118,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 503, { error: "JARVIS Store page is temporarily unavailable." });
     }
   }
-  if (req.method === "GET" && req.url === "/store/jarvis-logo.svg") {
+  if (req.method === "GET" && requestPath === "/store/jarvis-logo.svg") {
     try {
       const logo = await readFile(resolve(process.cwd(), "store", "jarvis-logo.svg"));
       res.writeHead(200, {
@@ -124,7 +132,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: "Logo not found." });
     }
   }
-  if (req.method === "GET" && req.url === "/health") {
+  if (req.method === "GET" && requestPath === "/health") {
     return send(res, 200, {
       ok: true,
       service: "jarvis-ai-backend",
