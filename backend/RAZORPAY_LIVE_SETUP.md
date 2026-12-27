@@ -1,6 +1,6 @@
 # JARVIS Razorpay Live Payments
 
-This project deliberately accepts **Live Mode keys only**. The backend rejects Razorpay Test Mode key IDs (\`rzp_test_...\`) so a published APK cannot silently present a mock checkout as a real payment.
+The backend supports an explicit Test Mode (JARVIS_RAZORPAY_MODE=test) and Live Mode (JARVIS_RAZORPAY_MODE=live). Test Mode uses separate Razorpay test credentials and isolated Supabase tables; it cannot write to Live Premium subscriptions. The default remains Live Mode.
 
 ## What the current Premium plans charge
 
