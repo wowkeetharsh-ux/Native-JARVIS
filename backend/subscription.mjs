@@ -40,7 +40,7 @@ export function verifyRazorpayPaymentSignature(orderId, paymentId, signature, ke
   return constantTimeHexMatch(expected, signature);
 }
 
-export function verifyRazorpayWebhookSignature(rawBody, signature, cfg.webhookSecret) {
+export function verifyRazorpayWebhookSignature(rawBody, signature, webhookSecret) {
   if (!rawBody || !webhookSecret) return false;
   const expected = createHmac("sha256", webhookSecret)
     .update(rawBody)
