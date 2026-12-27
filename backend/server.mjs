@@ -147,8 +147,8 @@ const server = http.createServer(async (req, res) => {
         Boolean(String(process.env.RAZORPAY_KEY_SECRET || "").trim()),
       razorpayWebhookConfigured: Boolean(String(
         String(process.env.JARVIS_RAZORPAY_MODE || "live").trim().toLowerCase() === "test"
-          ? process.env.RAZORPAY_TEST_WEBHOOK_SECRET
-          : process.env.RAZORPAY_WEBHOOK_SECRET || ""
+          ? (process.env.RAZORPAY_TEST_WEBHOOK_SECRET || "")
+          : (process.env.RAZORPAY_WEBHOOK_SECRET || "")
       ).trim()),
       subscriptionStoreConfigured: Boolean(
         String(process.env.SUPABASE_URL || "").trim() &&
