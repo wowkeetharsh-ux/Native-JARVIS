@@ -256,7 +256,7 @@ async function createOrder(req, res) {
   }, "return=minimal");
   return send(res, 200, {
     orderId: order.id, keyId: cfg.keyId, amount: plan.amount,
-    currency: "INR", plan: planId, planName: plan.label, mode: "live"
+    currency: "INR", plan: planId, planName: plan.label, mode: cfg.mode
   });
 }
 
@@ -279,7 +279,7 @@ async function verifyPayment(req, res) {
     return send(res, 401, { error: "Razorpay payment signature is invalid. Premium नहीं खोला गया।" });
   }
 
-  const used = await supabaseRequest(cfg, "jarvis_payment_orders", "GET",
+  const used = await supabaseRequest(cfg, cfg.paymentOrdersTable, "GET",
     "payment_id=eq." + encodeURIComponent(paymentId) + "&select=order_id&limit=1");
   if (used[0] && used[0].order_id !== orderId) return send(res, 409, { error: "This payment was already used." });
 
@@ -330,7 +330,6 @@ async function razorpayWebhook(req, res) {
     return send(res, 409, { error: "Razorpay order event is not marked paid." });
   }
 
-  const cfg = config();
   const order = await readPaymentOrder(cfg, orderId);
   if (!order) return send(res, 404, { error: "JARVIS payment order not found." });
   const activated = await activateCapturedPayment(cfg, order, payment);
