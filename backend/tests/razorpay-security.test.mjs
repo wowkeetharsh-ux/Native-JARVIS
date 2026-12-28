@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import {
   isLiveRazorpayKeyId,
   isRazorpayKeyIdForMode,
+  paymentMatchesStoredOrder,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature
 } from "../subscription.mjs";
@@ -42,4 +43,40 @@ test("webhook signature verifies the exact raw request body", () => {
   assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, secret), true);
   assert.equal(verifyRazorpayWebhookSignature(Buffer.from(rawBody.toString() + " "), signature, secret), false);
   assert.equal(verifyRazorpayWebhookSignature(rawBody, signature, ""), false);
+});
+
+test("pending payment recovery requires the exact stored order, amount and currency", () => {
+  const order = {
+    order_id: "order_123ABC",
+    amount_paise: 2100,
+    currency: "INR"
+  };
+  assert.equal(paymentMatchesStoredOrder(order, {
+    id: "pay_456DEF",
+    order_id: "order_123ABC",
+    amount: 2100,
+    currency: "INR",
+    status: "captured"
+  }), true);
+  assert.equal(paymentMatchesStoredOrder(order, {
+    id: "pay_456DEF",
+    order_id: "order_other",
+    amount: 2100,
+    currency: "INR",
+    status: "captured"
+  }), false);
+  assert.equal(paymentMatchesStoredOrder(order, {
+    id: "pay_456DEF",
+    order_id: "order_123ABC",
+    amount: 4900,
+    currency: "INR",
+    status: "captured"
+  }), false);
+  assert.equal(paymentMatchesStoredOrder(order, {
+    id: "pay_456DEF",
+    order_id: "order_123ABC",
+    amount: 2100,
+    currency: "USD",
+    status: "captured"
+  }), false);
 });
