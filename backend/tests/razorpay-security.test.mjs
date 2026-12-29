@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import {
   isLiveRazorpayKeyId,
   isRazorpayKeyIdForMode,
+  isSubscriptionActive,
   paymentMatchesStoredOrder,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature
@@ -79,4 +80,13 @@ test("pending payment recovery requires the exact stored order, amount and curre
     currency: "USD",
     status: "captured"
   }), false);
+});
+
+test("any valid active subscription blocks another purchase", () => {
+  const now = Date.now();
+  assert.equal(isSubscriptionActive({ status: "active", plan: "lifetime", expires_at: null }, now), true);
+  assert.equal(isSubscriptionActive({ status: "active", plan: "month", expires_at: new Date(now + 1000).toISOString() }, now), true);
+  assert.equal(isSubscriptionActive({ status: "active", plan: "month", expires_at: new Date(now - 1000).toISOString() }, now), false);
+  assert.equal(isSubscriptionActive({ status: "created", plan: "month", expires_at: null }, now), false);
+  assert.equal(isSubscriptionActive(null, now), false);
 });

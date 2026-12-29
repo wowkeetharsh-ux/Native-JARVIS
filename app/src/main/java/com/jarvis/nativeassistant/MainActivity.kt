@@ -78,6 +78,9 @@ class MainActivity : Activity() {
     private var lockedPromptPlayer: MediaPlayer? = null
     private var pendingQuickCommand: String? = null
     private var lastKnownAccountState: String? = null
+    private var lastSubscriptionSyncAt = 0L
+    private var subscriptionSyncInFlight = false
+    private var lastRenderedPremiumState: Boolean? = null
 
     private fun inferOrbModeFromStatus(state: String): String {
         return when {
@@ -156,7 +159,7 @@ class MainActivity : Activity() {
         setContentView(shell)
         setupBottomNavigation()
         showPage(0)
-        playWelcomeVoiceOnce()
+        window.decorView.post { playWelcomeVoiceOnce() }
         if (intent?.getBooleanExtra(EXTRA_AUTO_START_VOICE_FROM_ALARM, false) == true) {
             window.decorView.post { requestPermissionsAndStart() }
         }
@@ -235,6 +238,7 @@ class MainActivity : Activity() {
             }
         }
         pageHost.addView(page, FrameLayout.LayoutParams(-1, -1))
+        if (activePage == 0) lastRenderedPremiumState = JarvisSubscriptionManager.isPremium(this)
         navItems.forEachIndexed { i, view ->
             view.background = rounded(
                 if (i == activePage) Color.rgb(17, 54, 76) else Color.TRANSPARENT,
@@ -256,9 +260,11 @@ class MainActivity : Activity() {
             "Voice Core, Torch, Tools, Assistant, Memory और बाकी advanced features Premium subscription के बाद खुलेंगे।",
             13f, Color.rgb(177, 195, 216), false
         ), marginParams(bottom = 14))
-        body.addView(actionButton("VIEW PREMIUM PLANS", true) {
-            startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
-        }, marginParams(bottom = 9))
+        if (!JarvisSubscriptionManager.isPremium(this)) {
+            body.addView(actionButton("VIEW PREMIUM PLANS", true) {
+                startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
+            }, marginParams(bottom = 9))
+        }
         body.addView(actionButton("OPEN APPS NOTIFICATION SETUP", false) {
             showPage(4)
         })
@@ -329,27 +335,34 @@ class MainActivity : Activity() {
     private fun refreshSubscriptionFromServer() {
         val endpoint = JarvisAiSettings.endpoint(this)
         val sessionToken = JarvisAccountManager.sessionToken(this)
-        if (sessionToken.isBlank()) {
-            JarvisSubscriptionManager.clear(this)
-            return
-        }
-        if (endpoint.isBlank()) return
-        Thread {
+        if (sessionToken.isBlank() || endpoint.isBlank() || subscriptionSyncInFlight) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastSubscriptionSyncAt < 20_000L) return
+        lastSubscriptionSyncAt = now
+        subscriptionSyncInFlight = true
+
+        Thread({
             val result = runCatching {
                 JarvisSubscriptionApi.status(endpoint, sessionToken)
-            }.getOrNull() ?: return@Thread
+            }
             runOnUiThread {
-                val wasPremium = JarvisSubscriptionManager.isPremium(this)
-                JarvisSubscriptionManager.applyServerStatus(this, result)
-                val isPremium = JarvisSubscriptionManager.isPremium(this)
-                if (wasPremium != isPremium) {
-                    pageViews.clear()
-                    setupBottomNavigation()
-                    val destination = if (!isPremium && activePage in 1..4) 0 else activePage
-                    showPage(destination)
+                subscriptionSyncInFlight = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { json ->
+                    val wasPremium = JarvisSubscriptionManager.isPremium(this)
+                    val previousPlan = JarvisSubscriptionManager.plan(this)
+                    JarvisSubscriptionManager.applyServerStatus(this, json)
+                    val isPremium = JarvisSubscriptionManager.isPremium(this)
+                    val currentPlan = JarvisSubscriptionManager.plan(this)
+                    if (wasPremium != isPremium || previousPlan != currentPlan) {
+                        pageViews.clear()
+                        setupBottomNavigation()
+                        if (!subScreenOpen) showPage(activePage)
+                    }
                 }
             }
-        }.start()
+        }, "Jarvis-Subscription-Sync").start()
     }
 
     private fun openSubScreen(title: String, subtitle: String, build: (LinearLayout) -> Unit) {
@@ -833,6 +846,39 @@ class MainActivity : Activity() {
         return tile
     }
 
+    private fun proMemberBanner(): View {
+        val planName = when (JarvisSubscriptionManager.plan(this)) {
+            "month" -> "1 Month Premium"
+            "year" -> "1 Year Premium"
+            "lifetime" -> "Lifetime Premium"
+            else -> "Premium Active"
+        }
+        val expiry = JarvisSubscriptionManager.expiresAt(this)
+        val validity = if (expiry == 0L) "NO EXPIRY • ALL FEATURES UNLOCKED"
+            else "ACTIVE UNTIL " + SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(expiry))
+        val banner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = getDrawable(R.drawable.jarvis_pro_banner_bg)
+        }
+        val crown = ImageView(this).apply {
+            setImageResource(R.drawable.ic_jarvis_pro_crown)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "JARVIS PRO"
+        }
+        banner.addView(crown, LinearLayout.LayoutParams(dp(34), dp(34)))
+        val words = column()
+        words.addView(text("J.A.R.V.I.S PRO", 13f, Color.rgb(255, 219, 105), true))
+        words.addView(text("$planName • $validity", 9f, Color.rgb(186, 222, 233), true), marginParams(top = 2))
+        banner.addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9) })
+        banner.addView(text("✓ ACTIVE", 9f, Color.rgb(115, 255, 169), true).apply {
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = rounded(Color.rgb(9, 48, 35), dp(18), Color.rgb(72, 207, 130), dp(1))
+        })
+        return banner
+    }
+
     private fun assistantHomePage(): View {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -891,6 +937,7 @@ class MainActivity : Activity() {
         })
         top.addView(bellHolder, LinearLayout.LayoutParams(dp(48), dp(46)))
         body.addView(top)
+        body.addView(proMemberBanner(), marginParams(top = 4, bottom = 6))
 
         val orbStage = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -1232,7 +1279,22 @@ class MainActivity : Activity() {
         ) {
             startActivity(Intent(this, JarvisGoogleLoginActivity::class.java))
         }, marginParams(bottom = 9))
-        body.addView(settingRowView("Premium Subscription", "₹21 monthly • ₹49 yearly • ₹99 lifetime") {
+        val premiumActive = JarvisSubscriptionManager.isPremium(this)
+        val currentPlanLabel = when (JarvisSubscriptionManager.plan(this)) {
+            "month" -> "1 Month Premium"
+            "year" -> "1 Year Premium"
+            "lifetime" -> "Lifetime PRO • No expiry"
+            else -> "Premium Active"
+        }
+        val currentExpiry = JarvisSubscriptionManager.expiresAt(this)
+        val premiumSubtitle = if (!premiumActive) "Choose a Premium plan"
+            else if (currentExpiry == 0L) "$currentPlanLabel • All features unlocked"
+            else "$currentPlanLabel • Valid till " +
+                SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(currentExpiry))
+        body.addView(settingRowView(
+            if (premiumActive) "👑  J.A.R.V.I.S PRO • ACTIVE" else "Premium Subscription",
+            if (premiumActive) premiumSubtitle else "₹21 monthly • ₹49 yearly • ₹99 lifetime"
+        ) {
             startActivity(Intent(this, JarvisSubscriptionActivity::class.java))
         }, marginParams(bottom = 9))
         body.addView(settingRowView("Profile & Wake Words", "नाम, profile और wake phrase बदलें") {
@@ -3086,6 +3148,12 @@ class MainActivity : Activity() {
             if (activePage == 5 && !subScreenOpen) showPage(5)
         }
         lastKnownAccountState = accountState
+        val localPremiumState = JarvisSubscriptionManager.isPremium(this)
+        if (lastRenderedPremiumState != null && lastRenderedPremiumState != localPremiumState) {
+            pageViews.clear()
+            setupBottomNavigation()
+            if (!subScreenOpen) showPage(activePage)
+        }
         refreshSubscriptionFromServer()
         JarvisAlarmScheduler.scheduleAll(this)
         refreshAlarmList()

@@ -24,8 +24,8 @@ internal object JarvisSubscriptionApi {
         require(token.isNotBlank()) { "पहले Gmail से JARVIS में login करें।" }
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
-            connectTimeout = 12000
-            readTimeout = 25000
+            connectTimeout = 8000
+            readTimeout = 15000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Authorization", "Bearer $token")
             if (payload != null) {

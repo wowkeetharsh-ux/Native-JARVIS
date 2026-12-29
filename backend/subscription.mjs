@@ -6,6 +6,15 @@ const PLANS = Object.freeze({
   year: { amount: 4900, days: 365, label: "1 Year" },
   lifetime: { amount: 9900, days: null, label: "Lifetime" }
 });
+const lastPaymentReconcileByUser = new Map();
+const PAYMENT_RECONCILE_COOLDOWN_MS = 30_000;
+
+export function isSubscriptionActive(row, now = Date.now()) {
+  if (!row || row.status !== "active") return false;
+  if (!row.expires_at) return true;
+  const expires = Date.parse(row.expires_at);
+  return Number.isFinite(expires) && expires > now;
+}
 
 function send(res, status, body) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -193,7 +202,7 @@ async function readPaymentOrder(cfg, orderId, accountId = "") {
 
 function statusPayload(row) {
   const expires = row?.expires_at ? Date.parse(row.expires_at) : null;
-  const active = Boolean(row && row.status === "active" && (expires === null || (Number.isFinite(expires) && expires > Date.now())));
+  const active = isSubscriptionActive(row);
   return {
     active,
     plan: active ? row.plan : "",
@@ -247,8 +256,11 @@ async function createOrder(req, res) {
   if (!plan) return send(res, 400, { error: "Please choose a valid Premium plan." });
 
   const existing = await readSubscription(cfg, accountId);
-  if (existing?.status === "active" && existing.plan === "lifetime" && !existing.expires_at) {
-    return send(res, 409, { error: "Lifetime Premium पहले से active है।" });
+  if (isSubscriptionActive(existing)) {
+    return send(res, 409, {
+      error: "J.A.R.V.I.S PRO पहले से active है। दोबारा payment की जरूरत नहीं है।",
+      subscription: statusPayload(existing)
+    });
   }
 
   const order = await razorpayRequest(cfg, "/orders", "POST", {
@@ -303,40 +315,40 @@ async function verifyPayment(req, res) {
   return send(res, 200, activated);
 }
 
-async function reconcilePendingPayments(cfg, accountId) {
-  // Recover successful Checkout payments when the Android callback or webhook
-  // was missed. Only server-fetched Razorpay payments for this user's stored
-  // order, exact amount and INR currency can activate Premium.
-  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+async function reconcilePendingPayments(cfg, accountId, currentSubscription) {
+  if (isSubscriptionActive(currentSubscription)) return;
+
+  const now = Date.now();
+  const lastCheck = lastPaymentReconcileByUser.get(accountId) || 0;
+  if (now - lastCheck < PAYMENT_RECONCILE_COOLDOWN_MS) return;
+  lastPaymentReconcileByUser.set(accountId, now);
+  if (lastPaymentReconcileByUser.size > 5000) {
+    for (const [userId, checkedAt] of lastPaymentReconcileByUser) {
+      if (now - checkedAt > PAYMENT_RECONCILE_COOLDOWN_MS * 4) lastPaymentReconcileByUser.delete(userId);
+    }
+  }
+
+  const since = new Date(now - 7 * 24 * 60 * 60 * 1000).toISOString();
   const query = [
     "user_id=eq." + encodeURIComponent(accountId),
     "status=eq.created",
     "created_at=gte." + encodeURIComponent(since),
     "select=order_id,user_id,plan,amount_paise,currency,status,created_at",
     "order=created_at.desc",
-    "limit=5"
+    "limit=3"
   ].join("&");
   const orders = await supabaseRequest(cfg, cfg.paymentOrdersTable, "GET", query);
 
   await Promise.all(orders.map(async (order) => {
     try {
-      const result = await razorpayRequest(
-        cfg,
-        "/orders/" + encodeURIComponent(order.order_id) + "/payments",
-        "GET"
-      );
+      const result = await razorpayRequest(cfg, "/orders/" + encodeURIComponent(order.order_id) + "/payments", "GET");
       const payments = Array.isArray(result?.items) ? result.items : [];
       for (const candidate of payments) {
         if (!candidate?.id || !paymentMatchesStoredOrder(order, candidate)) continue;
-
         let payment = candidate;
         if (payment.status === "authorized") {
-          payment = await razorpayRequest(
-            cfg,
-            "/payments/" + encodeURIComponent(payment.id) + "/capture",
-            "POST",
-            { amount: Number(order.amount_paise), currency: "INR" }
-          );
+          payment = await razorpayRequest(cfg, "/payments/" + encodeURIComponent(payment.id) + "/capture",
+            "POST", { amount: Number(order.amount_paise), currency: "INR" });
         }
         if (payment.status === "captured" || payment.captured === true) {
           await activateCapturedPayment(cfg, order, payment);
@@ -344,7 +356,6 @@ async function reconcilePendingPayments(cfg, accountId) {
         }
       }
     } catch (error) {
-      // A pending/failed attempt must not stop status checks for other orders.
       console.warn("JARVIS pending payment reconciliation skipped:", error?.message || "Unknown error");
     }
   }));
@@ -355,8 +366,12 @@ async function subscriptionStatus(req, res) {
   if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const cfg = config();
   const accountId = String(account.sub);
-  await reconcilePendingPayments(cfg, accountId);
-  return send(res, 200, statusPayload(await readSubscription(cfg, accountId)));
+  let subscription = await readSubscription(cfg, accountId);
+  if (!isSubscriptionActive(subscription)) {
+    await reconcilePendingPayments(cfg, accountId, subscription);
+    subscription = await readSubscription(cfg, accountId);
+  }
+  return send(res, 200, statusPayload(subscription));
 }
 
 async function razorpayWebhook(req, res) {
