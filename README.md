@@ -1,6 +1,6 @@
 # Native J.A.R.V.I.S — Android Voice Assistant
 
-**J.A.R.V.I.S 2.35.6 — Native Voice Assistant**
+**J.A.R.V.I.S 2.36.4 — Native Voice Assistant**
 
 ## Seven optional modules
 

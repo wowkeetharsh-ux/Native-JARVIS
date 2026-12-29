@@ -137,8 +137,11 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
             "SIGNED IN • " + JarvisAccountManager.email(this)
 
         if (accountId != statusAccountId) {
+            // Premium cache belongs to the previously selected Google account.
+            // Clear it before checking a different account so stale access cannot leak.
             statusAccountId = accountId
             statusResolved = false
+            JarvisSubscriptionManager.clear(this)
         }
         if (sessionToken.isBlank()) {
             statusResolved = false
@@ -154,11 +157,12 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
             statusResolved = false
             statusText.text = "Render server से Premium status verify नहीं हो पाया।"
             renderSubscriptionState()
-            disablePlans(true)
+            setBusy(false)
             return
         }
         statusCheckInFlight = true
-        setBusy(true)
+        // Keep plan selection available while the read-only status check runs.
+        // create-order performs its own authoritative active-subscription check.
         statusText.text = "इस Gmail का Premium plan server से verify हो रहा है…"
         Thread({
             val result = runCatching {
@@ -175,7 +179,7 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
                 }.onFailure { error ->
                     statusResolved = false
                     renderSubscriptionState()
-                    statusText.text = "Premium status verify नहीं हुआ। दोबारा जाँचें; अभी payment options बंद हैं। " +
+                    statusText.text = "Premium status अभी verify नहीं हुआ। आप plan चुन सकते हैं; payment order बनाने से पहले server इस Gmail की स्थिति फिर जाँचेगा। " +
                         (error.message ?: "")
                 }
                 setBusy(false)
@@ -184,10 +188,14 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
     }
 
     private fun renderSubscriptionState() {
-        val active = statusResolved && JarvisSubscriptionManager.isPremium(this)
-        plansPanel.visibility = if (statusResolved && !active) View.VISIBLE else View.GONE
+        val signedIn = JarvisAccountManager.isSignedIn(this)
+        val sameAccount = statusAccountId == JarvisAccountManager.userId(this)
+        val active = statusResolved && sameAccount && JarvisSubscriptionManager.isPremium(this)
+        // Do not hide the plans when the status endpoint is slow/unavailable.
+        // The backend rejects duplicate purchases if this Gmail already has PRO.
+        plansPanel.visibility = if (signedIn && !active) View.VISIBLE else View.GONE
         activePanel.visibility = if (active) View.VISIBLE else View.GONE
-        restoreButton.visibility = if (active) View.GONE else View.VISIBLE
+        restoreButton.visibility = if (signedIn && !active) View.VISIBLE else View.GONE
         if (active) {
             val planName = when (JarvisSubscriptionManager.plan(this)) {
                 "month" -> "1 Month Premium"
@@ -201,18 +209,13 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
                     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date(expiry))
             statusText.text = "PRO ACTIVE • आपका Premium subscription चालू है।"
         } else if (!statusResolved && !statusCheckInFlight) {
-            statusText.text = "Premium status verify नहीं हुआ। सुरक्षित रहने के लिए payment options बंद हैं।"
+            statusText.text = "Premium status उपलब्ध नहीं है। Plan चुनें; checkout server से account verify करेगा।"
         } else if (statusResolved && !statusCheckInFlight) {
             statusText.text = "PREMIUM LOCKED • कोई active subscription नहीं मिला।"
         }
     }
 
     private fun buy(plan: String) {
-        if (!statusResolved || statusAccountId != JarvisAccountManager.userId(this)) {
-            statusText.text = "पहले इस Gmail का Premium status server से verify होने दें।"
-            refreshStatus()
-            return
-        }
         val sessionToken = JarvisAccountManager.sessionToken(this)
         if (sessionToken.isBlank()) {
             statusText.text = "Payment से पहले Gmail login करें।"
@@ -224,7 +227,9 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
             statusText.text = "पहले Settings → AI Connection में Render HTTPS Backend URL save करें।"
             return
         }
-        if (JarvisSubscriptionManager.isPremium(this)) {
+        if (statusResolved &&
+            statusAccountId == JarvisAccountManager.userId(this) &&
+            JarvisSubscriptionManager.isPremium(this)) {
             renderSubscriptionState()
             statusText.text = "J.A.R.V.I.S PRO पहले से active है। दोबारा खरीदने की जरूरत नहीं है।"
             return
@@ -349,12 +354,15 @@ class JarvisSubscriptionActivity : Activity(), PaymentResultWithDataListener {
     }
 
     private fun setBusy(busy: Boolean) {
-        val enabled = !busy && statusResolved &&
-            statusAccountId == JarvisAccountManager.userId(this) &&
-            JarvisAccountManager.isSignedIn(this) && !JarvisSubscriptionManager.isPremium(this)
+        val sameAccount = statusAccountId.isBlank() ||
+            statusAccountId == JarvisAccountManager.userId(this)
+        val serverConfirmedActive = statusResolved && sameAccount &&
+            JarvisSubscriptionManager.isPremium(this)
+        val enabled = !busy && JarvisAccountManager.isSignedIn(this) &&
+            sameAccount && !serverConfirmedActive
         monthButton.isEnabled = enabled
         yearButton.isEnabled = enabled
-        lifetimeButton.isEnabled = enabled && JarvisSubscriptionManager.plan(this) != "lifetime"
+        lifetimeButton.isEnabled = enabled
         monthButton.alpha = if (monthButton.isEnabled) 1f else 0.45f
         yearButton.alpha = if (yearButton.isEnabled) 1f else 0.45f
         lifetimeButton.alpha = if (lifetimeButton.isEnabled) 1f else 0.45f
