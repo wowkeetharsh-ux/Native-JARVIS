@@ -44,3 +44,22 @@ test("retry-after values are positive integers", () => {
   assert.ok(Number.isInteger(blocked.retryAfterSeconds));
   assert.ok(blocked.retryAfterSeconds > 0);
 });
+
+ 
+test("rate-limit storage is bounded and never evicts an active quota bucket", () => {
+  let current = Date.parse("2026-12-29T08:00:00.000Z");
+  const allow = createUserRateLimiter({
+    dailyLimit: 10,
+    perMinuteLimit: 10,
+    maxEntries: 1,
+    now: () => current
+  });
+
+  assert.equal(allow("user-a").allowed, true);
+  assert.equal(allow("user-b").allowed, false);
+  assert.equal(allow("user-b").reason, "capacity_limit");
+
+  // After the old entry is older than the retention window, it can be pruned.
+  current += 25 * 60 * 60 * 1000;
+  assert.equal(allow("user-b").allowed, true);
+});

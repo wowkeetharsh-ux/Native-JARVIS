@@ -10,6 +10,8 @@ const FIREBASE_CERT_URL = "https://www.googleapis.com/robot/v1/metadata/x509/sec
 let firebaseCertificateCache = { values: null, expiresAt: 0 };
 const AUTH_RATE_WINDOW_MS = 5 * 60 * 1000;
 const AUTH_RATE_LIMIT = 25;
+const AUTH_RATE_BUCKET_LIMIT = 5000;
+const MAX_CONSUMED_NONCES = 100000;
 const authRateBuckets = new Map();
 const consumedNonces = new Map();
 
@@ -19,15 +21,17 @@ function authRateAllowed(req) {
   const now = Date.now();
   const current = authRateBuckets.get(ip);
   if (!current || now - current.startedAt >= AUTH_RATE_WINDOW_MS) {
+    if (authRateBuckets.size >= AUTH_RATE_BUCKET_LIMIT) {
+      for (const [key, bucket] of authRateBuckets) {
+        if (now - bucket.startedAt >= AUTH_RATE_WINDOW_MS) authRateBuckets.delete(key);
+      }
+      // Bound memory under spoofed or high-cardinality IP traffic.
+      if (authRateBuckets.size >= AUTH_RATE_BUCKET_LIMIT) return false;
+    }
     authRateBuckets.set(ip, { startedAt: now, count: 1 });
   } else {
     if (current.count >= AUTH_RATE_LIMIT) return false;
     current.count += 1;
-  }
-  if (authRateBuckets.size > 5000) {
-    for (const [key, bucket] of authRateBuckets) {
-      if (now - bucket.startedAt >= AUTH_RATE_WINDOW_MS) authRateBuckets.delete(key);
-    }
   }
   return true;
 }
@@ -38,6 +42,8 @@ function consumeNonce(nonce) {
     if (expiresAt <= now) consumedNonces.delete(value);
   }
   if (consumedNonces.has(nonce)) return false;
+  // Never evict an unexpired nonce: that would reopen a replay window.
+  if (consumedNonces.size >= MAX_CONSUMED_NONCES) return false;
   consumedNonces.set(nonce, now + 10 * 60 * 1000);
   return true;
 }

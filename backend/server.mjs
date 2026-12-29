@@ -214,7 +214,8 @@ const server = http.createServer(async (req, res) => {
   if (await handleSubscriptionRequest(req, res)) return;
   if (await handlePluginRequest(req, res)) return;
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
-    if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
+    if (!CLIENT_TOKEN) return send(res, 503, { error: "JARVIS_CLIENT_TOKEN is not configured on the backend." });
+    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
     if (!mediaRateAllowed(req)) return send(res, 429, { error: "Too many media requests from this network. Try again shortly." });
     if (!GEMINI_API_KEY) return send(res, 503, { error: "GEMINI_API_KEY is not configured on the backend." });
     if (!acquireAiSlot(res)) return;
