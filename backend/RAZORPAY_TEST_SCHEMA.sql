@@ -13,8 +13,8 @@ create table if not exists public.jarvis_test_payment_orders (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists jarvis_test_payment_orders_user_idx
-  on public.jarvis_test_payment_orders(user_id);
+create index if not exists jarvis_test_payment_orders_user_status_created_idx
+  on public.jarvis_test_payment_orders(user_id,status,created_at desc);
 
 create table if not exists public.jarvis_test_subscriptions (
   user_id text primary key,

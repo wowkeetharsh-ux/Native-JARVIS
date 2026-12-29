@@ -547,7 +547,7 @@ class MainActivity : Activity() {
         body.addView(toolTile("Documents", "PDF / TXT library और document Q&A", "documents_enabled", true, "documents"), marginParams(bottom = 9))
         body.addView(toolTile("Screen Understanding", "स्क्रीन को user consent के साथ समझें", "screen_enabled", true, "screen"), marginParams(bottom = 9))
         body.addView(toolTile("Focus", "App usage limits और focus nudges", "focus_enabled", false, "focus"), marginParams(bottom = 9))
-        body.addView(toolTile("Plugins & Accounts", "Spotify, YouTube, Drive, Notion और sync", "plugins_enabled", false, "plugins"), marginParams(bottom = 9))
+        body.addView(toolTile("Plugins & Accounts", "Spotify, YouTube, Drive और Notion connections", "plugins_enabled", false, "plugins"), marginParams(bottom = 9))
         val music = column().apply {
             background = rounded(Color.rgb(15, 27, 49), dp(16), Color.rgb(31, 75, 105), dp(1))
             setPadding(dp(12), dp(11), dp(12), dp(12))
@@ -1347,7 +1347,7 @@ class MainActivity : Activity() {
                 content.addView(moduleToggleRow("Documents", "documents_enabled", true), marginParams(bottom = 7))
                 content.addView(moduleToggleRow("Screen Understanding", "screen_enabled", true), marginParams(bottom = 7))
                 content.addView(moduleToggleRow("Focus Mode", "focus_enabled", false), marginParams(bottom = 7))
-                content.addView(moduleToggleRow("Plugins & Sync", "plugins_enabled", false), marginParams(bottom = 12))
+                content.addView(moduleToggleRow("Plugins & Accounts", "plugins_enabled", false), marginParams(bottom = 12))
                 content.addView(actionButton("OPEN DETAILED MODULE SETTINGS", false) {
                     startActivity(Intent(this, JarvisFeatureCenterActivity::class.java))
                 })
@@ -1356,7 +1356,7 @@ class MainActivity : Activity() {
         body.addView(settingRowView("Privacy & About", "डेटा, permissions और Android app settings") {
             openSubScreen("PRIVACY & ABOUT", "JARVIS privacy और device information।") { content ->
                 content.addView(text(
-                    "Wake-word detection फोन पर local चलता है। AI features इस्तेमाल करने पर voice transcript और चुना हुआ conversation context configured Gemini/backend service को भेजा जा सकता है। Optional voice recording Music/JARVIS Recordings में 5-minute files के रूप में save होती है और Android mic indicator व ongoing notification दिखते हैं। Emergency voice code पर JARVIS एक बार current/last-known location लेकर WhatsApp में pre-filled draft खोलता है; message आप खुद review करके Send करते हैं। Screen Control अलग optional Accessibility feature है: screen read/screenshot केवल explicit tap या command पर होता है; screenshot phone में save नहीं होता और configured AI endpoint को भेजा जा सकता है। Camera केवल flashlight feature के लिए है; Contacts/Phone, Notification Access और Usage Access अपने संबंधित optional features के लिए हैं।",
+                    "Wake-word detection फोन पर local चलता है। Voice recordings, M4A audio, music files, playlists और personal settings आपके device में ही रहती हैं; ये Supabase पर upload नहीं होतीं। AI features इस्तेमाल करने पर voice transcript और चुना हुआ conversation context configured Gemini/backend service को भेजा जा सकता है। Account ID, subscription status और payment history backend पर सेव होते हैं। Optional voice recording Music/JARVIS Recordings में 5-minute files के रूप में save होती है और Android mic indicator व ongoing notification दिखते हैं। Emergency voice code पर JARVIS एक बार current/last-known location लेकर WhatsApp में pre-filled draft खोलता है; message आप खुद review करके Send करते हैं। Screen Control अलग optional Accessibility feature है: screen read/screenshot केवल explicit tap या command पर होता है; screenshot phone में save नहीं होता और configured AI endpoint को भेजा जा सकता है। Camera केवल flashlight feature के लिए है; Contacts/Phone, Notification Access और Usage Access अपने संबंधित optional features के लिए हैं।",
                     12f, Color.rgb(158, 177, 200), false
                 ), marginParams(bottom = 12))
                 content.addView(actionButton("READ PRIVACY POLICY", false) {
@@ -2206,7 +2206,7 @@ class MainActivity : Activity() {
             visibility = View.GONE
         }
         backendBox.addView(text(
-            "यह connection PDF/Document import, Plugins/OAuth और cloud sync जैसी server सुविधाओं के लिए है। Direct Gemini Key से voice AI और user-approved Screen Understanding सीधे Google से चलते हैं।",
+            "यह connection PDF/Document import और optional Plugins/OAuth server features के लिए है। Voice recordings, music files, playlists और personal settings device में local रहती हैं। Direct Gemini Key से voice AI और user-approved Screen Understanding सीधे Google से चलते हैं।",
             11f, Color.rgb(158, 177, 200), false
         ))
         val endpoint = EditText(this).apply {

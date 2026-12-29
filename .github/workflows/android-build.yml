@@ -88,6 +88,8 @@ jobs:
           node --check auth.mjs
           node --check subscription.mjs
           node --check plugin-sync.mjs
+          node --check rate-limit.mjs
+          npm test
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

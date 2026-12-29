@@ -221,26 +221,12 @@ export async function handlePluginRequest(req, res) {
     }
   }
   if (url.pathname === "/api/sync" && (req.method === "GET" || req.method === "PUT")) {
-    if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
-    try {
-      requireDatabase();
-      const uid = userId();
-      if (req.method === "GET") {
-        const rows = await db("jarvis_sync_state?select=payload,updated_at&user_id=eq." + uid);
-        return send(res, 200, rows[0] || { payload: {}, updated_at: null });
-      }
-      const body = await readBody(req, 2 * 1024 * 1024);
-      const incoming = new Date(body.updatedAt || Date.now()).toISOString();
-      const existing = await db("jarvis_sync_state?select=updated_at&user_id=eq." + uid);
-      if (existing.length && new Date(existing[0].updated_at).getTime() > new Date(incoming).getTime()) {
-        return send(res, 409, { error: "A newer device version already exists.", updated_at: existing[0].updated_at });
-      }
-      const rows = await db("jarvis_sync_state?on_conflict=user_id", {
-        method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" },
-        body: JSON.stringify({ user_id: uid, payload: body.payload || {}, updated_at: incoming })
-      });
-      return send(res, 200, rows[0] || { ok: true, updated_at: incoming });
-    } catch (error) { return send(res, 503, { error: error.message }); }
+    // JARVIS user preferences and media are device-local by design. Do not
+    // upload whole-device snapshots or personal data to the cloud database.
+    return send(res, 410, {
+      error: "Cloud device sync is disabled. JARVIS data stays on this device.",
+      code: "local_storage_only"
+    });
   }
   if (req.method === "POST" && url.pathname === "/api/plugins/spotify/play") {
     if (!authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });

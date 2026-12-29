@@ -4,17 +4,23 @@ import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
 import { handlePluginRequest } from "./plugin-sync.mjs";
 import { handleSubscriptionRequest } from "./subscription.mjs";
-import { handleAuthRequest } from "./auth.mjs";
+import { getSession, handleAuthRequest } from "./auth.mjs";
+import { createUserRateLimiter } from "./rate-limit.mjs";
 
 const PORT = Number(process.env.PORT || 10000);
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const CLIENT_TOKEN = String(process.env.JARVIS_CLIENT_TOKEN || "").trim();
 const MAX_BODY = 12 * 1024 * 1024;
-const requestsByIp = new Map();
-let dailyWindow = new Date().toISOString().slice(0, 10);
-let dailyRequestCount = 0;
-const DAILY_REQUEST_LIMIT = Math.max(1, Number(process.env.JARVIS_DAILY_REQUEST_LIMIT || 100));
+const USER_DAILY_REQUEST_LIMIT = Math.max(1, Math.min(1000, Number(process.env.JARVIS_USER_DAILY_REQUEST_LIMIT || 100)));
+const USER_REQUESTS_PER_MINUTE = Math.max(1, Math.min(60, Number(process.env.JARVIS_USER_REQUESTS_PER_MINUTE || 10)));
+const MAX_CONCURRENT_AI_REQUESTS = Math.max(1, Math.min(64, Number(process.env.JARVIS_MAX_CONCURRENT_AI_REQUESTS || 4)));
+const allowAssistantUserRequest = createUserRateLimiter({
+  dailyLimit: USER_DAILY_REQUEST_LIMIT,
+  perMinuteLimit: USER_REQUESTS_PER_MINUTE
+});
+const mediaRequestsByIp = new Map();
+let activeAiRequests = 0;
 
 const responseSchema = {
   type: "OBJECT",
@@ -62,18 +68,45 @@ function authorized(req) {
   const a = Buffer.from(supplied), b = Buffer.from(CLIENT_TOKEN.trim());
   return a.length === b.length && timingSafeEqual(a, b);
 }
-function rateAllowed(req) {
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== dailyWindow) { dailyWindow = today; dailyRequestCount = 0; requestsByIp.clear(); }
-  if (dailyRequestCount >= DAILY_REQUEST_LIMIT) return false;
-  const ip = req.socket.remoteAddress || "unknown", now = Date.now();
-  const recent = (requestsByIp.get(ip) || []).filter((t) => now - t < 60_000);
-  if (recent.length >= 10) return false;
-  recent.push(now); requestsByIp.set(ip, recent); dailyRequestCount++; return true;
+function mediaRateAllowed(req, limit = 20) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  const ip = forwarded || req.socket.remoteAddress || "unknown";
+  const now = Date.now();
+  const recent = (mediaRequestsByIp.get(ip) || []).filter((time) => now - time < 60_000);
+  if (recent.length >= limit) return false;
+  recent.push(now);
+  mediaRequestsByIp.set(ip, recent);
+  if (mediaRequestsByIp.size > 10000) {
+    for (const [key, values] of mediaRequestsByIp) {
+      if (!values.length || now - values[values.length - 1] > 60_000) mediaRequestsByIp.delete(key);
+    }
+  }
+  return true;
 }
-async function readJson(req) {
+async function assistantAccount(req) {
+  const token = String(req.headers["x-jarvis-user-session"] || "").trim();
+  if (!token) return null;
+  return getSession({ headers: { authorization: "Bearer " + token } });
+}
+function acquireAiSlot(res) {
+  if (activeAiRequests >= MAX_CONCURRENT_AI_REQUESTS) {
+    res.setHeader("Retry-After", "3");
+    send(res, 503, { error: "JARVIS AI is busy. Please retry in a few seconds.", code: "ai_capacity_reached" });
+    return false;
+  }
+  activeAiRequests += 1;
+  return true;
+}
+function releaseAiSlot() {
+  activeAiRequests = Math.max(0, activeAiRequests - 1);
+}
+async function readJson(req, maxBytes = MAX_BODY) {
   let size = 0; const chunks = [];
-  for await (const chunk of req) { size += chunk.length; if (size > MAX_BODY) throw new Error("Request too large."); chunks.push(chunk); }
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > maxBytes) throw new Error("Request too large.");
+    chunks.push(chunk);
+  }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 function extractText(data) {
@@ -182,10 +215,11 @@ const server = http.createServer(async (req, res) => {
   if (await handlePluginRequest(req, res)) return;
   if (req.method === "POST" && (req.url === "/api/document/extract" || req.url === "/api/screen/understand")) {
     if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
-    if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
+    if (!mediaRateAllowed(req)) return send(res, 429, { error: "Too many media requests from this network. Try again shortly." });
     if (!GEMINI_API_KEY) return send(res, 503, { error: "GEMINI_API_KEY is not configured on the backend." });
+    if (!acquireAiSlot(res)) return;
     try {
-      const body = await readJson(req);
+      const body = await readJson(req, 10 * 1024 * 1024);
       const isDocument = req.url === "/api/document/extract";
       const mimeType = String(body.mimeType || "").toLowerCase();
       const allowed = isDocument ? new Set(["application/pdf"]) : new Set(["image/jpeg", "image/png"]);
@@ -207,15 +241,36 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       console.error("JARVIS media analysis failed:", error);
       return send(res, 500, { error: error.message || "Media analysis failed." });
+    } finally {
+      releaseAiSlot();
     }
   }
   if (req.method !== "POST" || req.url !== "/api/assistant") return send(res, 404, { error: "Route not found." });
   if (CLIENT_TOKEN && !authorized(req)) return send(res, 401, { error: "JARVIS backend token is incorrect." });
-  if (!rateAllowed(req)) return send(res, 429, { error: "Too many requests. Try again shortly." });
+  const account = await assistantAccount(req);
+  if (account) {
+    const quota = allowAssistantUserRequest(String(account.sub));
+    if (!quota.allowed) {
+      res.setHeader("Retry-After", String(quota.retryAfterSeconds || 60));
+      return send(res, 429, {
+        error: quota.reason === "daily_limit"
+          ? "आज की JARVIS AI usage limit पूरी हो गई है। कल फिर कोशिश करें।"
+          : "बहुत जल्दी requests भेजी जा रही हैं। कुछ सेकंड बाद फिर कोशिश करें।",
+        code: quota.reason
+      });
+    }
+  } else {
+    // Transitional compatibility for older APKs that only send the app token.
+    // New builds send a verified Firebase user session and receive per-account quotas.
+    if (!CLIENT_TOKEN || !authorized(req) || !mediaRateAllowed(req, 60)) {
+      return send(res, 401, { error: "Verified Google account session required. Please update JARVIS and sign in again.", code: "user_session_required" });
+    }
+  }
   if (!GEMINI_API_KEY) return send(res, 503, { error: "GEMINI_API_KEY is not configured on the backend." });
+  if (!acquireAiSlot(res)) return;
 
   try {
-    const body = await readJson(req);
+    const body = await readJson(req, 64 * 1024);
     const userText = String(body.text || "").trim().slice(0, 10000);
     if (!userText) return send(res, 400, { error: "Text is required." });
     const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
@@ -284,6 +339,8 @@ const server = http.createServer(async (req, res) => {
   } catch (error) {
     console.error("Assistant request failed:", error);
     return send(res, 500, { error: error.message || "Assistant request failed." });
+  } finally {
+    releaseAiSlot();
   }
 });
 server.listen(PORT, "0.0.0.0", () => console.log(`JARVIS Gemini backend listening on ${PORT}`));

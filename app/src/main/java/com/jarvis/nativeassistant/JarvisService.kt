@@ -1701,8 +1701,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                     )
                 } else {
                     AssistantBackendClient.ask(
-                        endpoint, token, groundedRequest, history,
-                        memoryContext, alarmContext, personalityStyle
+                        endpoint, token, JarvisAccountManager.sessionToken(this@JarvisService),
+                        groundedRequest, history, memoryContext, alarmContext, personalityStyle
                     )
                 }
                 handler.post {

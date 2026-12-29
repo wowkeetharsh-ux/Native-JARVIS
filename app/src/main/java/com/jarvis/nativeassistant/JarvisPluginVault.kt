@@ -51,6 +51,6 @@ internal class JarvisPluginVault(context: Context) {
     }
 
     companion object {
-        private val PROVIDERS = setOf("spotify", "google_drive", "notion", "sync")
+        private val PROVIDERS = setOf("spotify", "google_drive", "notion")
     }
 }

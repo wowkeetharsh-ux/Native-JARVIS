@@ -12,6 +12,7 @@ internal object AssistantBackendClient {
     fun ask(
         endpoint: String,
         clientToken: String,
+        userSessionToken: String,
         text: String,
         history: JSONArray,
         memory: String = "",
@@ -20,6 +21,7 @@ internal object AssistantBackendClient {
     ): JSONObject {
         val base = endpoint.trim().trimEnd('/')
         require(base.startsWith("https://")) { "AI backend URL must use HTTPS." }
+        require(userSessionToken.isNotBlank()) { "Google account session missing. Please sign in again." }
         val url = if (base.endsWith("/api/assistant")) base else "$base/api/assistant"
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -29,6 +31,7 @@ internal object AssistantBackendClient {
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
             if (clientToken.isNotBlank()) setRequestProperty("Authorization", "Bearer $clientToken")
+            setRequestProperty("X-JARVIS-User-Session", userSessionToken)
         }
         try {
             val payload = JSONObject()

@@ -19,13 +19,7 @@ create table if not exists public.jarvis_plugin_tokens (
   updated_at timestamptz not null default now(),
   primary key (user_id, provider)
 );
-create table if not exists public.jarvis_sync_state (
-  user_id text primary key,
-  payload jsonb not null default '{}'::jsonb,
-  updated_at timestamptz not null default now()
-);
 alter table public.jarvis_plugin_tokens enable row level security;
-alter table public.jarvis_sync_state enable row level security;
 -- Do not add public client policies. The Render backend accesses these tables
 -- only with SUPABASE_SERVICE_ROLE_KEY, which must never be shipped in the APK.
 
@@ -41,7 +35,7 @@ create table if not exists public.jarvis_payment_orders (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
-create index if not exists jarvis_payment_orders_user_idx on public.jarvis_payment_orders(user_id);
+create index if not exists jarvis_payment_orders_user_status_created_idx on public.jarvis_payment_orders(user_id,status,created_at desc);
 create table if not exists public.jarvis_subscriptions (
   user_id text primary key,
   plan text not null check (plan in ('month','year','lifetime')),

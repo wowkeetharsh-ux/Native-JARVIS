@@ -8,6 +8,7 @@ const PLANS = Object.freeze({
 });
 const lastPaymentReconcileByUser = new Map();
 const PAYMENT_RECONCILE_COOLDOWN_MS = 30_000;
+const rememberedAccountIds = new Set();
 
 export function isSubscriptionActive(row, now = Date.now()) {
   if (!row || row.status !== "active") return false;
@@ -192,6 +193,32 @@ async function readSubscription(cfg, accountId) {
   return rows[0] || null;
 }
 
+async function rememberAccountIdentity(cfg, account) {
+  const userId = String(account?.sub || "").trim();
+  const email = String(account?.email || "").trim().toLowerCase();
+  if (!userId || !email || rememberedAccountIds.has(userId)) return;
+
+  const existing = await supabaseRequest(cfg, "jarvis_users", "GET",
+    "user_id=eq." + encodeURIComponent(userId) + "&select=user_id&limit=1");
+  if (!existing.length) {
+    const now = new Date().toISOString();
+    await supabaseRequest(cfg, "jarvis_users", "POST", "?on_conflict=user_id", {
+      user_id: userId,
+      email,
+      display_name: "",
+      picture_url: "",
+      last_login_at: now,
+      updated_at: now
+    }, "resolution=ignore-duplicates,return=minimal");
+  }
+
+  rememberedAccountIds.add(userId);
+  if (rememberedAccountIds.size > 20000) {
+    const oldest = rememberedAccountIds.values().next().value;
+    if (oldest) rememberedAccountIds.delete(oldest);
+  }
+}
+
 async function readPaymentOrder(cfg, orderId, accountId = "") {
   const filters = ["order_id=eq." + encodeURIComponent(orderId)];
   if (accountId) filters.push("user_id=eq." + encodeURIComponent(accountId));
@@ -366,6 +393,7 @@ async function subscriptionStatus(req, res) {
   if (!account) return send(res, 401, { error: "Gmail से sign in करें।" });
   const cfg = config();
   const accountId = String(account.sub);
+  await rememberAccountIdentity(cfg, account);
   let subscription = await readSubscription(cfg, accountId);
   if (!isSubscriptionActive(subscription)) {
     await reconcilePendingPayments(cfg, accountId, subscription);
