@@ -359,11 +359,38 @@ class JarvisGoogleLoginActivity : Activity() {
                 fail("Firebase login session सुरक्षित रूप से save नहीं हो पाया।")
                 return@addOnCompleteListener
             }
-            signingIn = false
-            setBusy(false)
-            Toast.makeText(this, "Firebase Google Login successful", Toast.LENGTH_LONG).show()
-            setResult(Activity.RESULT_OK)
-            if (forceLogin) openMainAfterLogin() else finish()
+            // Resolve this Gmail's server-side Premium plan before opening the home screen.
+            // Local preferences are only a cache and may be stale.
+            statusText.text = "Gmail account मिल गया। पुराना PRO plan और validity server से match हो रहे हैं…"
+            Thread({
+                val subscription = runCatching {
+                    JarvisSubscriptionApi.status(
+                        JarvisAiSettings.endpoint(this),
+                        JarvisAccountManager.sessionToken(this)
+                    )
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    subscription.onSuccess { status ->
+                        JarvisSubscriptionManager.applyServerStatus(this, status)
+                        val plan = status.optString("plan")
+                        statusText.text = if (status.optBoolean("active")) {
+                            "PRO Active • " + plan.uppercase() + " plan आपके Gmail से जुड़ा है।"
+                        } else {
+                            "Gmail verified • इस account पर अभी कोई active Premium plan नहीं है।"
+                        }
+                    }.onFailure {
+                        // Continue sign-in, but checkout remains hidden until the server
+                        // returns an authoritative subscription status.
+                        statusText.text = "Gmail verified • Premium status अभी server से नहीं मिल पाया। फिर जाँच होगी।"
+                    }
+                    signingIn = false
+                    setBusy(false)
+                    Toast.makeText(this, "Firebase Google Login successful", Toast.LENGTH_LONG).show()
+                    setResult(Activity.RESULT_OK)
+                    if (forceLogin) openMainAfterLogin() else finish()
+                }
+            }, "Jarvis-Login-Premium-Match").start()
         }
     }
 

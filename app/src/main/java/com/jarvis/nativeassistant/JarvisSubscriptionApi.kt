@@ -4,6 +4,10 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
+internal class SubscriptionAlreadyActiveException(
+    val subscription: JSONObject
+) : IllegalStateException("J.A.R.V.I.S PRO पहले से active है। दोबारा payment की जरूरत नहीं है।")
+
 internal object JarvisSubscriptionApi {
     fun createOrder(endpoint: String, sessionToken: String, plan: String): JSONObject =
         request(endpoint, sessionToken, "/api/subscription/create-order", "POST",
@@ -41,6 +45,12 @@ internal object JarvisSubscriptionApi {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             val json = runCatching { JSONObject(body) }.getOrElse { JSONObject() }
+            if (code == HttpURLConnection.HTTP_CONFLICT && path == "/api/subscription/create-order") {
+                val subscription = json.optJSONObject("subscription")
+                if (subscription?.optBoolean("active", false) == true) {
+                    throw SubscriptionAlreadyActiveException(subscription)
+                }
+            }
             if (code !in 200..299) {
                 throw IllegalStateException(json.optString("error").ifBlank { "Subscription server HTTP $code" })
             }
