@@ -206,7 +206,7 @@ jobs:
           unzip -l "$APK" | grep 'assets/sync/cmudict-en-us.dict'
           unzip -l "$APK" | grep 'assets/sync/en-us-ptm/mdef'
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "package: name='com.jarvis.nativeassistant.v20'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionCode='72'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionCode='73'"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep "versionName='2.36.2'"
           APKANALYZER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | head -n 1)"
           test -n "$APKANALYZER"
