@@ -1,4 +1,5 @@
 import http from "node:http";
+import { Readable } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
@@ -168,6 +169,33 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
       console.error("JARVIS public website page could not be loaded:", error.message);
       return send(res, 503, { error: "J.A.R.V.I.S website is temporarily unavailable." });
+    }
+  }
+  if (req.method === "GET" && requestPath === "/store/download") {
+    try {
+      const apkUrl = "https://github.com/wowkeetharsh-ux/Native-JARVIS/releases/download/v2.36.4/JARVIS-2.36.4.apk";
+      const upstream = await fetch(apkUrl, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(120000)
+      });
+      if (!upstream.ok || !upstream.body) {
+        console.error("JARVIS APK download upstream failed:", upstream.status);
+        return send(res, 502, { error: "The latest J.A.R.V.I.S APK is temporarily unavailable. Please try again later." });
+      }
+      const headers = {
+        "Content-Type": "application/vnd.android.package-archive",
+        "Content-Disposition": 'attachment; filename="JARVIS-2.36.4.apk"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff"
+      };
+      const length = upstream.headers.get("content-length");
+      if (length) headers["Content-Length"] = length;
+      res.writeHead(200, headers);
+      return Readable.fromWeb(upstream.body).pipe(res);
+    } catch (error) {
+      console.error("JARVIS APK download failed:", error.message);
+      if (!res.headersSent) return send(res, 502, { error: "The latest J.A.R.V.I.S APK could not be downloaded. Please try again later." });
+      return res.destroy(error);
     }
   }
   if (req.method === "GET" && (requestPath === "/store" || requestPath === "/store/")) {
