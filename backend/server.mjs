@@ -127,14 +127,44 @@ async function geminiRequest(requestBody) {
   return data;
 }
 
+const publicSiteFiles = new Map([
+  ["/", "index.html"],
+  ["/index.html", "index.html"],
+  ["/style.css", "style.css"],
+  ["/privacy", "privacy.html"],
+  ["/privacy.html", "privacy.html"],
+  ["/terms", "terms.html"],
+  ["/terms.html", "terms.html"],
+  ["/refund", "refund.html"],
+  ["/refund.html", "refund.html"],
+  ["/contact", "contact.html"],
+  ["/contact.html", "contact.html"]
+]);
+
+const publicSiteMimeTypes = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8"
+};
+
 const server = http.createServer(async (req, res) => {
   const requestPath = new URL(req.url || "/", "http://localhost").pathname;
-  if (req.method === "GET" && requestPath === "/") {
-    res.writeHead(302, {
-      Location: "/store/",
-      "Cache-Control": "no-store"
-    });
-    return res.end();
+  const publicFile = req.method === "GET" ? publicSiteFiles.get(requestPath) : null;
+  if (publicFile) {
+    try {
+      const filePath = resolve(process.cwd(), "..", "jarvis-site", publicFile);
+      const content = await readFile(filePath);
+      const extension = publicFile.slice(publicFile.lastIndexOf("."));
+      res.writeHead(200, {
+        "Content-Type": publicSiteMimeTypes[extension] || "application/octet-stream",
+        "Cache-Control": "public, max-age=300",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+      });
+      return res.end(content);
+    } catch (error) {
+      console.error("JARVIS public website page could not be loaded:", error.message);
+      return send(res, 503, { error: "J.A.R.V.I.S website is temporarily unavailable." });
+    }
   }
   if (req.method === "GET" && (requestPath === "/store" || requestPath === "/store/")) {
     try {
