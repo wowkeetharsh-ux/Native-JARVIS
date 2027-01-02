@@ -1,5 +1,4 @@
 import http from "node:http";
-import { Readable } from "node:stream";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { timingSafeEqual } from "node:crypto";
@@ -133,16 +132,22 @@ const publicSiteFiles = new Map([
   ["/index.html", "index.html"],
   ["/style.css", "style.css"],
   ["/about", "about.html"],
+  ["/about/", "about.html"],
   ["/about.html", "about.html"],
   ["/pricing", "pricing.html"],
+  ["/pricing/", "pricing.html"],
   ["/pricing.html", "pricing.html"],
   ["/privacy", "privacy.html"],
+  ["/privacy/", "privacy.html"],
   ["/privacy.html", "privacy.html"],
   ["/terms", "terms.html"],
+  ["/terms/", "terms.html"],
   ["/terms.html", "terms.html"],
   ["/refund", "refund.html"],
+  ["/refund/", "refund.html"],
   ["/refund.html", "refund.html"],
   ["/contact", "contact.html"],
+  ["/contact/", "contact.html"],
   ["/contact.html", "contact.html"]
 ]);
 
@@ -153,7 +158,7 @@ const publicSiteMimeTypes = {
 
 const server = http.createServer(async (req, res) => {
   const requestPath = new URL(req.url || "/", "http://localhost").pathname;
-  const publicFile = req.method === "GET" ? publicSiteFiles.get(requestPath) : null;
+  const publicFile = (req.method === "GET" || req.method === "HEAD") ? publicSiteFiles.get(requestPath) : null;
   if (publicFile) {
     try {
       const filePath = resolve(process.cwd(), "..", "jarvis-site", publicFile);
@@ -165,40 +170,26 @@ const server = http.createServer(async (req, res) => {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; base-uri 'none'; frame-ancestors 'none'"
       });
-      return res.end(content);
+      return res.end(req.method === "HEAD" ? undefined : content);
     } catch (error) {
       console.error("JARVIS public website page could not be loaded:", error.message);
       return send(res, 503, { error: "J.A.R.V.I.S website is temporarily unavailable." });
     }
   }
-  if (req.method === "GET" && requestPath === "/store/download") {
-    try {
-      const apkUrl = "https://github.com/wowkeetharsh-ux/Native-JARVIS/releases/download/v2.36.4/JARVIS-2.36.4.apk";
-      const upstream = await fetch(apkUrl, {
-        redirect: "follow",
-        signal: AbortSignal.timeout(120000)
-      });
-      if (!upstream.ok || !upstream.body) {
-        console.error("JARVIS APK download upstream failed:", upstream.status);
-        return send(res, 502, { error: "The latest J.A.R.V.I.S APK is temporarily unavailable. Please try again later." });
-      }
-      const headers = {
-        "Content-Type": "application/vnd.android.package-archive",
-        "Content-Disposition": 'attachment; filename="JARVIS-2.36.4.apk"',
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff"
-      };
-      const length = upstream.headers.get("content-length");
-      if (length) headers["Content-Length"] = length;
-      res.writeHead(200, headers);
-      return Readable.fromWeb(upstream.body).pipe(res);
-    } catch (error) {
-      console.error("JARVIS APK download failed:", error.message);
-      if (!res.headersSent) return send(res, 502, { error: "The latest J.A.R.V.I.S APK could not be downloaded. Please try again later." });
-      return res.destroy(error);
-    }
+  if ((req.method === "GET" || req.method === "HEAD") && requestPath === "/store/download") {
+    // Keep this stable Render URL, but let GitHub's release CDN deliver the large APK.
+    // Proxying the APK through this small web service previously timed out after 120s
+    // and could emit an unhandled stream error that terminated the entire server.
+    const apkUrl = "https://github.com/wowkeetharsh-ux/Native-JARVIS/releases/download/v2.36.4/JARVIS-2.36.4.apk";
+    res.writeHead(302, {
+      "Location": apkUrl,
+      "Cache-Control": "no-store",
+      "Content-Length": "0",
+      "X-Content-Type-Options": "nosniff"
+    });
+    return res.end();
   }
-  if (req.method === "GET" && (requestPath === "/store" || requestPath === "/store/")) {
+  if ((req.method === "GET" || req.method === "HEAD") && (requestPath === "/store" || requestPath === "/store/")) {
     try {
       const html = await readFile(resolve(process.cwd(), "store", "index.html"));
       res.writeHead(200, {
@@ -207,13 +198,13 @@ const server = http.createServer(async (req, res) => {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; base-uri 'none'; frame-ancestors 'none'"
       });
-      return res.end(html);
+      return res.end(req.method === "HEAD" ? undefined : html);
     } catch (error) {
       console.error("JARVIS Store page could not be loaded:", error.message);
       return send(res, 503, { error: "JARVIS Store page is temporarily unavailable." });
     }
   }
-  if (req.method === "GET" && requestPath === "/store/jarvis-logo.svg") {
+  if ((req.method === "GET" || req.method === "HEAD") && requestPath === "/store/jarvis-logo.svg") {
     try {
       const logo = await readFile(resolve(process.cwd(), "store", "jarvis-logo.svg"));
       res.writeHead(200, {
@@ -222,7 +213,7 @@ const server = http.createServer(async (req, res) => {
         "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox"
       });
-      return res.end(logo);
+      return res.end(req.method === "HEAD" ? undefined : logo);
     } catch (error) {
       return send(res, 404, { error: "Logo not found." });
     }
