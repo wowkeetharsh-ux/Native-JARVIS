@@ -158,7 +158,7 @@ const server = http.createServer(async (req, res) => {
         "Content-Type": publicSiteMimeTypes[extension] || "application/octet-stream",
         "Cache-Control": "public, max-age=300",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; base-uri 'none'; frame-ancestors 'none'"
       });
       return res.end(content);
     } catch (error) {
@@ -173,7 +173,7 @@ const server = http.createServer(async (req, res) => {
         "Content-Type": "text/html; charset=utf-8",
         "Cache-Control": "public, max-age=300",
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"
+        "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; base-uri 'none'; frame-ancestors 'none'"
       });
       return res.end(html);
     } catch (error) {
